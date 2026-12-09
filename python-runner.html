@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<!--
+  Python-Sandkasten des Ausbildungs-Cockpits.
+  Laeuft als iframe mit sandbox="allow-scripts" (eigener, leerer Ursprung):
+  kein Zugriff auf Token, Speicher oder Seite des Cockpits. Python selbst
+  (Pyodide = CPython als WebAssembly) laeuft in einem Worker, der bei einer
+  Endlosschleife nach 5 Sekunden beendet wird.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net; worker-src blob:">
+<title>Python-Sandkasten</title>
+</head>
+<body>
+<script>
+'use strict';
+const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+const RUN_LIMIT_MS = 5000;
+const LOAD_LIMIT_MS = 120000;
+
+// Gleicher Harness wie beim Pruefen der Lerninhalte (validate.py).
+const HARNESS = String.raw`
+import sys, io, builtins, json
+
+def cockpit_run(code, stdin_lines=None, tests=None):
+    buf = io.StringIO()
+    lines = [str(x) for x in (stdin_lines or [])]
+
+    def fake_input(prompt=''):
+        buf.write(str(prompt))
+        if not lines:
+            raise EOFError('input() wurde öfter aufgerufen, als es Eingaben gibt.')
+        v = lines.pop(0)
+        buf.write(v + '\n')
+        return v
+
+    ns = {'__name__': '__main__'}
+    old_out, old_in = sys.stdout, builtins.input
+    sys.stdout = buf
+    builtins.input = fake_input
+    error = None
+    try:
+        exec(compile(code, '<dein_code>', 'exec'), ns)
+    except BaseException as e:
+        line = None
+        tb = e.__traceback__
+        while tb is not None:
+            if tb.tb_frame.f_code.co_filename == '<dein_code>':
+                line = tb.tb_lineno
+            tb = tb.tb_next
+        if isinstance(e, SyntaxError) and e.filename == '<dein_code>':
+            line = e.lineno
+        msg = str(e.msg) if isinstance(e, SyntaxError) else str(e)
+        error = {'type': type(e).__name__, 'line': line, 'msg': msg}
+    finally:
+        sys.stdout = old_out
+        builtins.input = old_in
+
+    out = buf.getvalue()
+    results = []
+    for t in (tests or []):
+        name = t.get('name', 'Test')
+        if error is not None:
+            results.append({'name': name, 'ok': False, 'msg': 'Dein Code ist mit einem Fehler abgebrochen.'})
+            continue
+        tns = dict(ns)
+        tns['__out__'] = out
+        sys.stdout = io.StringIO()
+        try:
+            exec(compile(t.get('code', ''), '<test>', 'exec'), tns)
+            results.append({'name': name, 'ok': True, 'msg': ''})
+        except AssertionError as e:
+            results.append({'name': name, 'ok': False, 'msg': str(e) or t.get('msg', '')})
+        except BaseException as e:
+            results.append({'name': name, 'ok': False, 'msg': t.get('msg', '') or (type(e).__name__ + ': ' + str(e))})
+        finally:
+            sys.stdout = old_out
+    return {'out': out, 'error': error, 'tests': results}
+
+def cockpit_run_json(code, stdin_json, tests_json):
+    return json.dumps(cockpit_run(code, json.loads(stdin_json), json.loads(tests_json)))
+`;
+
+const WORKER_SRC = `
+importScripts(${JSON.stringify(PYODIDE + 'pyodide.js')});
+const ready = (async () => {
+  const py = await loadPyodide({ indexURL: ${JSON.stringify(PYODIDE)} });
+  py.runPython(${JSON.stringify(HARNESS)});
+  return py;
+})();
+ready.then(() => postMessage({ type: 'loaded' }), (e) => postMessage({ type: 'loadfail', msg: String(e) }));
+onmessage = async (e) => {
+  const r = e.data;
+  let py;
+  try { py = await ready; } catch (err) { return; }
+  try {
+    const fn = py.globals.get('cockpit_run_json');
+    const json = fn(r.code, JSON.stringify(r.stdin || []), JSON.stringify(r.tests || []));
+    fn.destroy && fn.destroy();
+    postMessage({ type: 'result', id: r.id, json });
+  } catch (err) {
+    postMessage({ type: 'fail', id: r.id, reason: 'crash', msg: String(err) });
+  }
+};
+`;
+
+let worker = null;
+let loaded = false;
+let current = null;      // laufende Anfrage
+let timer = null;
+const queue = [];
+
+function reply(obj) { parent.postMessage(JSON.stringify(obj), '*'); }
+
+function killWorker() {
+  if (worker) worker.terminate();
+  worker = null;
+  loaded = false;
+}
+
+function startWorker() {
+  const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }));
+  worker = new Worker(url);
+  loaded = false;
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'loaded') {
+      loaded = true;
+      if (current) armTimer(RUN_LIMIT_MS, 'timeout');
+      return;
+    }
+    if (m.type === 'loadfail') {
+      killWorker();
+      if (current) finish({ type: 'fail', id: current.id, reason: 'load', msg: m.msg });
+      return;
+    }
+    if (current && m.id === current.id) finish(m);
+  };
+  worker.onerror = (e) => {
+    killWorker();
+    if (current) finish({ type: 'fail', id: current.id, reason: 'load', msg: String(e.message || e) });
+  };
+}
+
+function armTimer(ms, reason) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    killWorker();
+    if (current) finish({ type: 'fail', id: current.id, reason, msg: '' });
+  }, ms);
+}
+
+function finish(msg) {
+  clearTimeout(timer);
+  current = null;
+  reply(msg);
+  next();
+}
+
+function next() {
+  if (current || !queue.length) return;
+  current = queue.shift();
+  if (!worker) startWorker();
+  armTimer(loaded ? RUN_LIMIT_MS : LOAD_LIMIT_MS, loaded ? 'timeout' : 'load');
+  worker.postMessage(current);
+}
+
+window.addEventListener('message', (e) => {
+  if (e.source !== parent || typeof e.data !== 'string') return;
+  let m;
+  try { m = JSON.parse(e.data); } catch (_) { return; }
+  if (!m || m.type !== 'run' || typeof m.code !== 'string') return;
+  queue.push({ id: m.id, code: m.code, stdin: m.stdin || [], tests: m.tests || [] });
+  next();
+});
+
+// Python schon vorladen, damit der erste Klick schneller ist
+startWorker();
+reply({ type: 'ready' });
+</script>
+</body>
+</html>
