@@ -185,7 +185,7 @@ pub async fn run(ctx: Ctx, tag: String) -> Result<String, String> {
             Ok(_) => {
                 ctx.update_tag.set(None);
                 return Ok(format!(
-                    "Version {} ist in deiner Kopie. Schließ das Cockpit und starte es über das Desktop-Icon neu, dann wird sie geladen. Deine anderen Geräte holen sie sich beim nächsten Start.",
+                    "Version {} ist in deiner Kopie. Schließe das Cockpit und starte es über das Desktop-Icon neu, dann wird sie geladen. Deine anderen Geräte holen sie sich beim nächsten Start.",
                     version
                 ));
             }

@@ -507,7 +507,7 @@ pub fn NotesView() -> impl IntoView {
                 {move || (shown.with(|v| v.is_empty())).then(|| view! {
                     <div class="empty">
                         {if items.with(|v| v.is_empty()) {
-                            "Noch keine Notizen. Leg eine an, zieh Dateien hierher oder schick sie mit deinem Handy-Bot in die Inbox."
+                            "Noch keine Notizen. Lege eine an, ziehe Dateien hierher oder schicke sie mit deinem Handy-Bot in die Inbox."
                         } else {
                             "Nichts gefunden."
                         }}

@@ -166,6 +166,9 @@ const PY_BUILTIN: &[&str] = &[
 const PS_KW: &[&str] = &[
     "WENN", "DANN", "SONST", "ENDE", "SOLANGE", "TUE", "FÜR", "VON", "BIS", "WIEDERHOLE", "FUNKTION", "RÜCKGABE",
     "AUSGABE", "EINGABE", "UND", "ODER", "NICHT", "DIV", "MOD", "LÄNGE", "SCHRITT", "PROZEDUR", "WAHR", "FALSCH",
+    // englische Schreibweise wie im Berufsschul-Unterricht
+    "IF", "THEN", "ELSE", "ELSIF", "END", "ENDIF", "WHILE", "ENDWHILE", "DO", "FOR", "ENDFOR", "TO", "STEP", "IN",
+    "REPEAT", "UNTIL", "FUNCTION", "RETURN", "OUTPUT", "INPUT", "AND", "OR", "NOT", "LEN", "TRUE", "FALSE", "BEGIN",
 ];
 
 pub fn highlight(code: &str, lang: &str) -> String {
@@ -239,6 +242,11 @@ pub fn highlight(code: &str, lang: &str) -> String {
             i += 1;
             continue;
         }
+        if pseudo && c == '<' && chars.get(i + 1) == Some(&'-') {
+            span(&mut out, "o", "<-");
+            i += 2;
+            continue;
+        }
         out.push_str(&escape_html(&c.to_string()));
         i += 1;
     }
@@ -268,5 +276,12 @@ mod tests {
         let p = highlight("summe ← 0\nWENN x DANN // ok", "pseudo");
         assert!(p.contains("<span class=\"k\">WENN</span>"));
         assert!(p.contains("<span class=\"c\">// ok</span>"));
+        let e = highlight("i <- 1
+IF i <> 2 THEN
+    OUTPUT \"ok\"
+END IF", "pseudo");
+        assert!(e.contains("<span class=\"k\">IF</span>") && e.contains("<span class=\"k\">END</span>"), "{}", e);
+        assert!(e.contains("<span class=\"o\">&lt;-</span>"), "{}", e);
+        assert!(!highlight("if x:", "python").contains("<span class=\"k\">IF</span>"));
     }
 }
