@@ -193,6 +193,10 @@
     {
      "q": "Wie schreibt man Zuweisung und Vergleich im englischen Pseudocode?",
      "a": "Zuweisung mit `x <- 5` (auch `x = 5` oder `x ← 5`). Vergleiche: `=` gleich, `<>` ungleich, `<`, `>`, `<=`, `>=`. In Bedingungen ist `=` ein Vergleich, in Python `==`. Logik: `AND`, `OR`, `NOT`."
+    },
+    {
+     "q": "Sind Struktogramm und PAP Thema der IHK-Prüfung?",
+     "a": "Nein. Mit der 2. Auflage der IT-Prüfungskataloge sind beide gestrichen, für AP1 ab Frühjahr 2025 und für AP2 ab Sommer 2025. In der Berufsschule kommen sie weiter vor."
     }
    ]
   },
@@ -349,6 +353,10 @@
     {
      "q": "Wie prüft man in Python, ob eine Eingabe eine gültige Zahl ist?",
      "a": "Den Typ mit `isdigit()` oder `try` / `except ValueError` prüfen, den Wertebereich mit einem Vergleich wie `1 <= port <= 65535`. `input()` liefert immer Text."
+    },
+    {
+     "q": "Was hat sich mit der 2. Auflage der IT-Prüfungskataloge geändert?",
+     "a": "Sie gilt ab AP1 Frühjahr 2025 und AP2 Sommer 2025. SQL und RAID kommen nur noch in Teil 2 vor, Struktogramm und PAP sind gestrichen. Schrittweise kommen UML und BPMN sowie neue Themen wie KI dazu. Die Aufgabensätze enthalten einheitliche Belegsätze für alle IT-Berufe."
     }
    ]
   }

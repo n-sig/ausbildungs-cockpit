@@ -637,7 +637,7 @@
     },
     {
       "title": "Struktogramm und Programmablaufplan (in Worten)",
-      "text": "- **Anweisung (Sequenz):** ein einfaches Rechteck. Im PAP ein Rechteck, im Struktogramm ein Kasten, der unter den vorigen gesetzt wird.\n- **Start und Ende (nur PAP):** abgerundetes Oval.\n- **Verzweigung:** im PAP eine Raute mit zwei Ausgängen (Ja und Nein). Im Struktogramm ein Kasten mit Bedingung oben und zwei Spalten darunter (Ja links, Nein rechts).\n- **Schleife:** im PAP ein Rückwärtspfeil zur Raute. Im Struktogramm ein Rahmen, der die wiederholten Anweisungen umschließt, mit der Bedingung oben (kopfgesteuert) oder unten (fußgesteuert).\n- **Ein- und Ausgabe (PAP):** Parallelogramm.\n- **Unterprogramm (PAP):** Rechteck mit doppelten Seitenstrichen."
+      "text": "Seit der 2. Auflage der IT-Prüfungskataloge (ab AP1 Frühjahr 2025) sind Struktogramm und PAP kein Thema der IHK-Prüfung mehr. In der Berufsschule kommen sie weiter vor.\n\n- **Anweisung (Sequenz):** ein einfaches Rechteck. Im PAP ein Rechteck, im Struktogramm ein Kasten, der unter den vorigen gesetzt wird.\n- **Start und Ende (nur PAP):** abgerundetes Oval.\n- **Verzweigung:** im PAP eine Raute mit zwei Ausgängen (Ja und Nein). Im Struktogramm ein Kasten mit Bedingung oben und zwei Spalten darunter (Ja links, Nein rechts).\n- **Schleife:** im PAP ein Rückwärtspfeil zur Raute. Im Struktogramm ein Rahmen, der die wiederholten Anweisungen umschließt, mit der Bedingung oben (kopfgesteuert) oder unten (fußgesteuert).\n- **Ein- und Ausgabe (PAP):** Parallelogramm.\n- **Unterprogramm (PAP):** Rechteck mit doppelten Seitenstrichen."
     },
     {
       "title": "Lerntipps",
@@ -645,7 +645,7 @@
     },
     {
       "title": "Vor der Prüfung (AP1)",
-      "text": "- Lies die Aufgabe zweimal und markiere, was gegeben ist und was gesucht wird.\n- Pseudocode gibt es deutsch (`←`, `WENN`, `FÜR i VON 1 BIS 10`) und englisch (`<-`, `IF`, `FOR i <- 1 TO 10`). Ist in der Aufgabe Pseudocode vorgegeben, übernimm dessen Schreibweise. In Bedingungen ist `=` ein Vergleich, die Endwerte von `BIS` und `TO` zählen mit.\n- Index von Feldern beginnt bei 0, falls die Aufgabe nichts anderes sagt.\n- `DIV` und `MOD` kommen oft vor: Uhrzeiten, Teilbarkeit, Umrechnungen.\n- Wenn du nicht weiter weißt, mache einen Schreibtischtest mit kleinen Zahlen. Das liefert oft Teilpunkte.\n- Rechne am Ende nach: Passt das Ergebnis zur Größenordnung?"
+      "text": "- Lies die Aufgabe zweimal und markiere, was gegeben ist und was gesucht wird.\n- Pseudocode gibt es deutsch (`←`, `WENN`, `FÜR i VON 1 BIS 10`) und englisch (`<-`, `IF`, `FOR i <- 1 TO 10`). Ist in der Aufgabe Pseudocode vorgegeben, übernimm dessen Schreibweise. In Bedingungen ist `=` ein Vergleich, die Endwerte von `BIS` und `TO` zählen mit.\n- Index von Feldern beginnt bei 0, falls die Aufgabe nichts anderes sagt.\n- `DIV` und `MOD` kommen oft vor: Uhrzeiten, Teilbarkeit, Umrechnungen.\n- Wenn du nicht weiter weißt, mache einen Schreibtischtest mit kleinen Zahlen. Das liefert oft Teilpunkte.\n- Rechne am Ende nach: Passt das Ergebnis zur Größenordnung?\n- Seit Frühjahr 2025 gilt die 2. Auflage der IT-Prüfungskataloge: SQL und RAID kommen nur noch in Teil 2 vor, Struktogramm und PAP sind gestrichen."
     }
   ]
 }
