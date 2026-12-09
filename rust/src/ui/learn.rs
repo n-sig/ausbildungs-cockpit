@@ -636,7 +636,7 @@ fn Fill(
     explain: &'static String,
     on_solved: Callback<()>,
 ) -> impl IntoView {
-    let parts: Vec<&'static str> = code.split("___").collect();
+    let parts: Vec<String> = crate::md::highlight_parts(code, lang, "___");
     let blanks = parts.len().saturating_sub(1);
     let inputs = RwSignal::new(vec![String::new(); blanks]);
     let result = RwSignal::new(None::<Vec<bool>>);
@@ -681,7 +681,7 @@ fn Fill(
             <span class="lang-badge">{if lang == "pseudo" { "Pseudocode" } else { "Python" }}</span>
             <pre class="code fill"><code>
                 {parts.iter().enumerate().map(|(i, part)| view! {
-                    <span>{part.to_string()}</span>
+                    <span inner_html=part.clone()></span>
                     {(i < blanks).then(|| view! {
                         <input
                             class="blank"

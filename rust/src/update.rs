@@ -168,7 +168,11 @@ pub async fn run(ctx: Ctx, tag: String) -> Result<String, String> {
             .await
             .map_err(own)?;
         if tree["sha"].as_str() == Some(base_tree.as_str()) {
-            return Ok(format!("Deine Kopie hat Version {} schon.", version));
+            ctx.update_tag.set(None);
+            return Ok(format!(
+                "Deine Kopie hat Version {} schon. Schließe das Cockpit und starte es über das Desktop-Icon neu, dann wird sie geladen.",
+                version
+            ));
         }
         let commit = gh
             .json(

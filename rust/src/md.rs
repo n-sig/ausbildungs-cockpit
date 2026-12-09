@@ -253,9 +253,59 @@ pub fn highlight(code: &str, lang: &str) -> String {
     out
 }
 
+/// Färbt `code` und teilt das HTML an jedem `sep` (Lücken im Lückentext).
+/// `highlight` erzeugt nur flache `<span>`s; liegt eine Lücke in einem gefärbten
+/// Abschnitt, wird er davor geschlossen und danach neu geöffnet. Jedes Stück ist
+/// für sich gültiges HTML, die Anzahl entspricht `code.split(sep)`.
+pub fn highlight_parts(code: &str, lang: &str, sep: &str) -> Vec<String> {
+    let html = highlight(code, lang);
+    let mut parts = vec![String::new()];
+    let mut open: Option<&str> = None;
+    let mut rest = html.as_str();
+    while let Some(ch) = rest.chars().next() {
+        let cur = parts.last_mut().expect("mindestens ein Teil");
+        if rest.starts_with("<span ") {
+            let end = rest.find('>').map(|e| e + 1).unwrap_or(rest.len());
+            open = Some(&rest[..end]);
+            cur.push_str(&rest[..end]);
+            rest = &rest[end..];
+        } else if rest.starts_with("</span>") {
+            open = None;
+            cur.push_str("</span>");
+            rest = &rest["</span>".len()..];
+        } else if !sep.is_empty() && rest.starts_with(sep) {
+            if open.is_some() {
+                cur.push_str("</span>");
+            }
+            parts.push(open.map(str::to_string).unwrap_or_default());
+            rest = &rest[sep.len()..];
+        } else {
+            cur.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    parts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn luecken_gefaerbt() {
+        let code = "FOR i <- 1 TO ___\n  OUTPUT \"Port ___\"\nEND FOR";
+        let p = highlight_parts(code, "pseudo", "___");
+        assert_eq!(p.len(), code.split("___").count());
+        assert!(p[0].contains("<span class=\"k\">FOR</span>") && p[0].contains("<span class=\"o\">&lt;-</span>"), "{:?}", p);
+        assert!(p[1].ends_with("<span class=\"s\">&quot;Port </span>"), "{:?}", p);
+        assert!(p[2].starts_with("<span class=\"s\">&quot;</span>") && p[2].contains("<span class=\"k\">END</span>"), "{:?}", p);
+        for s in &p {
+            assert_eq!(s.matches("<span").count(), s.matches("</span>").count(), "{}", s);
+        }
+        let py = highlight_parts("for x in ___:\n    print(x)", "python", "___");
+        assert_eq!(py.len(), 2);
+        assert!(py[0].contains("<span class=\"k\">for</span>") && py[1].contains("print"), "{:?}", py);
+    }
 
     #[test]
     fn safe() {

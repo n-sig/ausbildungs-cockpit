@@ -34,6 +34,8 @@ h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 .4em; }
 h2 { font-size: 1.35rem; } h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
 p { margin: .4em 0; }
 code, pre, kbd, textarea.editor { font-family: var(--mono); }
+/* Code-Schrift ohne Ligaturen: "<-", "!=", ">=" bleiben so, wie man sie tippt */
+code, pre, kbd, textarea, .blank, .choice-pre, .pline, .bline, .fix, .note-editor { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
 input, select, textarea, button { font: inherit; color: inherit; }
 input[type="text"], input[type="password"], input[type="search"], input[type="date"], select, textarea {
   background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; min-width: 0;
@@ -300,6 +302,7 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .spick table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 .spick th, .spick td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
 .spick td code.nowrap { background: var(--card2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; display: inline-block; color: var(--text); }
+@media (min-width: 761px) { .spick td code.nowrap { white-space: pre-wrap; } }
 .playground { max-width: 900px; margin: 0 auto 14px; }
 
 /* Einstellungen */

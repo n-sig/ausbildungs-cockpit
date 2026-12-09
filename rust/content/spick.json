@@ -482,9 +482,9 @@
         ],
         [
           "FOR i <- 1 TO 10 STEP 2",
-          "(Schrittweite nicht in der Hausnotation)",
+          "–",
           "for i in range(1, 11, 2):",
-          "Schrittweite 2: 1, 3, 5, 7, 9"
+          "Schrittweite 2: 1, 3, 5, 7, 9. Die deutsche Hausnotation hat keine Schrittweite."
         ],
         [
           "REPEAT … UNTIL x >= 5",

@@ -185,7 +185,7 @@ pub fn explain_error(e: &PyError) -> String {
         "IndentationError" | "TabError" => "Die Einrückung stimmt nicht. Alles, was zu einem Block gehört, braucht genau gleich viele Leerzeichen (meist 4).",
         "NameError" => "Python kennt diesen Namen nicht. Prüfe die Schreibweise, auch Groß-/Kleinschreibung, und ob die Variable vorher angelegt ist.",
         "TypeError" => "Datentypen passen nicht zusammen, zum Beispiel Text + Zahl. Wandle mit int(), float() oder str() um.",
-        "ValueError" => "Der Wert passt nicht, zum Beispiel int(\"abc\"). Prüf, was wirklich in der Variable steht.",
+        "ValueError" => "Der Wert passt nicht, zum Beispiel int(\"abc\"). Prüfe, was wirklich in der Variable steht.",
         "IndexError" => "Diesen Index gibt es in der Liste nicht. Die Zählung beginnt bei 0, der letzte Index ist len(liste) - 1.",
         "KeyError" => "Diesen Schlüssel gibt es im Wörterbuch (dict) nicht. Prüfe die Schreibweise oder nutze .get().",
         "ZeroDivisionError" => "Durch 0 kann man nicht teilen. Prüfe vorher mit if, ob der Teiler 0 ist.",
