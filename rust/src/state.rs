@@ -913,10 +913,28 @@ impl Ctx {
                 .cloned()
                 .collect()
         });
-        let mut changes = vec![
-            crate::fs::Change::Keep { path: new.to_string(), sha: entry.sha.clone() },
-            crate::fs::Change::Delete { path: old.to_string() },
-        ];
+        // Eine Textnotiz nimmt ihre eigenen relativen Verweise mit in den neuen Ordner
+        let lower = old.to_lowercase();
+        let own_text = (lower.ends_with(".md") || lower.ends_with(".txt")) && entry.size < 300_000;
+        let mut moved = crate::fs::Change::Keep { path: new.to_string(), sha: entry.sha.clone() };
+        if own_text {
+            match be.read(old).await {
+                Ok(Some((bytes, sha))) if sha == entry.sha => {
+                    if let Some(t) = String::from_utf8(bytes).ok().and_then(|t| crate::md::rebase_links(&t, old, new)) {
+                        moved = crate::fs::Change::Put { path: new.to_string(), bytes: t.into_bytes() };
+                    }
+                }
+                Ok(_) => {
+                    spawn_local({
+                        let ctx = *self;
+                        async move { ctx.refresh().await }
+                    });
+                    return Err("Die Notiz wurde inzwischen woanders geändert. Die Liste ist neu geladen, versuch es noch einmal.".into());
+                }
+                Err(e) => return Err(e.text()),
+            }
+        }
+        let mut changes = vec![moved, crate::fs::Change::Delete { path: old.to_string() }];
         let mut expect = vec![(old.to_string(), entry.sha.clone())];
         for (e, bytes) in self.read_many(candidates).await {
             let Ok(text) = String::from_utf8(bytes) else { continue };

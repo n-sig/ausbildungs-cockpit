@@ -722,6 +722,8 @@ fn NoteDetail(
     Effect::new(move |_| {
         if renaming.get() {
             if let Some(i) = rn_input.get() {
+                // Wert vorher setzen, sonst markiert select() noch nichts
+                i.set_value(&rename_to.get_untracked());
                 let _ = i.focus();
                 i.select();
             }

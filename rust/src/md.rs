@@ -161,6 +161,30 @@ pub fn md_dest(path: &str) -> String {
 /// Verweise `](ziel)` auf `old_path` in einer Notiz auf `new_path` umstellen.
 /// `note_dir`: Ordner der Notiz. Gibt den neuen Text nur zurueck, wenn sich etwas geaendert hat.
 pub fn rewrite_links(text: &str, note_dir: &str, old_path: &str, new_path: &str) -> Option<String> {
+    map_links(text, |dest| {
+        (resolve(note_dir, dest).as_deref() == Some(old_path))
+            .then(|| if dest.starts_with('/') { format!("/{}", new_path) } else { relative_path(note_dir, new_path) })
+    })
+}
+
+/// Eine Notiz zieht von `old_path` nach `new_path` um: ihre eigenen relativen Verweise
+/// so umstellen, dass sie weiter auf dieselben Dateien zeigen.
+pub fn rebase_links(text: &str, old_path: &str, new_path: &str) -> Option<String> {
+    let dir = |p: &str| p.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+    let (old_dir, new_dir) = (dir(old_path), dir(new_path));
+    map_links(text, |dest| {
+        if dest.starts_with('/') {
+            return None;
+        }
+        let p = resolve(&old_dir, dest)?;
+        let p = if p == old_path { new_path.to_string() } else { p };
+        Some(relative_path(&new_dir, &p))
+    })
+}
+
+/// Alle Verweisziele `](ziel)` durchgehen; `f` bekommt das Ziel ohne `?`/`#`-Teil
+/// und gibt bei Bedarf ein neues (unkodiertes) Ziel zurueck.
+fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     let mut changed = false;
@@ -199,11 +223,11 @@ pub fn rewrite_links(text: &str, note_dir: &str, old_path: &str, new_path: &str)
             continue;
         }
         let tail_start = dest.find(['?', '#']).unwrap_or(dest.len());
-        if resolve(note_dir, dest).as_deref() != Some(old_path) {
+        let Some(target) = f(&dest[..tail_start]) else { continue };
+        let target = if angle { target } else { md_dest(&target) };
+        if target == dest[..tail_start] {
             continue;
         }
-        let target = if dest.starts_with('/') { format!("/{}", new_path) } else { relative_path(note_dir, new_path) };
-        let target = if angle { target } else { md_dest(&target) };
         out.push_str(&rest[..lead]);
         if angle {
             out.push('<');
@@ -417,6 +441,22 @@ mod tests {
         assert_eq!(relative_path("03_Betrieb_Notizen", "04_A/b.png"), "../04_A/b.png");
         assert_eq!(relative_path("04_A", "04_A/b.png"), "b.png");
         assert_eq!(relative_path("", "04_A/b.png"), "04_A/b.png");
+    }
+
+    #[test]
+    fn verschobene_notiz_behaelt_ihre_links() {
+        let t = "![a](../04_Assets_Screenshots/x%20y.png) [b](bild.png#oben) [c](/04_Assets_Screenshots/z.png) [d](https://a.b/c) [e](<../04_Assets_Screenshots/x y.png>)";
+        let r = rebase_links(t, "03_Betrieb_Notizen/n.md", "02_Berufsschule/LF02/n.md").unwrap();
+        assert_eq!(
+            r,
+            "![a](../../04_Assets_Screenshots/x%20y.png) [b](../../03_Betrieb_Notizen/bild.png#oben) [c](/04_Assets_Screenshots/z.png) [d](https://a.b/c) [e](<../../04_Assets_Screenshots/x y.png>)"
+        );
+        let h = render(&r, "02_Berufsschule/LF02");
+        assert!(h.contains("data-repo=\"04_Assets_Screenshots/x y.png\""), "{}", h);
+        // nur umbenannt (gleicher Ordner): nichts zu tun
+        assert_eq!(rebase_links(t, "03_Betrieb_Notizen/n.md", "03_Betrieb_Notizen/neu.md"), None);
+        // Verweis auf sich selbst folgt dem neuen Namen
+        assert_eq!(rebase_links("[ich](n.md)", "03_Betrieb_Notizen/n.md", "03_Betrieb_Notizen/neu.md").as_deref(), Some("[ich](neu.md)"));
     }
 
     #[test]
