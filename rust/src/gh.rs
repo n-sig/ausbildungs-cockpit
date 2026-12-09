@@ -205,6 +205,70 @@ impl Gh {
         let r = self.call(method, rest, body).await?;
         serde_json::from_str(&r).map_err(|_| GhError::Other(0, "Antwort unlesbar".into()))
     }
+
+    /// sha einer Datei in einem bestimmten Commit (None = gibt es dort nicht).
+    async fn sha_at(&self, path: &str, commit: &str) -> GhResult<Option<String>> {
+        match self.call("GET", &format!("/contents/{}?ref={}", enc_path(path), commit), None).await {
+            Ok(b) => {
+                let v: Value = serde_json::from_str(&b).map_err(|_| GhError::Other(0, "Datei unlesbar".into()))?;
+                Ok(v["sha"].as_str().map(String::from))
+            }
+            Err(GhError::NotFound) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Mehrere Aenderungen als EIN Commit (Umbenennen, Verschieben, Links anpassen).
+    /// `expect`: (Pfad, sha) - stimmt eine Datei nicht mehr, wird nichts geschrieben (Conflict).
+    pub async fn commit_changes(&self, branch: &str, changes: &[Change], expect: &[(String, String)], message: &str) -> GhResult<()> {
+        let mut entries = vec![];
+        for c in changes {
+            entries.push(match c {
+                Change::Put { path, bytes } => {
+                    let b = self.json("POST", "/git/blobs", Some(json!({ "content": b64_encode(bytes), "encoding": "base64" }))).await?;
+                    json!({ "path": path, "mode": "100644", "type": "blob", "sha": b["sha"] })
+                }
+                Change::Keep { path, sha } => json!({ "path": path, "mode": "100644", "type": "blob", "sha": sha }),
+                Change::Delete { path } => json!({ "path": path, "mode": "100644", "type": "blob", "sha": Value::Null }),
+            });
+        }
+        let br = enc_path(branch);
+        for attempt in 0..3 {
+            let r = self.json("GET", &format!("/git/ref/heads/{}", br), None).await?;
+            let head = r["object"]["sha"].as_str().unwrap_or("").to_string();
+            for (p, s) in expect {
+                if self.sha_at(p, &head).await?.as_deref() != Some(s.as_str()) {
+                    return Err(GhError::Conflict);
+                }
+            }
+            let c = self.json("GET", &format!("/git/commits/{}", head), None).await?;
+            let tree = self
+                .json("POST", "/git/trees", Some(json!({ "base_tree": c["tree"]["sha"], "tree": entries })))
+                .await?;
+            let commit = self
+                .json("POST", "/git/commits", Some(json!({ "message": message, "tree": tree["sha"], "parents": [head] })))
+                .await?;
+            match self
+                .json("PATCH", &format!("/git/refs/heads/{}", br), Some(json!({ "sha": commit["sha"], "force": false })))
+                .await
+            {
+                Ok(_) => return Ok(()),
+                Err(GhError::Conflict) if attempt < 2 => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(GhError::Conflict)
+    }
+}
+
+/// Eine Aenderung fuer `commit_changes`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    /// Datei mit diesem Inhalt schreiben
+    Put { path: String, bytes: Vec<u8> },
+    /// vorhandenen Inhalt (Blob) unter diesem Pfad ablegen - ohne ihn herunterzuladen
+    Keep { path: String, sha: String },
+    Delete { path: String },
 }
 
 /// Anfrage an ein fremdes, oeffentliches Repository ohne Token (App-Update).

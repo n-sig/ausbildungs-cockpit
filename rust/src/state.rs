@@ -868,6 +868,89 @@ impl Ctx {
         }
     }
 
+    /// Viele Dateien lesen, mehrere gleichzeitig. Was nicht lesbar ist, fehlt im Ergebnis.
+    pub async fn read_many(&self, entries: Vec<FileEntry>) -> Vec<(FileEntry, Vec<u8>)> {
+        use std::{cell::RefCell, rc::Rc};
+        let Some(be) = self.be() else { return vec![] };
+        let out: Rc<RefCell<Vec<(FileEntry, Vec<u8>)>>> = Rc::new(RefCell::new(vec![]));
+        for chunk in entries.chunks(6) {
+            let all = js_sys::Array::new();
+            for e in chunk {
+                let (be, e, out) = (be.clone(), e.clone(), out.clone());
+                all.push(&wasm_bindgen_futures::future_to_promise(async move {
+                    if let Ok(b) = be.read_entry(&e).await {
+                        out.borrow_mut().push((e, b));
+                    }
+                    Ok(wasm_bindgen::JsValue::UNDEFINED)
+                }));
+            }
+            let _ = wasm_bindgen_futures::JsFuture::from(js_sys::Promise::all(&all)).await;
+        }
+        let v = out.borrow().clone();
+        v
+    }
+
+    /// Datei umbenennen oder verschieben - als EIN Commit, ohne sie herunterzuladen.
+    /// Verweise `](...)` in Textnotizen auf die Datei werden mit angepasst.
+    /// Ok(Anzahl angepasster Notizen).
+    pub async fn move_file(&self, old: &str, new: &str, msg: &str) -> Result<usize, String> {
+        let be = self.be().ok_or_else(|| GhError::Network.text())?;
+        let entry = self.file(old).ok_or("Die Datei gibt es nicht mehr. Lade die Seite neu.")?;
+        if old == new {
+            return Ok(0);
+        }
+        if self.path_exists(new) && old.to_lowercase() != new.to_lowercase() {
+            return Err("Eine Datei mit diesem Namen gibt es dort schon.".into());
+        }
+        // Textnotizen, die auf die Datei zeigen koennten
+        let candidates: Vec<FileEntry> = self.files.with_untracked(|f| {
+            f.iter()
+                .filter(|e| e.path != old && crate::ui::notes::is_note(&e.path) && e.size < 300_000)
+                .filter(|e| {
+                    let l = e.path.to_lowercase();
+                    l.ends_with(".md") || l.ends_with(".txt")
+                })
+                .cloned()
+                .collect()
+        });
+        let mut changes = vec![
+            crate::fs::Change::Keep { path: new.to_string(), sha: entry.sha.clone() },
+            crate::fs::Change::Delete { path: old.to_string() },
+        ];
+        let mut expect = vec![(old.to_string(), entry.sha.clone())];
+        for (e, bytes) in self.read_many(candidates).await {
+            let Ok(text) = String::from_utf8(bytes) else { continue };
+            let dir = e.path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+            if let Some(t) = crate::md::rewrite_links(&text, dir, old, new) {
+                changes.push(crate::fs::Change::Put { path: e.path.clone(), bytes: t.into_bytes() });
+                expect.push((e.path.clone(), e.sha.clone()));
+            }
+        }
+        let n = changes.len() - 2;
+        match be.commit(&changes, &expect, msg).await {
+            Ok(()) => {
+                if let Ok(list) = be.list().await {
+                    self.files.set(list);
+                } else {
+                    self.files.update(|f| {
+                        if let Some(e) = f.iter_mut().find(|e| e.path == old) {
+                            e.path = new.to_string();
+                        }
+                    });
+                }
+                Ok(n)
+            }
+            Err(GhError::Conflict) => {
+                spawn_local({
+                    let ctx = *self;
+                    async move { ctx.refresh().await }
+                });
+                Err("Die Datei oder eine Notiz mit Verweis darauf wurde inzwischen woanders geändert. Die Liste ist neu geladen, versuch es noch einmal.".into())
+            }
+            Err(e) => Err(e.text()),
+        }
+    }
+
     pub fn logout(&self) {
         ls_remove(AUTH_KEY);
         self.backend.set_value(None);

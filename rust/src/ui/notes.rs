@@ -119,40 +119,101 @@ pub struct NoteItem {
     sort: String,
 }
 
+/// "name.ext" -> ("name", "ext")
+fn split_ext(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(i) if i > 0 && name.len() - i <= 6 => (&name[..i], &name[i + 1..]),
+        _ => (name, ""),
+    }
+}
+
+/// Dateinamen vom Handy-Bot und vom Cockpit beginnen mit einem Kennwort: img_, voice_, screenshot_ ...
+fn auto_label(stem: &str) -> Option<&'static str> {
+    let l = stem.to_lowercase();
+    let (word, _) = l.split_once('_')?;
+    match word {
+        "img" | "image" | "photo" | "foto" => Some("Foto"),
+        "voice" | "audio" => Some("Sprachnotiz"),
+        "note" | "text" => Some("Notiz"),
+        "doc" | "file" | "datei" => Some("Dokument"),
+        "screenshot" => Some("Screenshot"),
+        _ => None,
+    }
+}
+
+/// Lesbarer Name ohne Datum: (Kennwort wie "Foto", Rest). Unterstriche werden Leerzeichen,
+/// Bindestriche nur bei Namen ohne Leerzeichen (vlan-einrichten -> vlan einrichten).
+fn name_words(stem: &str) -> (Option<&'static str>, String) {
+    let label = auto_label(stem);
+    let title = match date_in(stem) {
+        Some((_, _, a, b)) => format!("{}_{}", &stem[..a], &stem[b..]),
+        None => stem.to_string(),
+    };
+    let t = if title.contains(' ') { title.replace('_', " ") } else { title.replace(['_', '-'], " ") };
+    let mut words: Vec<&str> = t.split_whitespace().collect();
+    if label.is_some() && !words.is_empty() {
+        words.remove(0);
+        // Pruefsumme vom Handy-Bot (img_..._7cff.jpg)
+        if words.last().map(|w| w.len() == 4 && w.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or(false) {
+            words.pop();
+        }
+    }
+    (label, words.join(" "))
+}
+
+/// Fuer das Umbenennen: (fester Teil mit Datum und Uhrzeit, Vorschlag, Endung).
+pub fn rename_parts(name: &str) -> (String, String, String) {
+    let (stem, ext) = split_ext(name);
+    let prefix = date_in(stem).map(|(_, _, a, b)| stem[a..b].to_string()).unwrap_or_default();
+    let (label, rest) = name_words(stem);
+    let suggestion = if rest.is_empty() { label.unwrap_or("Notiz").to_string() } else { rest };
+    (prefix, suggestion, ext.to_string())
+}
+
+/// Neuer Dateiname aus der Eingabe. Datum/Uhrzeit vorne und die Endung bleiben.
+pub fn renamed(name: &str, input: &str) -> Result<String, String> {
+    let (prefix, _, ext) = rename_parts(name);
+    let mut clean = String::new();
+    for c in input.chars() {
+        let bad = c.is_control() || matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '#' | '%');
+        let c = if bad || c.is_whitespace() { ' ' } else { c };
+        if c == ' ' && (clean.is_empty() || clean.ends_with(' ')) {
+            continue;
+        }
+        clean.push(c);
+        if clean.chars().count() >= 80 {
+            break;
+        }
+    }
+    let clean = clean.trim_end_matches([' ', '.']).trim_start_matches(['.', ' ', '-', '_']).to_string();
+    if clean.is_empty() {
+        return Err("Gib einen Namen ein.".into());
+    }
+    let base = clean.split('.').next().unwrap_or("").trim().to_uppercase();
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&base.as_str())
+        || ((base.starts_with("COM") || base.starts_with("LPT")) && base.len() == 4 && base.as_bytes()[3].is_ascii_digit());
+    if prefix.is_empty() && reserved {
+        return Err(format!("„{}“ ist unter Windows als Dateiname verboten.", clean));
+    }
+    let stem = if prefix.is_empty() { clean } else { format!("{}_{}", prefix, clean) };
+    Ok(if ext.is_empty() { stem } else { format!("{}.{}", stem, ext) })
+}
+
 impl NoteItem {
     fn from(e: &crate::fs::FileEntry) -> NoteItem {
         let top = e.path.split('/').next().unwrap_or("").to_string();
         let name = e.path.rsplit('/').next().unwrap_or("");
-        let stem = match name.rfind('.') {
-            Some(i) if i > 0 => &name[..i],
-            _ => name,
+        let (stem, _) = split_ext(name);
+        let (date, sort) = match date_in(stem) {
+            Some((d, s, _, _)) => (Some(d), s),
+            None => (None, String::new()),
         };
-        let (date, sort, title) = match date_in(stem) {
-            Some((d, s, a, b)) => {
-                let t = format!("{} {}", &stem[..a], &stem[b..]);
-                (Some(d), s, t)
-            }
-            None => (None, String::new(), stem.to_string()),
+        let (label, rest) = name_words(stem);
+        let mut title = match (label, rest.is_empty()) {
+            (Some(l), true) => l.to_string(),
+            (Some(l), false) => format!("{}: {}", l, rest),
+            (None, _) => rest,
         };
-        let mut words: Vec<String> = title.replace(['_', '-'], " ").split_whitespace().map(String::from).collect();
-        // Dateinamen vom Handy-Bot (img_..._7cff.jpg) lesbar machen
-        if words.len() > 1 && words.last().map(|w| w.len() == 4 && w.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or(false) {
-            words.pop();
-        }
-        if let Some(first) = words.first().map(|w| w.to_lowercase()) {
-            let label = match first.as_str() {
-                "img" | "image" | "photo" | "foto" => Some("Foto"),
-                "voice" | "audio" => Some("Sprachnotiz"),
-                "note" | "text" => Some("Notiz"),
-                "doc" | "file" | "datei" => Some("Dokument"),
-                "screenshot" => Some("Screenshot"),
-                _ => None,
-            };
-            if let Some(l) = label {
-                words[0] = if words.len() > 1 { format!("{}:", l) } else { l.to_string() };
-            }
-        }
-        let mut title = words.join(" ");
         if title.is_empty() {
             title = match kind_of(&e.path) {
                 Kind::Image => "Bild".into(),
@@ -629,20 +690,94 @@ fn NoteDetail(
         });
     };
 
+    let moved_toast = |what: String, n: usize| {
+        if n == 0 {
+            what
+        } else {
+            format!("{} {} mit Verweis darauf angepasst.", what, if n == 1 { "1 Notiz".to_string() } else { format!("{} Notizen", n) })
+        }
+    };
     let move_to = move |target: String| {
         let p = path_sv.get_value();
         let n = p.rsplit('/').next().unwrap_or("").to_string();
+        let np = ctx.free_path(&target, &n);
+        busy.set(true);
         spawn_local(async move {
-            let Some(bytes) = ctx.read_file(&p).await else { return };
-            let np = ctx.free_path(&target, &n);
-            if ctx.write_file(&np, &bytes, &format!("Verschoben: {} → {}", n, target)).await.is_ok()
-                && ctx.delete_file(&p, &format!("Verschoben: {} → {}", n, target)).await
-            {
-                selected.set(Some(np));
-                ctx.toast("success", format!("Verschoben nach {}.", folder_label(&target)));
+            match ctx.move_file(&p, &np, &format!("Verschoben: {} → {}", n, target)).await {
+                Ok(k) => {
+                    selected.set(Some(np));
+                    ctx.toast("success", moved_toast(format!("Verschoben nach {}.", folder_label(&target)), k));
+                }
+                Err(m) => ctx.toast("error", m),
             }
+            let _ = busy.try_set(false);
         });
     };
+
+    // Umbenennen: Datum/Uhrzeit vorne und die Endung bleiben, damit Sortierung und Vorschau stimmen
+    let (rn_prefix, rn_suggestion, rn_ext) = rename_parts(&name);
+    let renaming = RwSignal::new(false);
+    let rename_to = RwSignal::new(String::new());
+    let rn_input = NodeRef::<html::Input>::new();
+    Effect::new(move |_| {
+        if renaming.get() {
+            if let Some(i) = rn_input.get() {
+                let _ = i.focus();
+                i.select();
+            }
+        }
+    });
+    let start_rename = {
+        let s = rn_suggestion.clone();
+        move || {
+            if editing.get_untracked() || busy.get_untracked() {
+                return;
+            }
+            rename_to.set(s.clone());
+            renaming.set(true);
+        }
+    };
+    let start_rename2 = start_rename.clone();
+    let do_rename = {
+        let name = name.clone();
+        let base = base.clone();
+        let s = rn_suggestion.clone();
+        move || {
+            let input = rename_to.get_untracked();
+            if input.trim() == s.trim() || busy.get_untracked() {
+                renaming.set(false);
+                return;
+            }
+            let new_name = match renamed(&name, &input) {
+                Ok(n) => n,
+                Err(m) => {
+                    ctx.toast("warn", m);
+                    return;
+                }
+            };
+            let p = path_sv.get_value();
+            let np = if base.is_empty() { new_name.clone() } else { format!("{}/{}", base, new_name) };
+            if np == p {
+                renaming.set(false);
+                return;
+            }
+            let msg = format!("Umbenannt: {} → {}", name, new_name);
+            busy.set(true);
+            spawn_local(async move {
+                match ctx.move_file(&p, &np, &msg).await {
+                    Ok(k) => {
+                        selected.set(Some(np));
+                        ctx.toast("success", moved_toast("Umbenannt.".to_string(), k));
+                    }
+                    Err(m) => {
+                        ctx.toast("error", m);
+                        let _ = busy.try_set(false);
+                    }
+                }
+            });
+        }
+    };
+    let do_rename2 = do_rename.clone();
 
     let download = move |_: web_sys::MouseEvent| {
         let p = path_sv.get_value();
@@ -660,7 +795,7 @@ fn NoteDetail(
         let depth = path_sv.get_value().matches('/').count();
         spawn_local(async move {
             if let Some(p) = upload_file(ctx, file, ASSETS, Some("screenshot")).await {
-                let link = format!("![Screenshot]({}{})", "../".repeat(depth), p);
+                let link = format!("![Screenshot]({}{})", "../".repeat(depth), crate::md::md_dest(&p));
                 if let Some(t) = ta.get() {
                     let v = t.value();
                     let pos = t.selection_start().ok().flatten().unwrap_or(0) as usize;
@@ -684,7 +819,7 @@ fn NoteDetail(
         let p = path.clone();
         let t = name.clone();
         move |_: web_sys::MouseEvent| {
-            copy_text(&format!("![{}](../{})", t, p));
+            copy_text(&format!("![{}](../{})", t.replace(['[', ']'], ""), crate::md::md_dest(&p)));
             ctx.toast("success", "Markdown-Link kopiert. In einer Notiz einfügen, um das Bild anzuzeigen.");
         }
     };
@@ -695,11 +830,46 @@ fn NoteDetail(
     view! {
         <div class="card note-detail">
             <header class="nd-head">
-                <div>
+                <div class="nd-name">
                     <div class="muted small">{folder_label(&top)} " · " {base.clone()} {ctx.file(&path).map(|f| fmt_size(f.size)).filter(|s| !s.is_empty()).map(|s| format!(" · {}", s))}</div>
-                    <h3 class="nd-title">{name.clone()}</h3>
+                    {
+                        let name = name.clone();
+                        let (prefix, ext) = (rn_prefix.clone(), rn_ext.clone());
+                        let start = start_rename2.clone();
+                        let submit = do_rename2.clone();
+                        move || if renaming.get() {
+                            let submit = submit.clone();
+                            view! {
+                                <form class="rename" on:submit=move |ev| { ev.prevent_default(); submit(); }>
+                                    {(!prefix.is_empty()).then(|| view! {
+                                        <span class="rn-fix" title="Datum und Uhrzeit bleiben vorne im Namen, damit die Liste richtig sortiert ist.">{format!("{}_", prefix)}</span>
+                                    })}
+                                    <input class="rn-in" type="text" node_ref=rn_input aria-label="Neuer Name"
+                                        prop:value=move || rename_to.get()
+                                        on:input=move |ev| rename_to.set(event_target_value(&ev))
+                                        on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Escape" { renaming.set(false); }/>
+                                    {(!ext.is_empty()).then(|| view! { <span class="rn-fix">{format!(".{}", ext)}</span> })}
+                                    <button class="btn small primary" type="submit" disabled=move || busy.get()>
+                                        {move || if busy.get() { "Benennt um …" } else { "Umbenennen" }}
+                                    </button>
+                                    <button class="btn small" type="button" disabled=move || busy.get() on:click=move |_| renaming.set(false)>"Abbrechen"</button>
+                                </form>
+                            }.into_any()
+                        } else {
+                            let start = start.clone();
+                            view! {
+                                <h3 class="nd-title" title="Klicken zum Umbenennen" on:click=move |_| start()>{name.clone()}</h3>
+                            }.into_any()
+                        }
+                    }
                 </div>
                 <div class="nd-actions">
+                    {move || (!renaming.get() && !editing.get()).then(|| {
+                        let start = start_rename.clone();
+                        view! {
+                            <button class="btn small" title="Datei umbenennen" disabled=move || busy.get() on:click=move |_| start()>"Umbenennen"</button>
+                        }
+                    })}
                     {move || (can_edit && !editing.get()).then(|| view! {
                         <button class="btn small" on:click=move |_| {
                             draft.set(content.get_untracked().unwrap_or_default());
@@ -841,5 +1011,50 @@ pub fn ToReport(#[prop(into)] text: String, #[prop(optional, into)] hours: Optio
                 </form>
             </Show>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn title(path: &str) -> String {
+        NoteItem::from(&crate::fs::FileEntry { path: path.into(), sha: "x".into(), size: 1 }).title
+    }
+
+    #[test]
+    fn titel_aus_dateinamen() {
+        assert_eq!(title("04_Assets_Screenshots/img_2026-10-14_085335_b38d.jpg"), "Foto");
+        assert_eq!(title("05_Transfer_Inbox/voice_2026-10-26_101010_a1b2.ogg"), "Sprachnotiz");
+        assert_eq!(title("02_Berufsschule/doc_2026-10-05_185154_Eintragung_11.12.2025_5541607.pdf"), "Dokument: Eintragung 11.12.2025 5541607");
+        assert_eq!(title("04_Assets_Screenshots/screenshot_2026-12-09_143005.png"), "Screenshot");
+        assert_eq!(title("03_Betrieb_Notizen/2026-12-09_143005_vlan-einrichten.md"), "vlan einrichten");
+        assert_eq!(title("02_Berufsschule/LF02_IT-Technik/2.0.2 Zahlensysteme.md"), "2.0.2 Zahlensysteme");
+        // selbst vergebene Namen bleiben, wie sie sind
+        assert_eq!(title("04_Assets_Screenshots/2026-10-14_085335_Switch-Schrank Raum 2.jpg"), "Switch-Schrank Raum 2");
+        assert_eq!(title("04_Assets_Screenshots/2026-10-14_085335_Foto Serverraum.jpg"), "Foto Serverraum");
+        assert_eq!(title("03_Betrieb_Notizen/text-analyse.md"), "text analyse");
+    }
+
+    #[test]
+    fn umbenennen() {
+        let bot = "img_2026-10-14_085335_b38d.jpg";
+        assert_eq!(rename_parts(bot), ("2026-10-14_085335".into(), "Foto".into(), "jpg".into()));
+        assert_eq!(renamed(bot, "  Switch-Schrank   Raum 2 ").unwrap(), "2026-10-14_085335_Switch-Schrank Raum 2.jpg");
+        assert_eq!(renamed(bot, "Server: Rack/1?").unwrap(), "2026-10-14_085335_Server Rack 1.jpg");
+        assert!(renamed(bot, " ?? ").is_err());
+        // ohne Datum: nur Name und Endung
+        assert_eq!(rename_parts("2.0.2 Zahlensysteme.md"), ("".into(), "2.0.2 Zahlensysteme".into(), "md".into()));
+        assert_eq!(renamed("2.0.2 Zahlensysteme.md", "Zahlensysteme...").unwrap(), "Zahlensysteme.md");
+        assert!(renamed("a.md", "con").is_err());
+        assert!(renamed("a.md", "COM3.txt").is_err());
+        assert_eq!(renamed("img_2026-10-14_085335_b38d.jpg", "con").unwrap(), "2026-10-14_085335_con.jpg");
+        assert_eq!(renamed("doc_2026-10-05_185154_x.pdf", ".versteckt").unwrap(), "2026-10-05_185154_versteckt.pdf");
+        let long = "x".repeat(200);
+        assert_eq!(renamed("a.md", &long).unwrap().chars().count(), 83);
+        // was beim Umbenennen herauskommt, zeigt die Liste wieder lesbar an
+        let n = renamed(bot, "Patchfeld beschriftet").unwrap();
+        assert_eq!(title(&format!("04_Assets_Screenshots/{}", n)), "Patchfeld beschriftet");
+        assert_eq!(rename_parts(&n).1, "Patchfeld beschriftet");
     }
 }

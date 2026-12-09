@@ -131,6 +131,95 @@ fn js_decode(s: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
+/// Weg von einem Ordner zu einer Datei, z. B. ("03_Betrieb_Notizen", "04_Bilder/a.png") -> "../04_Bilder/a.png".
+pub fn relative_path(from_dir: &str, to: &str) -> String {
+    let from: Vec<&str> = from_dir.split('/').filter(|s| !s.is_empty()).collect();
+    let to: Vec<&str> = to.split('/').filter(|s| !s.is_empty()).collect();
+    let common = from.iter().zip(to.iter()).take_while(|(a, b)| a == b).count().min(to.len().saturating_sub(1));
+    let mut out = "../".repeat(from.len() - common);
+    out.push_str(&to[common..].join("/"));
+    out
+}
+
+/// Ziel fuer einen Markdown-Link: Leerzeichen und Klammern kodiert, damit der Link haelt.
+pub fn md_dest(path: &str) -> String {
+    let mut o = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            ' ' => o.push_str("%20"),
+            '(' => o.push_str("%28"),
+            ')' => o.push_str("%29"),
+            '<' => o.push_str("%3C"),
+            '>' => o.push_str("%3E"),
+            '%' => o.push_str("%25"),
+            _ => o.push(c),
+        }
+    }
+    o
+}
+
+/// Verweise `](ziel)` auf `old_path` in einer Notiz auf `new_path` umstellen.
+/// `note_dir`: Ordner der Notiz. Gibt den neuen Text nur zurueck, wenn sich etwas geaendert hat.
+pub fn rewrite_links(text: &str, note_dir: &str, old_path: &str, new_path: &str) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    let mut changed = false;
+    while let Some(i) = rest.find("](") {
+        out.push_str(&rest[..i + 2]);
+        rest = &rest[i + 2..];
+        // Ziel lesen: <mit Leerzeichen> oder bis zum Leerraum bzw. zur schliessenden Klammer
+        let lead = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        let body = &rest[lead..];
+        let (dest, len, angle) = if let Some(b) = body.strip_prefix('<') {
+            match b.find(['>', '\n']) {
+                Some(e) if b.as_bytes()[e] == b'>' => (&b[..e], e + 2, true),
+                _ => continue,
+            }
+        } else {
+            let mut depth = 0i32;
+            let mut end = body.len();
+            for (j, c) in body.char_indices() {
+                match c {
+                    '(' => depth += 1,
+                    ')' if depth == 0 => {
+                        end = j;
+                        break;
+                    }
+                    ')' => depth -= 1,
+                    c if c.is_whitespace() => {
+                        end = j;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            (&body[..end], end, false)
+        };
+        if dest.is_empty() || dest.contains(':') {
+            continue;
+        }
+        let tail_start = dest.find(['?', '#']).unwrap_or(dest.len());
+        if resolve(note_dir, dest).as_deref() != Some(old_path) {
+            continue;
+        }
+        let target = if dest.starts_with('/') { format!("/{}", new_path) } else { relative_path(note_dir, new_path) };
+        let target = if angle { target } else { md_dest(&target) };
+        out.push_str(&rest[..lead]);
+        if angle {
+            out.push('<');
+        }
+        out.push_str(&target);
+        out.push_str(&dest[tail_start..]);
+        if angle {
+            out.push('>');
+        }
+        rest = &body[len..];
+        changed = true;
+    }
+    out.push_str(rest);
+    changed.then_some(out)
+}
+
 fn image_html(src: &str, alt: &str, base_dir: &str) -> String {
     let l = src.to_lowercase();
     if l.starts_with("http://") || l.starts_with("https://") || l.starts_with("data:") || l.contains(':') {
@@ -305,6 +394,29 @@ mod tests {
         let py = highlight_parts("for x in ___:\n    print(x)", "python", "___");
         assert_eq!(py.len(), 2);
         assert!(py[0].contains("<span class=\"k\">for</span>") && py[1].contains("print"), "{:?}", py);
+    }
+
+    #[test]
+    fn links_folgen_umbenennung() {
+        let old = "04_Assets_Screenshots/img_2026-10-14_085335_b38d.jpg";
+        let new = "04_Assets_Screenshots/2026-10-14_085335_Switch (Raum 2).jpg";
+        let t = "Vorher ![Foto](../04_Assets_Screenshots/img_2026-10-14_085335_b38d.jpg) und [x](https://a.b/c) und ![b](../04_Assets_Screenshots/anderes.jpg)\n![t](<../04_Assets_Screenshots/img_2026-10-14_085335_b38d.jpg> \"Titel\")";
+        let r = rewrite_links(t, "03_Betrieb_Notizen", old, new).expect("geaendert");
+        assert!(r.contains("![Foto](../04_Assets_Screenshots/2026-10-14_085335_Switch%20%28Raum%202%29.jpg)"), "{}", r);
+        assert!(r.contains("![t](<../04_Assets_Screenshots/2026-10-14_085335_Switch (Raum 2).jpg> \"Titel\")"), "{}", r);
+        assert!(r.contains("[x](https://a.b/c)") && r.contains("anderes.jpg"), "{}", r);
+        // der neue Link zeigt wirklich auf die neue Datei
+        let h = render(&r, "03_Betrieb_Notizen");
+        assert!(h.contains("data-repo=\"04_Assets_Screenshots/2026-10-14_085335_Switch (Raum 2).jpg\""), "{}", h);
+        // tiefer liegende Notiz, Link im selben Ordner, nichts zu tun
+        let deep = rewrite_links("![a](../../04_Assets_Screenshots/img_2026-10-14_085335_b38d.jpg)", "02_Berufsschule/LF02", old, new).unwrap();
+        assert!(deep.starts_with("![a](../../04_Assets_Screenshots/2026-10-14"), "{}", deep);
+        let same = rewrite_links("![a](img_2026-10-14_085335_b38d.jpg)", "04_Assets_Screenshots", old, new).unwrap();
+        assert_eq!(same, "![a](2026-10-14_085335_Switch%20%28Raum%202%29.jpg)");
+        assert_eq!(rewrite_links("nichts ](ohne) [a](b.png", "03_Betrieb_Notizen", old, new), None);
+        assert_eq!(relative_path("03_Betrieb_Notizen", "04_A/b.png"), "../04_A/b.png");
+        assert_eq!(relative_path("04_A", "04_A/b.png"), "b.png");
+        assert_eq!(relative_path("", "04_A/b.png"), "04_A/b.png");
     }
 
     #[test]

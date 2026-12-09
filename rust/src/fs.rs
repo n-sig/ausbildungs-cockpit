@@ -1,6 +1,7 @@
 //! Dateiablage: entweder das eigene GitHub-Repository oder - in der Demo -
 //! ein kleiner Speicher im Browser. Der Rest der App kennt nur `Backend`.
 
+pub use crate::gh::Change;
 use crate::gh::{Gh, GhError, GhResult};
 use crate::util::{b64_decode, b64_encode, hash_str, ls_get_json, ls_set_json};
 use std::cell::RefCell;
@@ -112,6 +113,47 @@ impl Backend {
                     }
                     m.insert(path.to_string(), bytes.to_vec());
                     Ok(local_sha(bytes))
+                });
+                if res.is_ok() {
+                    persist_local();
+                }
+                res
+            }
+        }
+    }
+
+    /// Mehrere Aenderungen auf einmal (auf GitHub als ein Commit).
+    pub async fn commit(&self, changes: &[Change], expect: &[(String, String)], message: &str) -> GhResult<()> {
+        match self {
+            Backend::Gh { gh, branch } => gh.commit_changes(branch, changes, expect, message).await,
+            Backend::Local => {
+                let res = with_local(|m| {
+                    for (p, s) in expect {
+                        if m.get(p).map(|b| local_sha(b)).as_deref() != Some(s.as_str()) {
+                            return Err(GhError::Conflict);
+                        }
+                    }
+                    // erst alles lesen, dann schreiben: Keep darf auf eine Datei zeigen, die geloescht wird
+                    let mut puts = vec![];
+                    for c in changes {
+                        match c {
+                            Change::Put { path, bytes } => puts.push((path.clone(), bytes.clone())),
+                            Change::Keep { path, sha } => {
+                                let b = m.values().find(|b| &local_sha(b) == sha).cloned().ok_or(GhError::NotFound)?;
+                                puts.push((path.clone(), b));
+                            }
+                            Change::Delete { .. } => {}
+                        }
+                    }
+                    for c in changes {
+                        if let Change::Delete { path } = c {
+                            m.remove(path);
+                        }
+                    }
+                    for (p, b) in puts {
+                        m.insert(p, b);
+                    }
+                    Ok(())
                 });
                 if res.is_ok() {
                     persist_local();

@@ -186,7 +186,12 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .ni-meta { font-size: .78rem; }
 .empty-detail .tips { padding-left: 18px; }
 .nd-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 12px; }
-.nd-title { margin: 0; overflow-wrap: anywhere; }
+.nd-name { flex: 1 1 320px; min-width: 0; }
+.nd-title { margin: 0; overflow-wrap: anywhere; cursor: text; }
+.nd-title:hover { text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
+.rename { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.rn-in { flex: 1 1 200px; font-weight: 650; }
+.rn-fix { font-family: var(--mono); font-size: .8rem; color: var(--muted); }
 .nd-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
 .note-editor { font-family: var(--mono); font-size: .92rem; min-height: 320px; }
 .preview-img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); }
