@@ -1,6 +1,6 @@
 # Bonus-Aufgabe: Dein eigener Telegram-Bot
 
-**Bau dir einen Telegram-Bot, der Fotos, Dateien und Notizen von deinem Handy in dein Cockpit bringt.**
+**Bau dir einen Telegram-Bot, der Fotos, Sprachnachrichten, Dateien und Notizen von deinem Handy in dein Cockpit bringt.**
 
 Es gibt keine Schritt-für-Schritt-Anleitung. Du entscheidest, wie dein Bot aussieht und was er kann. Die KI ist deine Teampartnerin – du hast das Sagen.
 
@@ -12,17 +12,19 @@ Es gibt keine Schritt-für-Schritt-Anleitung. Du entscheidest, wie dein Bot auss
 Telegram  →  dein Bot  →  deine Kopie auf GitHub  →  Cockpit
 ```
 
-Bot und Cockpit reden nie direkt miteinander. **Das Repository ist der Treffpunkt:** Was dein Bot in einen Ordner legt, zeigt das Cockpit in Tab 1 „Transfer“ im passenden Reiter. Neue Dateien siehst du nach einem Klick auf den Aktualisieren-Pfeil über der Dateiliste oder mit F5.
+Bot und Cockpit reden nie direkt miteinander. **Das Repository ist der Treffpunkt:** Was dein Bot in einen Ordner legt, zeigt das Cockpit unter **Notizen**. Neue Dateien erscheinen, wenn du ins Cockpit-Fenster zurückwechselst, spätestens nach F5.
+
+Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen (`.md`) machst du dort mit einem Klick zum Eintrag im Berichtsheft.
 
 ## 5 feste Regeln
 
 1. **Nutze die Ordner des Cockpits** oder neue Ordner (siehe unten).
 
-   | Ordner in deiner Kopie | Reiter im Cockpit |
+   | Ordner in deiner Kopie | Filter unter Notizen |
    |---|---|
    | `05_Transfer_Inbox` | Inbox |
-   | `04_Assets_Screenshots` | Screenshots |
-   | `02_Berufsschule` | Berufsschule |
+   | `04_Assets_Screenshots` | Bilder |
+   | `02_Berufsschule` | Schule |
    | `03_Betrieb_Notizen` | Betrieb |
 
 2. **Finger weg von `01_Berichtsheft/`** und den Dateien im Hauptordner. Dort arbeitet das Cockpit selbst.
@@ -33,9 +35,8 @@ Bot und Cockpit reden nie direkt miteinander. **Das Repository ist der Treffpunk
 ## Neue Ordner
 
 - GitHub kennt keine leeren Ordner. Ein Ordner entsteht erst mit seiner ersten Datei. Soll er leer bleiben, legst du eine leere `.gitkeep` hinein. Das Cockpit blendet sie aus.
-- Das Cockpit zeigt neue Ordner nicht von selbst. In Tab 1 auf **+** klicken, Name und Pfad eintragen, zum Beispiel `02_Berufsschule/LF_03`, dann **Hinzufügen**. Mit Auto-Sync erscheint der Reiter nach F5 auch auf deinen anderen Geräten.
-- Ein Reiter zeigt nur die Dateien direkt in seinem Ordner. Für jeden Unterordner legst du einen eigenen Reiter an.
-- Ordnernamen nur aus A–Z, a–z, 0–9, Leerzeichen, `.`, `_` und `-` (keine Umlaute, kein ß). Am Anfang ein Buchstabe oder eine Zahl, am Ende kein Punkt und kein Leerzeichen, höchstens 6 Ebenen. Andere Namen kann das Cockpit nicht anbinden.
+- Neue Ordner zeigt das Cockpit von selbst: Ein neuer Ordner im Hauptordner bekommt unter Notizen einen eigenen Filter. Unterordner, zum Beispiel `02_Berufsschule/LF_03`, erscheinen bei ihrem Hauptordner.
+- Ordnernamen am besten nur aus A–Z, a–z, 0–9, `_` und `-` (keine Umlaute, kein ß, kein Punkt am Anfang).
 
 ## Was du brauchst
 

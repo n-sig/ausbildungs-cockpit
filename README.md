@@ -1,19 +1,43 @@
 # Ausbildungs-Cockpit
 
-Wochenplaner, Berichtsheft, Arbeitszeit und Dateiablage für die Ausbildung. Eine HTML-Datei, die lokal in deinem Browser läuft. Außer GitHub ist kein fremder Server beteiligt.
+Berichtsheft, Notizen und Programmieren lernen – an einem Ort. Das Cockpit läuft in deinem Browser, alles Geschriebene landet als normale Dateien in deinem eigenen, privaten GitHub-Repository.
+
+**[▶ Demo ausprobieren](https://n-sig.github.io/ausbildungs-cockpit/)** – ohne Anmeldung, alles bleibt in deinem Browser.
 
 > [!TIP]
-> **Bonus-Aufgabe:** Bau dir einen eigenen Telegram-Bot, der Fotos, Dateien und Notizen von deinem Handy in dein Cockpit bringt. → [Zur Aufgabe](AUFGABE.md)
+> **Bonus-Aufgabe:** Bau dir einen eigenen Telegram-Bot, der Fotos, Sprachnachrichten und Notizen von deinem Handy in dein Cockpit bringt. → [Zur Aufgabe](AUFGABE.md)
+
+## Was drin ist
+
+**📒 Berichtsheft**
+- Pro Tag Einträge mit Stunden, dazu Betrieb, Schule, Urlaub, Feiertag oder Krank.
+- „Thema der Woche“ für den ausführlichen Bericht.
+- Die Jahresleiste zeigt sofort, welche Wochen fertig sind und welche fehlen.
+- Drucken als Ausbildungsnachweis oder als PDF speichern, Woche als Text kopieren.
+
+**🗒️ Notizen**
+- Mitschriften aus Schule und Betrieb als Markdown, dazu Bilder, PDFs und Sprachnachrichten.
+- **Strg + V** irgendwo im Cockpit lädt einen Screenshot hoch, Dateien ziehst du einfach hinein.
+- Volltextsuche, Inbox für alles vom Handy.
+- Aus jeder Notiz mit einem Klick einen Eintrag fürs Berichtsheft machen.
+
+**🧠 Lernen** – Programmieren in kleinen Schritten, mit Python und dem Pseudocode aus der Abschlussprüfung Teil 1
+- Lernpfad mit 30 Lektionen in 10 Einheiten, von `print()` bis zu den typischen Prüfungsalgorithmen.
+- Übungen zum Vorhersagen, Ordnen, Lücken füllen, Fehler finden und selbst schreiben. Dein Code läuft direkt im Browser und wird automatisch geprüft.
+- Fehlermeldungen werden auf Deutsch erklärt.
+- Karteikarten mit Wiederholung im richtigen Abstand, Spickzettel und eine Spielwiese zum Ausprobieren.
+- Lernzeit mit einem Klick als Eintrag ins Berichtsheft.
 
 ## Kurz erklärt
 
-- **Eine Datei:** Das Cockpit ist `dropzone.html`. Der Starter öffnet es unter `localhost:8137` in einem App-Fenster deines Browsers.
 - **Deine Kopie:** Dieses Repository ist eine Vorlage. Du machst daraus eine eigene, private Kopie. Die Vorlage bleibt unverändert.
-- **Deine Daten:** Planer, Arbeitszeiten und Einstellungen liegen im Browser. Dateien und der Abgleich zwischen deinen Geräten liegen in deiner Kopie auf GitHub.
+- **Deine Daten:** Alles liegt in deiner Kopie auf GitHub – Wochen als Markdown in `01_Berichtsheft/`, Einstellungen und Lernstand in `01_Berichtsheft/.cockpit.json`. Deshalb sind deine Geräte automatisch auf demselben Stand.
+- **Der Start:** Der Starter öffnet das Cockpit unter `localhost:8137` in einem App-Fenster deines Browsers.
+- **Keine fremden Server:** Das Cockpit spricht nur mit GitHub. Einzige Ausnahme: Für die Python-Übungen lädt es einmalig Python (Pyodide) von `cdn.jsdelivr.net`. Dein Code läuft abgeschottet im Browser, dabei werden keine Daten verschickt.
 
 ## Einrichten
 
-Der Reihe nach, dauert etwa 20 Minuten.
+Der Reihe nach, dauert etwa 15 Minuten.
 
 1. **Eigene Kopie anlegen**
 
@@ -53,38 +77,46 @@ Der Reihe nach, dauert etwa 20 Minuten.
 
    Im Ordner deiner Kopie `start_cockpit.cmd` doppelklicken. Beim ersten Start legt der Starter das Desktop-Icon „Ausbildungs-Cockpit“ an, ab dann startest du darüber. Liegt schon ein Icon mit diesem Namen auf dem Desktop, etwa von einer älteren Kopie, lösch es vorher. Sonst startet es weiter die alte Kopie.
 
-6. **Einrichtungsassistent ausfüllen**
+6. **Verbinden**
 
-   Beruf, Ausbildungsbeginn und Arbeitszeit eintragen. Auf Seite 4 von 5 kommen Repository (`benutzername/ausbildung`) und Token hinein. „Ordner wählen“ auf dieser Seite überspringen. Zum Schluss auf **Loslegen** klicken.
+   Repository (`benutzername/ausbildung`) und Token eintragen, dann **Verbinden**. Unter ⚙️ trägst du danach Name, Beruf, Betrieb, Ausbildungsbeginn und Sollstunden ein.
 
 7. **Testen**
 
-   Screenshot machen (**Win + Shift + S**), ins Cockpit klicken, **Strg + V** drücken und auf **In GitHub hochladen** klicken. Das Bild muss auf GitHub in `04_Assets_Screenshots` auftauchen.
+   Screenshot machen (**Win + Shift + S**), ins Cockpit klicken und **Strg + V** drücken. Das Bild öffnet sich unter Notizen und liegt auf GitHub in `04_Assets_Screenshots`.
 
 ### Weitere Geräte
 
-Nur nötig, wenn du das Cockpit auf mehr als einem Gerät nutzt. Eigene Reiter legst du am besten erst an, wenn alle Geräte eingerichtet sind.
-
-8. Auf dem ersten Gerät unter ⚙️ Einstellungen → GitHub **Entwurf Auto-Sync** einschalten. Oben im Cockpit steht dann „GitHub gesichert ✓“.
-9. Auf dem neuen Gerät die Schritte 2 bis 6 wiederholen, mit einem **eigenen Token** für dieses Gerät. Im Assistenten dieselben Werte wie auf dem ersten Gerät eintragen und mit **Loslegen** abschließen, nicht mit **Später**. Danach auch dort Auto-Sync einschalten.
+Auf dem neuen Gerät die Schritte 2 bis 6 wiederholen, mit einem **eigenen Token** für dieses Gerät. Mehr ist nicht nötig: Wochen, Einstellungen und Lernstand kommen aus deiner Kopie.
 
 ## Ordner
 
 | Ordner | Inhalt |
 |---|---|
-| `01_Berichtsheft/` | Wochenberichte, legt das Cockpit selbst an |
-| `02_Berufsschule/` | Mitschriften und Lernfelder |
+| `01_Berichtsheft/` | Wochenberichte und Einstellungen, legt das Cockpit selbst an |
+| `02_Berufsschule/` | Mitschriften aus der Schule |
 | `03_Betrieb_Notizen/` | Praxiswissen und How-tos |
 | `04_Assets_Screenshots/` | Bilder und Screenshots, Ziel für Strg + V |
 | `05_Transfer_Inbox/` | Ablage vom Handy oder von anderen Geräten |
 
+Eigene Ordner im Hauptordner zeigt das Cockpit unter Notizen automatisch mit an.
+
 ## Gut zu wissen
 
 - Immer über das Desktop-Icon starten. Dabei holt der Starter Änderungen aus deiner Kopie (`git pull`).
-- Im Ordner deiner Kopie nichts von Hand ändern, löschen oder hinzufügen. Sonst holt der Starter keine Änderungen mehr. Dateien lädst du im Cockpit in Tab 1 „Transfer“ hoch.
-- Gerät wechseln: warten, bis oben „GitHub gesichert ✓“ steht, das Cockpit schließen und auf dem anderen Gerät neu starten oder **F5** drücken.
-- Pro Gerät immer denselben Browser benutzen.
-- Gerät verloren? Nur den Token dieses Geräts auf GitHub löschen.
-- Sicherung: ab und zu unter ⚙️ Einstellungen → Ausbildung **Exportieren (JSON)** klicken und die Datei außerhalb deiner Kopie aufheben.
-- Der Token bleibt im Browser des jeweiligen Geräts und wird nur an GitHub gesendet.
-- **Updates:** Gibt es eine neue Version, zeigt das Cockpit oben einen Hinweis. Unter ⚙️ Einstellungen → GitHub → **App-Update** spielst du sie per Klick ein. Ersetzt werden nur die Dateien im Hauptordner (App, Starter, Anleitung), deine Ordner und Daten bleiben unberührt. Danach das Cockpit neu starten, deine anderen Geräte holen sich das Update beim nächsten Start. Es passiert nichts ohne deinen Klick, und es kommen nur veröffentlichte [Releases der Vorlage](https://github.com/n-sig/ausbildungs-cockpit/releases).
+- Im Ordner deiner Kopie nichts von Hand ändern, löschen oder hinzufügen. Sonst holt der Starter keine Änderungen mehr. Dateien lädst du im Cockpit unter Notizen hoch.
+- Das Cockpit speichert von selbst. Oben steht „Gespeichert ✓“, sobald alles auf GitHub liegt. Ohne Internet merkt es sich deine Einträge und lädt sie nach.
+- Schreibst du auf zwei Geräten an derselben Woche, führt das Cockpit beides zusammen.
+- Gerät verloren? Nur den Token dieses Geräts auf GitHub löschen. Der Token bleibt im Browser des jeweiligen Geräts und wird nur an GitHub gesendet.
+- Sicherung: Deine Kopie auf GitHub ist die Sicherung. Für eine zusätzliche Kopie dort **Code → Download ZIP**.
+- **Updates:** Gibt es eine neue Version, zeigt das Cockpit oben einen Hinweis. Unter ⚙️ → **Update** spielst du sie per Klick ein. Ersetzt werden nur die Dateien im Hauptordner (App, Starter, Anleitung), deine Ordner und Daten bleiben unberührt. Danach das Cockpit neu starten, deine anderen Geräte holen sich das Update beim nächsten Start. Es passiert nichts ohne deinen Klick, und es kommen nur veröffentlichte [Releases der Vorlage](https://github.com/n-sig/ausbildungs-cockpit/releases).
+
+## Umstieg von Version 1
+
+Beim ersten Start übernimmt Version 2 deine Berichtsheft-Wochen aus dem Browser und aus dem Auto-Sync-Entwurf (`01_Berichtsheft/.draft_active.json`), dazu Beruf, Betrieb, Ausbildungsbeginn und Sollstunden. Schon abgelegte Wochen bleiben, wie sie sind.
+
+Version 2 ist bewusst schlanker: Wochenplaner, Stempeluhr, IHK-Fortschritt und eigene Reiter gibt es nicht mehr. Gelöscht wird dabei nichts – deine alten Daten bleiben in deinem Browser und in `.draft_active.json` erhalten.
+
+## Unter der Haube
+
+Das Cockpit ist in **Rust** geschrieben ([Leptos](https://leptos.dev), WebAssembly). Der Quellcode liegt in [`rust/`](rust/), gebaut wird im Ordner `rust/` mit `python build.py` (was dafür nötig ist, steht oben in der Datei). Im Hauptordner liegen nur die fertigen Dateien: `dropzone.html`, `cockpit_bg.wasm`, `python-runner.html` und `sw.js`.
