@@ -1,19 +1,19 @@
 {
  "id": "u07",
  "title": "Funktionen",
- "icon": "🧩",
+ "icon": "",
  "goal": "Du baust eigene Funktionen mit def, gibst Ergebnisse mit return zurück und liest FUNKTION/RÜCKGABE im Pseudocode.",
  "lessons": [
   {
    "id": "u07l1",
    "title": "Funktionen bauen und aufrufen",
    "minutes": 10,
-   "intro": "Im IT-Alltag machst du oft dasselbe mehrmals, zum Beispiel jedes Mal dieselbe Meldung ausgeben. Statt den Code zu kopieren, gibst du ihm **einen Namen**. Das ist eine **Funktion**: ein kleines Programm im Programm, das du jederzeit aufrufen kannst.\n\nMit `def` baust du die Funktion. Mit dem Namen und Klammern `()` rufst du sie auf. Der Code darunter ist **4 Leerzeichen eingerückt**.\n\nWichtig: `def` legt die Funktion nur an. Ausgeführt wird sie erst beim **Aufruf**.\n\nIn Klammern können **Parameter** stehen. Das sind Platzhalter, die du beim Aufruf füllst.\n\nIm Pseudocode sieht das so aus:\n\n```pseudo\nFUNKTION begruessen(name)\n    AUSGABE \"Hallo\", name\nENDE FUNKTION\n```",
+   "intro": "Im IT-Alltag machst du oft dasselbe mehrmals, zum Beispiel jedes Mal dieselbe Meldung ausgeben. Statt den Code zu kopieren, gibst du ihm **einen Namen**. Das ist eine **Funktion**: ein kleines Programm im Programm, das du jederzeit aufrufen kannst.\n\nMit `def` baust du die Funktion. Mit dem Namen und Klammern `()` rufst du sie auf. Der Code darunter ist **4 Leerzeichen eingerückt**.\n\nWichtig: `def` legt die Funktion nur an. Ausgeführt wird sie erst beim **Aufruf**.\n\nIn Klammern können **Parameter** stehen. Das sind Platzhalter, die du beim Aufruf füllst.\n\nIm Pseudocode sieht das so aus:\n\n```pseudo\nFUNKTION anmelden(benutzer)\n    AUSGABE \"Angemeldet:\", benutzer\nENDE FUNKTION\n```",
    "example": {
     "lang": "python",
-    "code": "def begruessen(name):\n    print(\"Hallo\", name)\n\nbegruessen(\"Anna\")\nbegruessen(\"Ben\")",
-    "output": "Hallo Anna\nHallo Ben",
-    "note": "Die Funktion steht einmal da und wird zweimal aufgerufen, jedes Mal mit einem anderen Namen."
+    "code": "def anmelden(benutzer):\n    print(\"Angemeldet:\", benutzer)\n\nanmelden(\"anna\")\nanmelden(\"tom\")",
+    "output": "Angemeldet: anna\nAngemeldet: tom",
+    "note": "Die Funktion steht einmal da und wird zweimal aufgerufen, jedes Mal mit einem anderen Benutzernamen."
    },
    "steps": [
     {
@@ -42,15 +42,15 @@
     },
     {
      "type": "predict",
-     "code": "def gruss(name):\n    print(\"Hallo\", name)\n\ngruss(\"Ben\")\ngruss(\"Mia\")",
+     "code": "def pruefen(host):\n    print(\"Prüfe\", host)\n\npruefen(\"web01\")\npruefen(\"db01\")",
      "question": "Was gibt das Programm aus?",
      "choices": [
-      "Hallo Ben\nHallo Mia",
-      "Hallo name\nHallo name",
-      "Hallo Ben"
+      "Prüfe web01\nPrüfe db01",
+      "Prüfe host\nPrüfe host",
+      "Prüfe web01"
      ],
      "answer": 0,
-     "explain": "`name` ist ein Platzhalter. Beim ersten Aufruf steht darin `\"Ben\"`, beim zweiten `\"Mia\"`. Der Platzhalter wird also jedes Mal neu gefüllt."
+     "explain": "`host` ist ein Platzhalter. Beim ersten Aufruf steht darin `\"web01\"`, beim zweiten `\"db01\"`. Der Platzhalter wird also jedes Mal neu gefüllt."
     },
     {
      "type": "bug",
@@ -63,7 +63,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge: Erst die Funktion bauen, dann Port 22 und danach Port 80 prüfen.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge: Erst die Funktion bauen, dann Port 22 und danach Port 80 prüfen.",
      "lines": [
       "def port_pruefen(port):",
       "    print(\"Prüfe Port\", port)",
@@ -164,7 +164,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit die Funktion das Quadrat von 4 zurückgibt und das Ergebnis `16` ausgegeben wird.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit die Funktion das Quadrat von 4 zurückgibt und das Ergebnis `16` ausgegeben wird.",
      "lines": [
       "def quadrat(zahl):",
       "    return zahl * zahl",
@@ -233,15 +233,15 @@
     },
     {
      "type": "predict",
-     "code": "def begruessen(name, gruss=\"Hallo\"):\n    print(gruss, name)\n\nbegruessen(\"Anna\")\nbegruessen(\"Ben\", \"Moin\")",
+     "code": "def verbinden(host, port=22):\n    print(host, port)\n\nverbinden(\"web01\")\nverbinden(\"db01\", 3306)",
      "question": "Was gibt das Programm aus?",
      "choices": [
-      "Hallo Anna\nMoin Ben",
-      "Hallo Anna\nHallo Ben",
-      "Hallo Anna\nBen Moin"
+      "web01 22\ndb01 3306",
+      "web01 22\ndb01 22",
+      "web01 22\n3306 db01"
      ],
      "answer": 0,
-     "explain": "Beim ersten Aufruf fehlt `gruss`, deshalb gilt der Standardwert `\"Hallo\"`. Beim zweiten Aufruf überschreibt `\"Moin\"` den Standardwert. In `print` steht `gruss` vor `name`, deshalb erscheint erst der Gruß."
+     "explain": "Beim ersten Aufruf fehlt `port`, deshalb gilt der Standardwert `22`. Beim zweiten Aufruf überschreibt `3306` den Standardwert. In `print` steht `host` vor `port`, deshalb erscheint erst der Hostname."
     },
     {
      "type": "predict",
@@ -271,7 +271,7 @@
     {
      "type": "parsons",
      "lang": "pseudo",
-     "prompt": "Bring die Pseudocode-Zeilen in die richtige Reihenfolge: Eine Funktion addiert zwei Zahlen, danach wird das Ergebnis für 2 und 3 ausgegeben.",
+     "prompt": "Bringe die Pseudocode-Zeilen in die richtige Reihenfolge: Eine Funktion addiert zwei Zahlen, danach wird das Ergebnis für 2 und 3 ausgegeben.",
      "lines": [
       "FUNKTION addiere(a, b)",
       "    RÜCKGABE a + b",
@@ -284,29 +284,29 @@
     },
     {
      "type": "write",
-     "prompt": "Schreibe eine Funktion `rabatt_preis(preis, rabatt=10)`. `rabatt` ist ein Prozentwert. Berechne in einer lokalen Variable `abzug` den Rabattbetrag mit `preis * rabatt // 100` und gib mit `return` den Preis minus `abzug` zurück.",
-     "starter": "def rabatt_preis(preis, rabatt=10):\n    # Dein Code hier\n    pass\n",
-     "solution": "def rabatt_preis(preis, rabatt=10):\n    abzug = preis * rabatt // 100\n    return preis - abzug\n",
+     "prompt": "Schreibe eine Funktion `nutzbar(gesamt, reserve=10)`. `gesamt` ist der Speicherplatz in GB, `reserve` ein Prozentwert, der für Backups frei bleibt. Berechne in einer lokalen Variable `reserviert` die reservierten GB mit `gesamt * reserve // 100` und gib mit `return` den Speicherplatz minus `reserviert` zurück.",
+     "starter": "def nutzbar(gesamt, reserve=10):\n    # Dein Code hier\n    pass\n",
+     "solution": "def nutzbar(gesamt, reserve=10):\n    reserviert = gesamt * reserve // 100\n    return gesamt - reserviert\n",
      "tests": [
       {
-       "name": "Standardrabatt 10 Prozent: 200 wird 180",
-       "code": "assert rabatt_preis(200) == 180, 'rabatt_preis(200) sollte 180 sein, ist aber ' + repr(rabatt_preis(200)) + '. Steht rabatt=10 in der Klammer und benutzt du return?'"
+       "name": "Standardreserve 10 Prozent: 200 GB werden 180 GB",
+       "code": "assert nutzbar(200) == 180, 'nutzbar(200) sollte 180 sein, ist aber ' + repr(nutzbar(200)) + '. Steht reserve=10 in der Klammer und benutzt du return?'"
       },
       {
-       "name": "Eigener Rabatt: 200 mit 50 Prozent wird 100",
-       "code": "assert rabatt_preis(200, 50) == 100, 'rabatt_preis(200, 50) sollte 100 sein, ist aber ' + repr(rabatt_preis(200, 50))"
+       "name": "Eigene Reserve: 200 GB mit 50 Prozent werden 100 GB",
+       "code": "assert nutzbar(200, 50) == 100, 'nutzbar(200, 50) sollte 100 sein, ist aber ' + repr(nutzbar(200, 50))"
       },
       {
-       "name": "80 mit 25 Prozent wird 60",
-       "code": "assert rabatt_preis(80, 25) == 60, 'rabatt_preis(80, 25) sollte 60 sein, ist aber ' + repr(rabatt_preis(80, 25))"
+       "name": "80 GB mit 25 Prozent werden 60 GB",
+       "code": "assert nutzbar(80, 25) == 60, 'nutzbar(80, 25) sollte 60 sein, ist aber ' + repr(nutzbar(80, 25))"
       }
      ],
      "hints": [
-      "Die Kopfzeile mit `rabatt=10` steht schon da. Fehlt noch der Rumpf: erst `abzug` ausrechnen, dann das Ergebnis zurückgeben.",
-      "`abzug = preis * rabatt // 100` rechnet den Rabatt in Euro aus. Der neue Preis ist `preis - abzug`.",
-      "```python\ndef rabatt_preis(preis, rabatt=10):\n    abzug = preis * rabatt // 100\n    return preis - abzug\n```"
+      "Die Kopfzeile mit `reserve=10` steht schon da. Fehlt noch der Rumpf: erst `reserviert` ausrechnen, dann das Ergebnis zurückgeben.",
+      "`reserviert = gesamt * reserve // 100` rechnet die reservierten GB aus. Der nutzbare Platz ist `gesamt - reserviert`.",
+      "```python\ndef nutzbar(gesamt, reserve=10):\n    reserviert = gesamt * reserve // 100\n    return gesamt - reserviert\n```"
      ],
-     "explain": "`abzug` ist nur ein Zwischenschritt innerhalb der Funktion (lokal). Nach außen kommt der Preis über `return`. Der Standardwert sorgt dafür, dass `rabatt_preis(200)` ohne zweiten Wert funktioniert."
+     "explain": "`reserviert` ist nur ein Zwischenschritt innerhalb der Funktion (lokal). Nach außen kommt der nutzbare Platz über `return`. Der Standardwert sorgt dafür, dass `nutzbar(200)` ohne zweiten Wert funktioniert."
     }
    ],
    "merke": "Parameter werden der Reihe nach gefüllt, Standardwerte gelten nur, wenn nichts übergeben wird, und lokale Variablen gibt es nur innerhalb der Funktion.",

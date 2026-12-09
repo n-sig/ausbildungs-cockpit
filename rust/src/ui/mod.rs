@@ -55,7 +55,7 @@ fn OfflineScreen() -> impl IntoView {
         <div class="setup">
             <div class="card setup-card">
                 <h1>"Keine Verbindung zu GitHub"</h1>
-                <p>"Prüf dein Internet. Das Cockpit versucht es alle paar Sekunden von selbst."</p>
+                <p>"Prüfe die Internetverbindung. Das Cockpit versucht es alle paar Sekunden von selbst."</p>
                 <p class="muted small">"Einträge, die noch nicht hochgeladen waren, sind in diesem Browser gespeichert und gehen nicht verloren."</p>
                 <div class="row">
                     <button class="btn primary" on:click=move |_| ctx.retry_connect()>"Nochmal versuchen"</button>
@@ -132,14 +132,13 @@ fn install_global_handlers(ctx: Ctx) {
 #[component]
 fn Shell() -> impl IntoView {
     let ctx = ctx();
-    let tab_btn = move |tab: Tab, icon: &'static str, label: &'static str| {
+    let tab_btn = move |tab: Tab, label: &'static str| {
         view! {
             <button
                 class="tab"
                 class:active=move || ctx.tab.get() == tab
                 on:click=move |_| ctx.tab.set(tab)
             >
-                <span class="tab-icon">{icon}</span>
                 <span class="tab-label">{label}</span>
             </button>
         }
@@ -151,9 +150,9 @@ fn Shell() -> impl IntoView {
                 <span class="brand-name">"Ausbildungs-Cockpit"</span>
             </div>
             <nav class="tabs">
-                {tab_btn(Tab::Woche, "", "Berichtsheft")}
-                {tab_btn(Tab::Notizen, "", "Notizen")}
-                {tab_btn(Tab::Lernen, "", "Lernen")}
+                {tab_btn(Tab::Woche, "Berichtsheft")}
+                {tab_btn(Tab::Notizen, "Notizen")}
+                {tab_btn(Tab::Lernen, "Lernen")}
             </nav>
             <div class="top-right">
                 <SyncBadge/>

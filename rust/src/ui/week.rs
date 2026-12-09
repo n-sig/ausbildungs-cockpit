@@ -42,7 +42,7 @@ pub fn WeekView() -> impl IntoView {
     let copy_week = move |_| {
         if let Some(w) = week.get_untracked() {
             copy_text(&week_plain(&w));
-            ctx.toast("success", "Woche als Text kopiert – z. B. für e-bizA oder eine Mail.");
+            ctx.toast("success", "Woche als Text kopiert, zum Beispiel für e-bizA oder eine Mail.");
         }
     };
     let print = move |_| {
@@ -198,7 +198,7 @@ fn DayCard(key: String, idx: usize) -> impl IntoView {
                     {is_today.then(|| view! { <span class="pill">"heute"</span> })}
                 </div>
                 <select class="kind" on:change=set_kind prop:value=move || day.get().kind.key().to_string() title="Art des Tages">
-                    {DayKind::ALL.iter().map(|k| view! { <option value=k.key()>{format!("{} {}", k.icon(), k.label())}</option> }).collect_view()}
+                    {DayKind::ALL.iter().map(|k| view! { <option value=k.key()>{k.label()}</option> }).collect_view()}
                 </select>
                 <span class="day-sum" class:met=move || { let d = day.get(); d.total() + 0.001 >= d.target }>
                     {move || { let d = day.get(); format!("{} / {} h", fmt_h(d.total()), fmt_h(d.target)) }}
@@ -215,7 +215,7 @@ fn DayCard(key: String, idx: usize) -> impl IntoView {
             {move || {
                 let d = day.get();
                 (d.entries.is_empty() && d.kind.is_absence()).then(|| view! {
-                    <p class="absence">{format!("{} – zählt mit {} h", d.kind.label(), fmt_h(d.target))}</p>
+                    <p class="absence">{format!("{}: zählt mit {} h", d.kind.label(), fmt_h(d.target))}</p>
                 })
             }}
             <form class="add" on:submit=move |ev| { ev.prevent_default(); add2(); }>

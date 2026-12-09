@@ -1,6 +1,6 @@
 {
  "id": "u10",
- "title": "Fehler finden & Praxis",
+ "title": "Fehler finden und Praxis",
  "icon": "",
  "goal": "Du erkennst typische Fehlermeldungen, fängst Fehler mit try/except ab, suchst Fehler systematisch und baust kleine Praxisprojekte.",
  "lessons": [
@@ -19,16 +19,16 @@
     {
      "type": "predict",
      "expects_error": true,
-     "code": "alter = 17\nprint(\"Du bist \" + alter + \" Jahre alt\")",
+     "code": "offen = 17\nprint(\"Offene Verbindungen: \" + offen)",
      "question": "Was passiert, wenn du das Programm startest?",
      "choices": [
-      "Du bist 17 Jahre alt",
+      "Offene Verbindungen: 17",
       "TypeError (Fehler)",
       "ValueError (Fehler)",
       "NameError (Fehler)"
      ],
      "answer": 1,
-     "explain": "Das Plus verbindet nur Text mit Text. `alter` ist eine Zahl (int), deshalb gibt es einen TypeError. Mit `str(alter)` wird die Zahl zu Text."
+     "explain": "Das Plus verbindet nur Text mit Text. `offen` ist eine Zahl (int), deshalb gibt es einen TypeError. Mit `str(offen)` wird die Zahl zu Text."
     },
     {
      "type": "predict",
@@ -81,7 +81,7 @@
     },
     {
      "type": "write",
-     "prompt": "Die Variablen `server` und `anzahl` sind schon da. Gib genau diesen Satz aus: `web01 hat 3 Festplatten`. Pass auf, dass kein TypeError entsteht.",
+     "prompt": "Die Variablen `server` und `anzahl` sind schon da. Gib genau diesen Satz aus: `web01 hat 3 Festplatten`. Achte darauf, dass kein TypeError entsteht.",
      "starter": "server = \"web01\"\nanzahl = 3\n# Dein Code hier\n",
      "solution": "server = \"web01\"\nanzahl = 3\nprint(server + \" hat \" + str(anzahl) + \" Festplatten\")",
      "tests": [
@@ -92,10 +92,10 @@
      ],
      "hints": [
       "Das Plus verbindet nur Text mit Text. Was ist `anzahl` für ein Typ?",
-      "Mach die Zahl mit `str(anzahl)` zu Text. Oder nimm einen f-String: f\"...{anzahl}...\".",
+      "Wandle die Zahl mit `str(anzahl)` in Text um. Oder nimm einen f-String: f\"...{anzahl}...\".",
       "print(server + \" hat \" + str(anzahl) + \" Festplatten\")"
      ],
-     "explain": "Mit `str()` wird die Zahl zu Text und lässt sich verbinden. Ein f-String macht das automatisch."
+     "explain": "Mit `str()` wird die Zahl zu Text und lässt sich verbinden. Ein f-String wandelt die Zahl selbst in Text um."
     }
    ],
    "merke": "Die letzte Zeile der Fehlermeldung nennt die Fehlerart, die Zeilennummer sagt dir, wo du suchen musst.",
@@ -105,7 +105,7 @@
    "id": "u10l2",
    "title": "Fehler abfangen mit try und except",
    "minutes": 15,
-   "intro": "Wenn ein Benutzer \"abc\" eintippt, wo eine Zahl erwartet wird, stürzt dein Programm ab. Mit `try` und `except` fängst du den Fehler ab und gibst stattdessen eine verständliche Meldung aus.\n\n`try` heißt: Versuche das. `except` heißt: Wenn genau dieser Fehler auftritt, mach stattdessen das hier.\n\nAb der Zeile, in der der Fehler passiert, wird der Rest des `try`-Blocks übersprungen. Danach läuft das Programm normal weiter.\n\nWichtig: Hinter `except` steht der Name des Fehlers. Passiert ein anderer Fehler, wird er nicht abgefangen.",
+   "intro": "Wenn ein Benutzer \"abc\" eintippt, wo eine Zahl erwartet wird, stürzt dein Programm ab. Mit `try` und `except` fängst du den Fehler ab und gibst stattdessen eine verständliche Meldung aus.\n\n`try` heißt: Versuche das. `except` heißt: Wenn genau dieser Fehler auftritt, führe stattdessen den except-Block aus.\n\nAb der Zeile, in der der Fehler passiert, wird der Rest des `try`-Blocks übersprungen. Danach läuft das Programm normal weiter.\n\nWichtig: Hinter `except` steht der Name des Fehlers. Passiert ein anderer Fehler, wird er nicht abgefangen.",
    "example": {
     "lang": "python",
     "code": "try:\n    zahl = int(\"abc\")\n    print(\"Zahl:\", zahl)\nexcept ValueError:\n    print(\"Das war keine Zahl\")",
@@ -123,7 +123,7 @@
       "Keine Zahl\nFertig"
      ],
      "answer": 0,
-     "explain": "\"42\" ist eine gültige Zahl, es gibt keinen Fehler. Der except-Block wird nur bei einem Fehler ausgeführt, nicht automatisch."
+     "explain": "\"42\" ist eine gültige Zahl, es gibt keinen Fehler. Der except-Block wird nur bei einem Fehler ausgeführt."
     },
     {
      "type": "predict",
@@ -165,7 +165,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit `Ungültig` ausgegeben wird.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit `Ungültig` ausgegeben wird.",
      "lines": [
       "try:",
       "    zahl = int(\"x7\")",
@@ -210,7 +210,7 @@
    "id": "u10l3",
    "title": "Debuggen und Mini-Projekte",
    "minutes": 25,
-   "intro": "Manchmal läuft ein Programm ohne Fehlermeldung, rechnet aber falsch. Dann musst du die Ursache selbst suchen. Drei Methoden helfen:\n\n- **print-Debugging:** Gib Zwischenwerte mit `print()` aus und schau, wo sie falsch werden.\n- **Schreibtischtest:** Verfolge die Variablenwerte von Hand Schritt für Schritt.\n- **Gummiente:** Erkläre den Code laut einer Quietscheente. Beim Erklären stößt du oft selbst auf den Fehler.\n\nDanach baust du drei kleine Werkzeuge, wie sie in der IT oft gebraucht werden: Passwort-Check, IP-Adresse prüfen und Logzeilen zählen.",
+   "intro": "Manchmal läuft ein Programm ohne Fehlermeldung, rechnet aber falsch. Dann musst du die Ursache selbst suchen. Drei Methoden helfen:\n\n- **print-Debugging:** Gib Zwischenwerte mit `print()` aus und prüfe, wo sie falsch werden.\n- **Schreibtischtest:** Verfolge die Variablenwerte von Hand Schritt für Schritt.\n- **Gummiente:** Erkläre den Code laut einer Gummiente. Beim Erklären stößt du oft selbst auf den Fehler.\n\nDanach baust du drei kleine Werkzeuge, wie sie in der IT oft gebraucht werden: Passwort-Check, IP-Adresse prüfen und Logzeilen zählen.",
    "example": {
     "lang": "python",
     "code": "zahlen = [4, 8, 15]\nsumme = 0\nfor z in zahlen:\n    summe = summe + z\n    print(\"DEBUG: z =\", z, \"summe =\", summe)\nprint(\"Summe:\", summe)",
@@ -242,7 +242,7 @@
     {
      "type": "parsons",
      "lang": "pseudo",
-     "prompt": "Die Liste status ← [\"OK\", \"ERROR\", \"OK\", \"ERROR\", \"ERROR\"] ist schon angelegt. Bring die Zeilen in die richtige Reihenfolge, damit die Anzahl der ERRORs ausgegeben wird.",
+     "prompt": "Die Liste status ← [\"OK\", \"ERROR\", \"OK\", \"ERROR\", \"ERROR\"] ist schon angelegt. Bringe die Zeilen in die richtige Reihenfolge, damit die Anzahl der ERRORs ausgegeben wird.",
      "lines": [
       "anzahl ← 0",
       "FÜR i VON 0 BIS LÄNGE(status) - 1 TUE",
@@ -272,7 +272,7 @@
       },
       {
        "name": "Passwort gleich Benutzername wird abgelehnt",
-       "code": "assert passwort_ok('MAXMUSTER', 'maxmuster') == False, 'Passwort und Benutzername sind (ohne Groß/Klein) gleich, das soll False sein'"
+       "code": "assert passwort_ok('SVC_BACKUP', 'svc_backup') == False, 'Passwort und Benutzername sind (ohne Groß/Klein) gleich, das soll False sein'"
       },
       {
        "name": "Genau 8 Zeichen sind erlaubt",

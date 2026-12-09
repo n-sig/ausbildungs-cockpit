@@ -1,6 +1,6 @@
 {
  "id": "u08",
- "title": "Texte & Wörterbücher",
+ "title": "Texte und Wörterbücher",
  "icon": "",
  "goal": "Du bearbeitest und zerlegst Text (upper, strip, split, Slicing) und verwaltest Zuordnungen mit einem Wörterbuch (dict).",
  "lessons": [
@@ -11,8 +11,8 @@
    "intro": "Logzeilen, Benutzernamen, Eingaben: In der IT bestehen viele Daten aus Text, und der kommt selten sauber an. Mit **Methoden** bereitest du Text auf. Eine Methode ist eine kleine Funktion, die direkt am Text hängt: `text.upper()`.\n\n- `upper()` und `lower()`: alles GROSS bzw. klein\n- `strip()`: Leerzeichen am Anfang und Ende entfernen\n- `replace(alt, neu)`: einen Teil ersetzen\n- `startswith(x)`: beginnt der Text mit x? Ergebnis ist `True` oder `False`\n\nWichtig: Ein Text wird nie verändert. Die Methode gibt einen **neuen** Text zurück. Den musst du ausgeben oder in einer Variable speichern.",
    "example": {
     "lang": "python",
-    "code": "name = \"  Anna.Meier  \"\nsauber = name.strip()\nprint(sauber.lower())\nprint(sauber.replace(\".\", \"_\"))",
-    "output": "anna.meier\nAnna_Meier",
+    "code": "konto = \"  Admin.Backup  \"\nsauber = konto.strip()\nprint(sauber.lower())\nprint(sauber.replace(\".\", \"_\"))",
+    "output": "admin.backup\nAdmin_Backup",
     "note": "strip() wirft die Leerzeichen raus. Danach macht lower() bzw. replace() aus dem sauberen Text einen neuen Text. sauber selbst bleibt unverändert."
    },
    "steps": [
@@ -100,7 +100,7 @@
     }
    ],
    "merke": "Methoden verändern einen Text nie, sie liefern einen neuen. Speichere ihn, zum Beispiel mit `name = name.upper()`.",
-   "fehler": "Du schreibst name.upper() und wunderst dich, dass name gleich bleibt. Es gibt keine Fehlermeldung, nur die falsche Ausgabe. Schau nach, ob links ein = steht oder das Ergebnis ausgegeben wird."
+   "fehler": "Du schreibst name.upper() und wunderst dich, dass name gleich bleibt. Es gibt keine Fehlermeldung, nur die falsche Ausgabe. Prüfe, ob links ein = steht oder das Ergebnis ausgegeben wird."
   },
   {
    "id": "u08l2",
@@ -171,16 +171,16 @@
     },
     {
      "type": "predict",
-     "code": "text = \"Mississippi\"\nanzahl = 0\nfor zeichen in text:\n    if zeichen == \"s\":\n        anzahl = anzahl + 1\nprint(anzahl)",
+     "code": "text = \"webserver01\"\nanzahl = 0\nfor zeichen in text:\n    if zeichen == \"e\":\n        anzahl = anzahl + 1\nprint(anzahl)",
      "question": "Was gibt das Programm aus?",
      "choices": [
       "1",
-      "4",
+      "3",
       "11",
       "2"
      ],
      "answer": 1,
-     "explain": "Die Schleife prüft jedes der 11 Zeichen einzeln. Nur bei einem kleinen s wird der Zähler um 1 erhöht, und das kommt viermal vor. Kürzer geht es mit text.count(\"s\"), aber so siehst du, was dahinter passiert."
+     "explain": "Die Schleife prüft jedes der 11 Zeichen einzeln. Nur bei einem kleinen e wird der Zähler um 1 erhöht, und das kommt dreimal vor. Kürzer geht es mit text.count(\"e\"), aber so siehst du, was dahinter passiert."
     },
     {
      "type": "write",
@@ -266,22 +266,22 @@
     },
     {
      "type": "fill",
-     "prompt": "Gib jeden Namen mit seinem Alter aus. Welches Wörterbuch gehört in die Lücken?",
-     "code": "alter = {\"anna\": 19, \"ben\": 17}\nfor name in ___:\n    print(name, ___[name])",
+     "prompt": "Gib jeden Server mit seinem belegten Speicherplatz in GB aus. Welches Wörterbuch gehört in die Lücken?",
+     "code": "belegt = {\"web01\": 120, \"db01\": 480}\nfor server in ___:\n    print(server, ___[server])",
      "answers": [
       [
-       "alter"
+       "belegt"
       ],
       [
-       "alter"
+       "belegt"
       ]
      ],
-     "output": "anna 19\nben 17",
-     "explain": "for name in alter läuft über die Schlüssel. Mit alter[name] holst du zu jedem Schlüssel den Wert."
+     "output": "web01 120\ndb01 480",
+     "explain": "for server in belegt läuft über die Schlüssel. Mit belegt[server] holst du zu jedem Schlüssel den Wert."
     },
     {
      "type": "parsons",
-     "prompt": "So zählst du mit einem Wörterbuch. Bring die Zeilen in die richtige Reihenfolge, damit gezählt wird, wie oft jeder Dienst vorkommt.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit gezählt wird, wie oft jeder Dienst vorkommt.",
      "lines": [
       "zaehler = {}",
       "for wort in [\"ssh\", \"http\", \"ssh\"]:",

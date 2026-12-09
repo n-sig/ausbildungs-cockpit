@@ -136,7 +136,7 @@ fn image_html(src: &str, alt: &str, base_dir: &str) -> String {
     if l.starts_with("http://") || l.starts_with("https://") || l.starts_with("data:") || l.contains(':') {
         // Fremde Bilder laedt die App aus Datenschutzgruenden nicht.
         return format!(
-            "<span class=\"img-ext\">🖼 {}</span>",
+            "<span class=\"img-ext\">Bild: {}</span>",
             escape_html(if alt.is_empty() { src } else { alt })
         );
     }
@@ -146,7 +146,7 @@ fn image_html(src: &str, alt: &str, base_dir: &str) -> String {
             escape_html(&p),
             escape_html(alt)
         ),
-        None => format!("<span class=\"img-ext\">🖼 {}</span>", escape_html(alt)),
+        None => format!("<span class=\"img-ext\">Bild: {}</span>", escape_html(if alt.is_empty() { src } else { alt })),
     }
 }
 

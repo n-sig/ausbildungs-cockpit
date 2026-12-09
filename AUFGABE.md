@@ -12,7 +12,7 @@ Es gibt keine Schritt-für-Schritt-Anleitung. Du entscheidest, wie dein Bot auss
 Telegram  →  dein Bot  →  deine Kopie auf GitHub  →  Cockpit
 ```
 
-Bot und Cockpit sprechen nie direkt miteinander. Beide nutzen dasselbe Repository: Was dein Bot in einen Ordner legt, zeigt das Cockpit unter **Notizen**. Neue Dateien erscheinen, wenn du ins Cockpit-Fenster zurückwechselst, spätestens nach F5.
+Bot und Cockpit sprechen nie direkt miteinander. Beide arbeiten mit deiner Kopie auf GitHub: Was dein Bot in einen Ordner legt, zeigt das Cockpit unter **Notizen**. Neue Dateien erscheinen, wenn du ins Cockpit-Fenster zurückwechselst, spätestens nach F5.
 
 Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen (`.md`) machst du dort mit einem Klick zum Eintrag im Berichtsheft.
 
@@ -27,7 +27,7 @@ Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen
    | `02_Berufsschule` | Schule |
    | `03_Betrieb_Notizen` | Betrieb |
 
-2. **Finger weg von `01_Berichtsheft/`** und den Dateien im Hauptordner. Dort arbeitet das Cockpit selbst.
+2. **Nie in `01_Berichtsheft/` oder in Dateien im Hauptordner schreiben.** Dort arbeitet das Cockpit selbst.
 3. **Jeder Dateiname nur einmal**, zum Beispiel `2026-09-26_14-30-05.jpg`. Keine Doppelpunkte, keine Zeichen `\ / * ? " < > | #` und kein Punkt am Anfang. Sonst kann Windows die Datei nicht anlegen oder das Cockpit blendet sie aus. Gibt es den Namen im Ordner schon, lehnt GitHub die Datei ab.
 4. **Nur du darfst deinen Bot benutzen.** Sonst kann jeder, der ihn findet, in deine Kopie schreiben.
 5. **Tokens gehören nie ins Repository.** Ist doch einer hineingeraten: Token sofort löschen und einen neuen erstellen.
@@ -47,7 +47,7 @@ Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen
 
 ## Ausbaustufen
 
-| Level | Dein Bot kann … |
+| Stufe | Dein Bot kann … |
 |---|---|
 | Bronze | … ein Foto vom Handy in `05_Transfer_Inbox` ablegen, und du siehst es im Cockpit. |
 | Silber | … dich per Knopf den Zielordner wählen lassen und auch Dokumente und Textnotizen annehmen. |
@@ -57,7 +57,7 @@ Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen
 ## Wo der Bot läuft
 
 - **Auf deinem PC:** Hier baust und testest du am schnellsten. Der Bot läuft aber nur, solange dein PC an ist. Leg ihn in einen eigenen Ordner, nicht in den Ordner deiner Kopie. Sonst holt der Starter des Cockpits keine Änderungen mehr.
-- **Auf einem Server** (VPS, Raspberry Pi oder Homelab): Der Bot läuft rund um die Uhr. Das Foto aus der Bahn landet sofort in deiner Kopie, auch wenn dein PC aus ist.
+- **Auf einem Server** (VPS, Raspberry Pi oder Homelab): Der Bot läuft rund um die Uhr. Das Foto aus der Bahn landet in deiner Kopie, auch wenn dein PC aus ist.
 
 > [!TIP]
 > Dein Bot kann neue Nachrichten selbst bei Telegram abholen („Long Polling“). Dann braucht dein Server keinen offenen Port.

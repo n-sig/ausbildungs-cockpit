@@ -16,7 +16,8 @@ use std::collections::HashSet;
 const PLAY_KEY: &str = "cockpit2_playground";
 const PLAY_STDIN_KEY: &str = "cockpit2_playground_stdin";
 const NEW_PER_SESSION: usize = 10;
-const DEFAULT_PLAY: &str = "# Strg + Enter führt den Code aus.\n\nname = input(\"Wie heißt du? \")\nprint(\"Hallo\", name)\n\nfor i in range(1, 4):\n    print(i, \"x 7 =\", i * 7)\n";
+const DEFAULT_PLAY_STDIN: &str = "srv01";
+const DEFAULT_PLAY: &str = "# Strg + Enter führt den Code aus.\n\nhost = input(\"Hostname: \")\nfor port in [22, 80, 443]:\n    print(host + \":\" + str(port))\n";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sub {
@@ -207,12 +208,12 @@ fn Path() -> impl IntoView {
                     view! {
                         <div class="card next-up">
                             <div>
-                                <div class="muted small">{if first { "Starte hier" } else { "Als Nächstes" }}</div>
-                                <h3>{format!("{} {}", u.icon, l.title)}</h3>
+                                <div class="muted small">{if first { "Erste Lektion" } else { "Als Nächstes" }}</div>
+                                <h3>{l.title.clone()}</h3>
                                 <div class="muted small">{format!("{} · ca. {} Minuten", u.title, l.minutes)}</div>
                             </div>
                             <button class="btn primary big" on:click=move |_| open(id.clone())>
-                                {if first { "Los geht's" } else { "Weiterlernen" }}
+                                {if first { "Starten" } else { "Weiterlernen" }}
                             </button>
                         </div>
                     }.into_any()
@@ -229,17 +230,17 @@ fn Path() -> impl IntoView {
         }}
         <div class="card tip">
             <strong>"Lernhinweis: "</strong>
-            "Jeden Tag 15 Minuten bringen mehr als einmal die Woche drei Stunden. Tipp Code selbst ab, statt ihn zu kopieren, "
-            "lies Fehlermeldungen von unten nach oben und sag laut, was jede Zeile macht."
+            "Lieber jeden Tag 15 bis 20 Minuten üben als einmal pro Woche mehrere Stunden. "
+            "Tippe Code selbst ab, statt ihn zu kopieren, und lies Fehlermeldungen von unten nach oben."
         </div>
         <div class="units">
-            {learn::units().iter().map(|u: &'static Unit| {
+            {learn::units().iter().enumerate().map(|(ui, u): (usize, &'static Unit)| {
                 let total = u.lessons.len();
                 view! {
                     <section class="card unit">
                         <header class="unit-head">
-                            <span class="unit-icon">{u.icon.clone()}</span>
                             <div class="grow">
+                                <div class="unit-no">{format!("Einheit {}", ui + 1)}</div>
                                 <h3>{u.title.clone()}</h3>
                                 <p class="muted small">{u.goal.clone()}</p>
                             </div>
@@ -252,7 +253,7 @@ fn Path() -> impl IntoView {
                                 view! {
                                     <li>
                                         <button class="lesson-item" on:click=move |_| open(id.clone())>
-                                            <span class="check">{move || if progress.with(|p| p.done.contains_key(&id2)) { "✅" } else { "⚪" }}</span>
+                                            <span class="check">{move || if progress.with(|p| p.done.contains_key(&id2)) { "✓" } else { "" }}</span>
                                             <span class="grow">{l.title.clone()}</span>
                                             <span class="muted small">{format!("{} Min.", l.minutes)}</span>
                                         </button>
@@ -328,7 +329,7 @@ fn LessonPlayer(id: String) -> impl IntoView {
         <div class="card lesson">
             <div class="lesson-top">
                 <button class="btn small" on:click=back>"← Lernpfad"</button>
-                <span class="muted small">{format!("{} {} · ca. {} Min.", unit.icon, unit.title, lesson.minutes)}</span>
+                <span class="muted small">{format!("Einheit {} · {} · ca. {} Min.", learn::units().iter().position(|x| x.id == unit.id).map_or(0, |i| i + 1), unit.title, lesson.minutes)}</span>
             </div>
             <h2>{lesson.title.clone()}</h2>
             <div class="dots" aria-hidden="true">
@@ -387,7 +388,7 @@ fn LessonPlayer(id: String) -> impl IntoView {
                             <button class="linklike muted small" on:click=move |_| g(p + 1)>"Überspringen"</button>
                         } })}
                         <button class="btn primary" disabled=move || { p > 0 && !can_next() } on:click=move |_| go(p + 1)>
-                            {if p == 0 { "Los geht's →" } else if p == n { "Abschließen ✓" } else { "Weiter →" }}
+                            {if p == n && p > 0 { "Abschließen" } else { "Weiter →" }}
                         </button>
                     </div>
                 })
@@ -611,7 +612,7 @@ fn Parsons(
             Some(false) => Some(view! {
                 <div class="feedback bad">
                     {move || match first_wrong.get() {
-                        Some(i) if i < chosen.with(|c| c.len()) => format!("Zeile {} passt an dieser Stelle noch nicht. Tipp sie an, um sie zurückzulegen.", i + 1),
+                        Some(i) if i < chosen.with(|c| c.len()) => format!("Zeile {} passt an dieser Stelle noch nicht. Tippe sie an, um sie zurückzulegen.", i + 1),
                         _ => "Es fehlen noch Zeilen.".to_string(),
                     }}
                 </div>
@@ -930,7 +931,7 @@ fn WriteTask(
     };
     let on_run = Callback::new(move |_: ()| run(false));
     let show_solution = move |_| {
-        if confirm("Musterlösung in den Editor laden? Dein Code wird ersetzt.\n\nTipp: Versuch danach, sie Zeile für Zeile zu verstehen und selbst noch einmal zu tippen.") {
+        if confirm("Musterlösung in den Editor laden? Dein Code wird ersetzt.") {
             code.set(solution.clone());
             result.set(None);
         }
@@ -978,7 +979,7 @@ fn Playground() -> impl IntoView {
     Effect::new(move |_| {
         ls_set(PLAY_KEY, &code.get());
     });
-    let stdin = RwSignal::new(ls_get(PLAY_STDIN_KEY).unwrap_or_else(|| "Alex".into()));
+    let stdin = RwSignal::new(ls_get(PLAY_STDIN_KEY).unwrap_or_else(|| DEFAULT_PLAY_STDIN.into()));
     let running = RwSignal::new(false);
     let result = RwSignal::new(None::<Outcome>);
     let run = move || {
@@ -998,18 +999,23 @@ fn Playground() -> impl IntoView {
     view! {
         <div class="card playground">
             <h3>"Spielwiese"</h3>
-            <p class="muted small">"Python läuft abgeschottet im Browser. Probier aus, was du gelernt hast."</p>
+            <p class="muted small">"Python läuft abgeschottet im Browser. Probiere aus, was du gelernt hast."</p>
             <CodeEditor code=code on_run=on_run rows=14/>
             <label class="field">
-                <span>"Eingaben für input() – eine pro Zeile"</span>
+                <span>"Eingaben für input(), eine pro Zeile"</span>
                 <textarea rows="2" prop:value=move || stdin.get() on:input=move |ev| stdin.set(event_target_value(&ev))></textarea>
             </label>
             <div class="row gap">
                 <button class="btn primary" disabled=move || running.get() on:click=move |_| run()>
-                    {move || if running.get() { "Läuft …" } else { "▶ Ausführen (Strg+Enter)" }}
+                    {move || if running.get() { "Läuft …" } else { "▶ Ausführen (Strg + Enter)" }}
                 </button>
                 <button class="btn" on:click=move |_| {
-                    if confirm("Spielwiese auf das Beispiel zurücksetzen?") { code.set(DEFAULT_PLAY.to_string()); result.set(None); }
+                    if confirm("Spielwiese auf das Beispiel zurücksetzen?") {
+                        code.set(DEFAULT_PLAY.to_string());
+                        stdin.set(DEFAULT_PLAY_STDIN.into());
+                        ls_set(PLAY_STDIN_KEY, DEFAULT_PLAY_STDIN);
+                        result.set(None);
+                    }
                 }>"Zurücksetzen"</button>
             </div>
             {move || result.get().map(|o| view! { <RunOutput outcome=o/> })}
@@ -1117,7 +1123,7 @@ fn Cards() -> impl IntoView {
             if i >= total {
                 view! {
                     <div class="card flash-done">
-                        <h3>"Runde beendet"</h3>
+                        <h3>"Abfrage beendet"</h3>
                         <p>{format!("{} gewusst, {} zum Wiederholen.", known.get(), again.get())}</p>
                         <button class="btn primary" on:click=move |_| active.set(false)>"Zurück zu den Stapeln"</button>
                     </div>

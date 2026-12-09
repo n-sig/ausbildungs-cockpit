@@ -1,6 +1,6 @@
 {
  "id": "u02",
- "title": "Variablen & Datentypen",
+ "title": "Variablen und Datentypen",
  "icon": "",
  "goal": "Du merkst dir Werte in Variablen, kennst int, float, str und bool, wandelst Typen um und liest Eingaben mit input() ein.",
  "lessons": [
@@ -8,7 +8,7 @@
    "id": "u02l1",
    "title": "Variablen",
    "minutes": 10,
-   "intro": "Ein Programm muss sich Dinge merken: einen Hostnamen, eine Portnummer, einen Zählerstand. Dafür gibt es **Variablen**.\n\nEine Variable hat einen Namen und einen Wert. In Python legst du sie mit `=` an:\n\n```python\nhostname = \"srv01\"\n```\n\nDas liest du von rechts nach links: Der Wert `\"srv01\"` wird unter dem Namen `hostname` gespeichert. Das `=` ist hier **kein** Gleichheitszeichen wie in der Mathematik, sondern heißt „lege hinein“. Im Pseudocode schreibt man dafür einen Pfeil: `hostname ← \"srv01\"`.\n\nLegst du später einen neuen Wert in dieselbe Schachtel, wird der alte **überschrieben**. Und: Willst du den Inhalt sehen, schreibst du den Namen **ohne** Anführungszeichen: `print(hostname)`.",
+   "intro": "Ein Programm muss sich Dinge merken: einen Hostnamen, eine Portnummer, einen Zählerstand. Dafür gibt es **Variablen**.\n\nEine Variable hat einen Namen und einen Wert. In Python legst du sie mit `=` an:\n\n```python\nhostname = \"srv01\"\n```\n\nDas liest du von rechts nach links: Der Wert `\"srv01\"` wird unter dem Namen `hostname` gespeichert. Das `=` ist hier **kein** Gleichheitszeichen wie in der Mathematik, sondern heißt „weise zu“. Im Pseudocode schreibt man dafür einen Pfeil: `hostname ← \"srv01\"`.\n\nWeist du derselben Variable später einen neuen Wert zu, wird der alte **überschrieben**. Und: Willst du den Inhalt sehen, schreibst du den Namen **ohne** Anführungszeichen: `print(hostname)`.",
    "example": {
     "lang": "python",
     "code": "benutzer = \"anna\"\nprint(benutzer)\nbenutzer = \"tom\"\nprint(benutzer)",
@@ -54,7 +54,7 @@
     {
      "type": "fill",
      "lang": "pseudo",
-     "prompt": "Das ist Pseudocode. Setze in beiden Lücken den Zuweisungspfeil ein. Tipp: Du kannst ← oder <- tippen.",
+     "prompt": "Das ist Pseudocode. Setze in beiden Lücken den Zuweisungspfeil ein. Du kannst ← oder <- tippen.",
      "code": "port ___ 80\nport ___ 443\nAUSGABE port",
      "answers": [
       [
@@ -72,7 +72,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit online ausgegeben wird.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit online ausgegeben wird.",
      "lines": [
       "status = \"offline\"",
       "status = \"online\"",
@@ -113,7 +113,7 @@
     }
    ],
    "merke": "Eine Variable hat einen Namen und einen Wert. Mit = weist du ihr einen Wert zu, ein neuer Wert überschreibt den alten.",
-   "fehler": "Beim Namen vertippt oder falsch geschrieben (auch Groß-/Kleinschreibung zählt): Dann kommt `NameError: name 'Benutzer' is not defined`. Schau in der Fehlermeldung nach dem genannten Namen und vergleiche ihn mit Zeile 1."
+   "fehler": "Beim Namen vertippt oder falsch geschrieben (auch Groß-/Kleinschreibung zählt): Dann kommt `NameError: name 'Benutzer' is not defined`. Lies in der Fehlermeldung den genannten Namen und vergleiche ihn mit Zeile 1."
   },
   {
    "id": "u02l2",
@@ -154,16 +154,16 @@
     },
     {
      "type": "predict",
-     "code": "alter = 18\nprint(\"Alter: \" + alter)",
+     "code": "port = 443\nprint(\"Port: \" + port)",
      "question": "Was passiert, wenn du das Programm startest?",
      "expects_error": true,
      "choices": [
-      "Alter: 18",
+      "Port: 443",
       "TypeError (Fehler)",
-      "Alter: "
+      "Port: "
      ],
      "answer": 1,
-     "explain": "Python klebt nur Text an Text. alter ist eine Zahl, und das passt nicht zusammen: TypeError. Mit str(alter) wandelst du die Zahl vorher in Text um."
+     "explain": "Python klebt nur Text an Text. port ist eine Zahl, und das passt nicht zusammen: TypeError. Mit str(port) wandelst du die Zahl vorher in Text um."
     },
     {
      "type": "fill",
@@ -222,31 +222,31 @@
    "id": "u02l3",
    "title": "Eingaben und f-Strings",
    "minutes": 12,
-   "intro": "Ein Programm wird nützlich, wenn es Eingaben vom Benutzer annehmen kann, zum Beispiel einen Hostnamen. Das macht `input()`. Der Text in der Klammer wird als Frage angezeigt:\n\n```python\nname = input(\"Wie heißt du? \")\n```\n\nIm Pseudocode heißt das `EINGABE name`.\n\n**Achtung:** `input()` liefert **immer Text**, auch wenn jemand 5 tippt. Willst du rechnen, brauchst du `int(input(...))`.\n\nUm Werte schön in einen Satz zu setzen, nimmst du einen **f-String**: ein `f` vor dem Anführungszeichen, und in `{ }` steht der Name der Variable:\n\n```python\nprint(f\"Hallo {name}!\")\n```",
+   "intro": "Ein Programm wird nützlich, wenn es Eingaben vom Benutzer annehmen kann, zum Beispiel einen Hostnamen. Das macht `input()`. Der Text in der Klammer wird als Frage angezeigt:\n\n```python\nhost = input(\"Hostname: \")\n```\n\nIm Pseudocode heißt das `EINGABE host`.\n\n`input()` liefert **immer Text**, auch wenn jemand 5 tippt. Willst du rechnen, brauchst du `int(input(...))`.\n\nUm Werte schön in einen Satz zu setzen, nimmst du einen **f-String**: ein `f` vor dem Anführungszeichen, und in `{ }` steht der Name der Variable:\n\n```python\nprint(f\"Verbinde mit {host}\")\n```",
    "example": {
     "lang": "python",
-    "code": "name = input(\"Wie heißt du? \")\nprint(f\"Hallo {name}!\")",
+    "code": "host = input(\"Hostname: \")\nprint(f\"Verbinde mit {host}\")",
     "stdin": [
-     "Anna"
+     "srv01"
     ],
-    "output": "Wie heißt du? Anna\nHallo Anna!",
-    "note": "Hier tippt der Benutzer Anna. Die Eingabe erscheint im Terminal direkt hinter der Frage."
+    "output": "Hostname: srv01\nVerbinde mit srv01",
+    "note": "Hier tippt der Benutzer srv01. Die Eingabe erscheint im Terminal direkt hinter der Frage."
    },
    "steps": [
     {
      "type": "predict",
-     "code": "name = input(\"Name: \")\nprint(\"Hallo\", name)",
+     "code": "host = input(\"Host: \")\nprint(\"Verbinde mit\", host)",
      "stdin": [
-      "Anna"
+      "srv01"
      ],
-     "question": "Der Benutzer tippt Anna. Was steht danach im Terminal? (Die Eingabe erscheint hinter der Frage.)",
+     "question": "Der Benutzer tippt srv01. Was steht danach im Terminal? (Die Eingabe erscheint hinter der Frage.)",
      "choices": [
-      "Name: Anna\nHallo Anna",
-      "Name: Anna\nHallo name",
-      "Name: Anna\nHalloAnna"
+      "Host: srv01\nVerbinde mit srv01",
+      "Host: srv01\nVerbinde mit host",
+      "Host: srv01\nVerbinde mitsrv01"
      ],
      "answer": 0,
-     "explain": "input() speichert das Getippte in name. print mit Komma setzt automatisch ein Leerzeichen dazwischen. Und name ohne Anführungszeichen ist der Inhalt, nicht das Wort name."
+     "explain": "input() speichert das Getippte in host. print mit Komma setzt ein Leerzeichen dazwischen. Und host ohne Anführungszeichen ist der Inhalt, nicht das Wort host."
     },
     {
      "type": "predict",
@@ -265,15 +265,15 @@
     },
     {
      "type": "bug",
-     "prompt": "Der Benutzer tippt 18. Das Programm soll danach 19 ausgeben, stürzt aber mit einem TypeError ab. In welcher Zeile steckt der Fehler?",
-     "code": "alter_text = input(\"Alter: \")\nalter = alter_text\nprint(alter + 1)",
+     "prompt": "Der Benutzer tippt 22. Das Programm soll danach 23 ausgeben, stürzt aber mit einem TypeError ab. In welcher Zeile steckt der Fehler?",
+     "code": "port_text = input(\"Port: \")\nport = port_text\nprint(port + 1)",
      "stdin": [
-      "18"
+      "22"
      ],
      "line": 2,
-     "fix": "alter = int(alter_text)",
-     "output": "Alter: 18\n19",
-     "explain": "alter_text ist Text, und Text + Zahl geht nicht. In Zeile 2 muss der Text mit int() in eine Zahl umgewandelt werden."
+     "fix": "port = int(port_text)",
+     "output": "Port: 22\n23",
+     "explain": "port_text ist Text, und Text + Zahl geht nicht. In Zeile 2 muss der Text mit int() in eine Zahl umgewandelt werden."
     },
     {
      "type": "fill",
@@ -290,24 +290,24 @@
     {
      "type": "parsons",
      "lang": "pseudo",
-     "prompt": "Das ist Pseudocode. Der Benutzer tippt Anna. Bring die Zeilen in die richtige Reihenfolge: erst nach dem Namen fragen, dann die Eingabe lesen, dann begrüßen.",
+     "prompt": "Das ist Pseudocode. Der Benutzer tippt srv01. Bringe die Zeilen in die richtige Reihenfolge: erst nach dem Hostnamen fragen, dann die Eingabe lesen, dann ausgeben.",
      "lines": [
-      "AUSGABE \"Name?\"",
-      "EINGABE name",
-      "AUSGABE \"Hallo\", name"
+      "AUSGABE \"Hostname?\"",
+      "EINGABE host",
+      "AUSGABE \"Verbinde mit\", host"
      ],
      "stdin": [
-      "Anna"
+      "srv01"
      ],
-     "output": "Name?\nAnna\nHallo Anna",
-     "check_python": "print(\"Name?\")\nname = input()\nprint(\"Hallo\", name)",
-     "explain": "EINGABE name wartet auf die Eingabe und legt sie in name. Erst danach kann name ausgegeben werden. Die Frage muss vorher kommen, sonst weiß der Benutzer nicht, was er tippen soll."
+     "output": "Hostname?\nsrv01\nVerbinde mit srv01",
+     "check_python": "print(\"Hostname?\")\nhost = input()\nprint(\"Verbinde mit\", host)",
+     "explain": "EINGABE host wartet auf die Eingabe und speichert sie in host. Erst danach kann host ausgegeben werden. Die Frage muss vorher kommen, sonst weiß der Benutzer nicht, was er tippen soll."
     },
     {
      "type": "write",
-     "prompt": "Die zwei Fragen nach Hostname und Ping-Zeit stehen schon im Startcode. Wandle `ping_text` in eine **Zahl** um und speichere sie in `ping`. Hin und zurück dauert doppelt so lang: Speichere `ping + ping` in `gesamt`. Gib dann mit einem f-String einen Satz aus, der `host` und `gesamt` enthält.",
+     "prompt": "Die zwei Fragen nach Hostname und Ping-Zeit stehen schon im Startcode. Wandle `ping_text` in eine **Zahl** um und speichere sie in `ping`. Das Zeitlimit soll doppelt so lang sein wie die gemessene Ping-Zeit: Speichere `ping + ping` in `limit`. Gib dann mit einem f-String einen Satz aus, der `host` und `limit` enthält.",
      "starter": "host = input(\"Hostname: \")\nping_text = input(\"Ping in ms: \")\n# Dein Code hier\n",
-     "solution": "host = input(\"Hostname: \")\nping_text = input(\"Ping in ms: \")\nping = int(ping_text)\ngesamt = ping + ping\nprint(f\"{host}: Hin und zurück {gesamt} ms\")",
+     "solution": "host = input(\"Hostname: \")\nping_text = input(\"Ping in ms: \")\nping = int(ping_text)\nlimit = ping + ping\nprint(f\"{host}: Zeitlimit {limit} ms\")",
      "stdin": [
       "srv-db-02",
       "12"
@@ -327,19 +327,19 @@
       },
       {
        "name": "Ergebnis 24 in der Ausgabe",
-       "code": "assert gesamt == 24 and '24' in __out__.split('\\n', 2)[-1], 'Speichere ping + ping in gesamt und gib es aus, das Ergebnis ist 24'"
+       "code": "assert limit == 24 and '24' in __out__.split('\\n', 2)[-1], 'Speichere ping + ping in limit und gib es aus, das Ergebnis ist 24'"
       }
      ],
      "hints": [
       "Die zwei input()-Zeilen sind schon da. Du musst den Text ping_text in eine Zahl umwandeln, rechnen und ausgeben.",
-      "ping = int(ping_text) macht die Zahl, gesamt = ping + ping rechnet. In den f-String kommen {host} und {gesamt} in geschweiften Klammern.",
-      "print(f\"{host}: Hin und zurück {gesamt} ms\") nach den Zeilen ping = int(ping_text) und gesamt = ping + ping."
+      "ping = int(ping_text) macht die Zahl, limit = ping + ping rechnet. In den f-String kommen {host} und {limit} in geschweiften Klammern.",
+      "print(f\"{host}: Zeitlimit {limit} ms\") nach den Zeilen ping = int(ping_text) und limit = ping + ping."
      ],
      "explain": "input() liefert Text, int() macht daraus eine Zahl, und im f-String setzt du alle Werte in einen lesbaren Satz."
     }
    ],
    "merke": "input() liefert immer Text. Willst du damit rechnen, wandle mit int() oder float() um, und mit einem f-String baust du daraus Sätze.",
-   "fehler": "Das `f` vor dem Anführungszeichen vergessen: Dann steht {name} wörtlich in der Ausgabe statt des Inhalts. Und input() ohne int() addieren gibt TypeError oder zusammengeklebten Text wie 55 statt 10."
+   "fehler": "Das `f` vor dem Anführungszeichen vergessen: Dann steht {host} wörtlich in der Ausgabe statt des Inhalts. Und input() ohne int() addieren gibt TypeError oder zusammengeklebten Text wie 55 statt 10."
   }
  ]
 }

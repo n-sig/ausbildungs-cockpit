@@ -6,7 +6,7 @@
    "cards": [
     {
      "q": "Was ist eine Variable?",
-     "a": "Ein benannter Speicherplatz. Der Name steht links, der Wert rechts: `alter = 17`. Der Wert kann später überschrieben werden."
+     "a": "Ein benannter Speicherplatz. Der Name steht links, der Wert rechts: `port = 8080`. Der Wert kann später überschrieben werden."
     },
     {
      "q": "Was macht `print()`?",
@@ -22,7 +22,7 @@
     },
     {
      "q": "Was liefert `input()` immer zurück?",
-     "a": "Immer Text (`str`), auch wenn du `17` eintippst. Für Rechnungen musst du umwandeln: `alter = int(input())`."
+     "a": "Immer Text (`str`), auch wenn du `8080` eintippst. Für Rechnungen musst du umwandeln: `port = int(input())`."
     },
     {
      "q": "Was ergibt `\"5\" + \"3\"`?",
@@ -90,7 +90,7 @@
     },
     {
      "q": "Was ist ein Parameter mit Standardwert?",
-     "a": "Ein Parameter, der automatisch einen Wert hat, wenn du ihn weglässt: `def gruss(name=\"Welt\")`. `gruss()` nutzt dann `\"Welt\"`."
+     "a": "Ein Parameter, der automatisch einen Wert hat, wenn du ihn weglässt: `def verbinden(host, port=22)`. `verbinden(\"web01\")` nutzt dann `22`."
     },
     {
      "q": "Was ist eine lokale Variable?",
@@ -124,11 +124,11 @@
     },
     {
      "q": "Wie schreibt man Ausgabe und Eingabe im Pseudocode?",
-     "a": "`AUSGABE \"Hallo\", name` und `EINGABE alter`. In Python: `print(\"Hallo\", name)` und `alter = input()` (liefert Text)."
+     "a": "`AUSGABE \"Verbinde mit\", host` und `EINGABE host`. In Python: `print(\"Verbinde mit\", host)` und `host = input()` (liefert Text)."
     },
     {
      "q": "Wie sieht eine Verzweigung im Pseudocode aus?",
-     "a": "```pseudo\nWENN alter >= 18 DANN\n    AUSGABE \"volljährig\"\nSONST\n    AUSGABE \"minderjährig\"\nENDE WENN\n```"
+     "a": "```pseudo\nWENN freier_speicher < 10 DANN\n    AUSGABE \"Speicher knapp\"\nSONST\n    AUSGABE \"Speicher ausreichend\"\nENDE WENN\n```"
     },
     {
      "q": "Wie schreibt man mehrere Fälle im Pseudocode?",
@@ -186,7 +186,7 @@
    "cards": [
     {
      "q": "Was bedeutet `SyntaxError`?",
-     "a": "Dein Code verstößt gegen die Schreibregeln von Python, z. B. fehlt eine Klammer oder ein Doppelpunkt. Das Programm startet gar nicht. Schau in die genannte Zeile und die davor."
+     "a": "Dein Code verstößt gegen die Schreibregeln von Python, z. B. fehlt eine Klammer oder ein Doppelpunkt. Das Programm startet gar nicht. Prüfe die genannte Zeile und die davor."
     },
     {
      "q": "Was bedeutet `NameError: name 'x' is not defined`?",
@@ -198,7 +198,7 @@
     },
     {
      "q": "Was bedeutet `TypeError: can only concatenate str (not \"int\") to str`?",
-     "a": "Du hast Text und Zahl mit `+` verbunden: `\"Alter: \" + 17`. Wandle um mit `str(17)` oder nutze einen f-String."
+     "a": "Du hast Text und Zahl mit `+` verbunden: `\"Port: \" + 8080`. Wandle um mit `str(8080)` oder nutze einen f-String."
     },
     {
      "q": "Was bedeutet `TypeError: unsupported operand type(s) for +: 'int' and 'str'`?",

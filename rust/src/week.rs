@@ -36,15 +36,6 @@ impl DayKind {
             DayKind::Krank => "Krank",
         }
     }
-    pub fn icon(self) -> &'static str {
-        match self {
-            DayKind::Betrieb => "🏢",
-            DayKind::Schule => "🏫",
-            DayKind::Urlaub => "🌴",
-            DayKind::Feiertag => "🎉",
-            DayKind::Krank => "🤒",
-        }
-    }
     pub fn key(self) -> &'static str {
         match self {
             DayKind::Betrieb => "betrieb",
@@ -365,8 +356,7 @@ pub fn to_markdown(w: &Week, meta: &Meta) -> String {
     for (i, d) in w.days.iter().enumerate() {
         let extra = if d.kind != DayKind::Betrieb { format!(" [{}]", d.kind.label()) } else { String::new() };
         md.push_str(&format!(
-            "## {} {} – {} ({} h / Soll: {} h){}\n",
-            d.kind.icon(),
+            "## {} – {} ({} h / Soll: {} h){}\n",
             DAY_NAMES[i],
             de_short(day_date(w.year, w.kw, i)),
             fmt_h_dot(d.total()),
@@ -868,6 +858,30 @@ mod tests {
         assert_eq!(w.days[4].target, 6.0);
         assert_eq!(w.topic_title, "KI-Agent");
         assert_eq!(w.topic_text, "Zeile A\nZeile B");
+    }
+
+    #[test]
+    fn heading_with_and_without_emoji() {
+        // v2.0.0 schrieb ein Emoji vor den Wochentag, neuere Dateien nicht
+        let old = "---\nstatus: entwurf\n---\n## 🏫 Montag – 19.10. (6 h / Soll: 7.75 h) [Schule]\n* **6h** [Schule]: LF2\n\n## 🤒 Dienstag – 20.10. (0 h / Soll: 7.75 h) [Krank]\n* Krank\n\n## 🏢 Mittwoch – 21.10. (2 h / Soll: 7.75 h)\n* **2h**: Doku\n";
+        let new = old.replace("🏫 ", "").replace("🤒 ", "").replace("🏢 ", "");
+        assert!(!new.contains('🏫'));
+        for md in [old, new.as_str()] {
+            let w = parse_markdown(md, 2026, 43, &T);
+            assert_eq!(w.days[0].kind, DayKind::Schule);
+            assert_eq!(w.days[0].entries[0].text, "LF2");
+            assert_eq!(w.days[1].kind, DayKind::Krank);
+            assert_eq!(w.days[2].kind, DayKind::Betrieb);
+            assert_eq!(w.days[2].entries[0].text, "Doku");
+            assert_eq!(w.days[0].target, 7.75);
+        }
+        // eigene Ausgabe enthaelt kein Emoji in den Tagesueberschriften
+        let mut w = Week::empty(2026, 43, &T);
+        w.days[1].kind = DayKind::Schule;
+        let meta = Meta { name: "", profession: "FISI", company: "ACME", start: start() };
+        let md = to_markdown(&w, &meta);
+        assert!(md.contains("\n## Montag – "), "{}", md);
+        assert!(md.contains("\n## Dienstag – "), "{}", md);
     }
 
     #[test]

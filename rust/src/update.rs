@@ -133,7 +133,7 @@ async fn template_root_files(tag: &str) -> Result<Vec<RootFile>, String> {
         });
     }
     if !files.iter().any(|f| f.path == "dropzone.html") {
-        return Err("Die Vorlage enthält keine dropzone.html – Update abgebrochen.".into());
+        return Err("Die Vorlage enthält keine dropzone.html. Update abgebrochen.".into());
     }
     Ok(files)
 }
@@ -144,7 +144,7 @@ pub async fn run(ctx: Ctx, tag: String) -> Result<String, String> {
         return Err("Updates gibt es nur mit verbundenem GitHub-Repository.".into());
     };
     if is_source_repo(&gh.repo) {
-        return Err("Das hier ist die Vorlage selbst – hier gibt es kein Update.".into());
+        return Err("Das hier ist die Vorlage selbst. Updates kommen über neue Releases.".into());
     }
     let version = tag.trim_start_matches('v').to_string();
     let files = template_root_files(&tag).await?;

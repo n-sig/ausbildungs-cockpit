@@ -1,6 +1,6 @@
 {
  "id": "u03",
- "title": "Rechnen & Vergleichen",
+ "title": "Rechnen und Vergleichen",
  "icon": "",
  "goal": "Du rechnest mit Python (auch Rest und ganzzahlig teilen), vergleichst Werte und verknüpfst Bedingungen mit and, or und not. Im Pseudocode liest du DIV, MOD, =, ≠, UND, ODER und NICHT.",
  "lessons": [
@@ -8,7 +8,7 @@
    "id": "u03l1",
    "title": "Rechnen mit Python",
    "minutes": 10,
-   "intro": "Im IT-Alltag rechnest du ständig: Gigabyte in Megabyte umwandeln, Minuten in Stunden teilen, Speicherplatz addieren. Python ist dafür ein Taschenrechner.\n\nDie Rechenzeichen:\n\n- `+` plus, `-` minus, `*` mal, `/` geteilt\n- `**` hoch (`2 ** 3` ist 2 mal 2 mal 2 = 8)\n- `//` teilt und wirft den Rest weg: `17 // 5` ist `3`\n- `%` liefert nur den **Rest** der Division: `17 % 5` ist `2`\n\nEs gilt **Punkt vor Strich**, wie in der Schule. Mit Klammern bestimmst du die Reihenfolge selbst.\n\nIm Pseudocode heißen `//` und `%` **DIV** und **MOD**: `17 DIV 5` ist 3, `17 MOD 5` ist 2.\n\nAchtung: `/` ergibt immer eine Kommazahl (`10 / 2` ist `5.0`).",
+   "intro": "Im IT-Alltag rechnest du ständig: Gigabyte in Megabyte umwandeln, Minuten in Stunden teilen, Speicherplatz addieren. Dafür nimmst du Python.\n\nDie Rechenzeichen:\n\n- `+` plus, `-` minus, `*` mal, `/` geteilt\n- `**` hoch (`2 ** 3` ist 2 mal 2 mal 2 = 8)\n- `//` teilt und wirft den Rest weg: `17 // 5` ist `3`\n- `%` liefert nur den **Rest** der Division: `17 % 5` ist `2`\n\nEs gilt **Punkt vor Strich**, wie in der Mathematik. Mit Klammern bestimmst du die Reihenfolge selbst.\n\nIm Pseudocode heißen `//` und `%` **DIV** und **MOD**: `17 DIV 5` ist 3, `17 MOD 5` ist 2.\n\n`/` ergibt immer eine Kommazahl (`10 / 2` ist `5.0`).",
    "example": {
     "lang": "python",
     "code": "gb = 500\nmb = gb * 1024\nprint(mb)\nprint(17 // 5)\nprint(17 % 5)",
@@ -68,7 +68,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit 2 GB in Megabyte umgerechnet und ausgegeben werden.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit 2 GB in Megabyte umgerechnet und ausgegeben werden.",
      "lines": [
       "gb = 2",
       "mb = gb * 1024",
@@ -93,7 +93,7 @@
       },
       {
        "name": "Beide Werte werden ausgegeben",
-       "code": "assert '2' in __out__ and '15' in __out__, 'In deiner Ausgabe fehlen 2 und 15. Hast du print benutzt?'"
+       "code": "assert '2' in __out__ and '15' in __out__, 'In deiner Ausgabe fehlen 2 und 15. Nutze print.'"
       }
      ],
      "hints": [
@@ -111,7 +111,7 @@
    "id": "u03l2",
    "title": "Vergleiche und Wahrheitswerte",
    "minutes": 10,
-   "intro": "Bevor ein Programm entscheiden kann, muss es Dinge vergleichen: Ist die Ping-Zeit unter 100 ms? Ist noch genug Speicher frei? Das Ergebnis eines Vergleichs ist immer nur `True` (wahr) oder `False` (falsch). Dieser Datentyp heißt **bool**.\n\nDie Vergleichszeichen:\n\n- `==` gleich, `!=` ungleich\n- `<` kleiner, `>` größer\n- `<=` kleiner oder gleich, `>=` größer oder gleich\n\nAchtung: Ein einzelnes `=` **speichert** einen Wert in einer Variable. Erst `==` **fragt**, ob zwei Werte gleich sind.\n\nIm Pseudocode schreibt man dafür `=` (gleich) und `≠` (ungleich). Dort ist der Pfeil `←` das Speichern.",
+   "intro": "Bevor ein Programm entscheiden kann, muss es Dinge vergleichen: Ist die Ping-Zeit unter 100 ms? Ist noch genug Speicher frei? Das Ergebnis eines Vergleichs ist immer nur `True` (wahr) oder `False` (falsch). Dieser Datentyp heißt **bool**.\n\nDie Vergleichszeichen:\n\n- `==` gleich, `!=` ungleich\n- `<` kleiner, `>` größer\n- `<=` kleiner oder gleich, `>=` größer oder gleich\n\nEin einzelnes `=` **speichert** einen Wert in einer Variable. Erst `==` **fragt**, ob zwei Werte gleich sind.\n\nIm Pseudocode schreibt man dafür `=` (gleich) und `≠` (ungleich). Dort ist der Pfeil `←` das Speichern.",
    "example": {
     "lang": "python",
     "code": "ping = 45\nprint(ping < 100)\nprint(ping == 50)",
@@ -121,7 +121,7 @@
    "steps": [
     {
      "type": "predict",
-     "code": "alter = 18\nprint(alter > 18)\nprint(alter >= 18)\nprint(alter != 18)",
+     "code": "cpu = 90\nprint(cpu > 90)\nprint(cpu >= 90)\nprint(cpu != 90)",
      "question": "Was gibt das Programm aus?",
      "choices": [
       "False\nTrue\nFalse",
@@ -130,7 +130,7 @@
       "True\nTrue\nTrue"
      ],
      "answer": 0,
-     "explain": "18 ist nicht größer als 18 (False), aber größer oder gleich 18 (True). Und 18 ist nicht ungleich 18 (False). Bei `>` zählt der Wert selbst nicht mit, bei `>=` schon."
+     "explain": "90 ist nicht größer als 90 (False), aber größer oder gleich 90 (True). Und 90 ist nicht ungleich 90 (False). Bei `>` zählt der Wert selbst nicht mit, bei `>=` schon."
     },
     {
      "type": "quiz",
@@ -166,7 +166,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit ausgegeben wird, ob die Ping-Zeit unter 50 ms liegt.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit ausgegeben wird, ob die Ping-Zeit unter 50 ms liegt.",
      "lines": [
       "ping = 42",
       "schnell = ping < 50",
@@ -196,14 +196,14 @@
      ],
      "hints": [
       "Du brauchst einen Vergleich, kein Rechenzeichen. Das Ergebnis ist True oder False.",
-      "Der Vergleich heißt: frei ist größer oder gleich benoetigt. Schreib ihn so, dass das Ergebnis in `reicht` landet.",
+      "Der Vergleich heißt: frei ist größer oder gleich benoetigt. Schreibe ihn so, dass das Ergebnis in `reicht` landet.",
       "reicht = frei >= benoetigt\nprint(reicht)"
      ],
      "explain": "Ein Vergleich ist ein Ausdruck wie eine Rechnung: Er hat ein Ergebnis, das du in einer Variable speichern kannst. Bei Vergleichen ist das Ergebnis immer ein bool."
     }
    ],
    "merke": "Ein Vergleich ergibt immer True oder False; `=` speichert, `==` vergleicht, und `≠` im Pseudocode schreibst du in Python als `!=`.",
-   "fehler": "Schreibst du `=>` statt `>=` (oder `=<` statt `<=`), meldet Python `SyntaxError: invalid syntax`. Merke dir: Das Zeichen `=` steht immer rechts."
+   "fehler": "Schreibst du `=>` statt `>=` (oder `=<` statt `<=`), meldet Python `SyntaxError: invalid syntax`. Das Zeichen `=` steht immer rechts."
   },
   {
    "id": "u03l3",
@@ -212,7 +212,7 @@
    "intro": "Oft reicht ein einzelner Vergleich nicht: Ein Port ist ein Systemport, wenn er mindestens 1 **und** höchstens 1023 ist. Mehrere Bedingungen verbindest du mit Logik-Wörtern:\n\n- `and` (UND): wahr, wenn **beide** Seiten wahr sind\n- `or` (ODER): wahr, wenn **mindestens eine** Seite wahr ist\n- `not` (NICHT): dreht wahr und falsch um\n\nIm Pseudocode heißen sie **UND**, **ODER**, **NICHT**.\n\nJede Seite von `and` und `or` ist ein vollständiger Vergleich: `x > 5 and x < 10`.\n\nMit `%` erkennst du gerade Zahlen: `zahl % 2 == 0` ist wahr, wenn kein Rest bleibt.",
    "example": {
     "lang": "python",
-    "code": "alter = 20\nhat_ausweis = True\nprint(alter >= 18 and hat_ausweis)\nprint(alter < 18 or hat_ausweis)\nprint(not hat_ausweis)",
+    "code": "cpu = 85\nbackup_ok = True\nprint(cpu < 90 and backup_ok)\nprint(cpu > 90 or backup_ok)\nprint(not backup_ok)",
     "output": "True\nTrue\nFalse",
     "note": "Beim ersten sind beide Seiten wahr. Beim zweiten ist nur die rechte wahr, das reicht bei or. Beim dritten dreht not das True um."
    },
@@ -257,7 +257,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit ausgegeben wird, ob 14 eine gerade Zahl ist.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit ausgegeben wird, ob 14 eine gerade Zahl ist.",
      "lines": [
       "zahl = 14",
       "rest = zahl % 2",

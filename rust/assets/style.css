@@ -127,7 +127,7 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .week-title h2 { margin: 0; }
 .week-sum { flex: 1; min-width: 180px; }
 .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 4px; }
-.bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--ok)); border-radius: 99px; transition: width .3s; }
+.bar-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width .3s; }
 .week-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .strip { padding: 10px 14px; }
 .strip-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-weight: 650; font-size: .9rem; margin-bottom: 6px; }
@@ -193,7 +193,6 @@ pre.plain { white-space: pre-wrap; background: var(--card2); padding: 12px; bord
 .to-report { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .to-report-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .to-report-form .grow { min-width: 220px; }
-.img-loading { display: inline-block; padding: 20px; color: var(--muted); }
 
 /* Markdown */
 .md { overflow-wrap: anywhere; }
@@ -223,13 +222,14 @@ td .k, td .b, td .f { filter: saturate(1.2) brightness(.8); }
 .subtab { border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 5px 13px; cursor: pointer; font-weight: 600; font-size: .9rem; }
 .subtab.active { background: var(--text); color: var(--card); border-color: var(--text); }
 .next-up { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
-  background: linear-gradient(120deg, var(--accent-soft), var(--card)); border-color: var(--accent); }
+  background: var(--accent-soft); border-color: var(--accent); }
 .next-up h3 { font-size: 1.25rem; margin: 2px 0; }
 .tip { background: var(--card2); font-size: .92rem; }
 .units { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .unit { margin: 0; }
 .unit-head { display: flex; gap: 10px; align-items: flex-start; }
-.unit-icon { font-size: 1.8rem; line-height: 1; }
+.unit-no { font-size: .75rem; color: var(--muted); }
+.lesson-item .check { flex: 0 0 1.1em; text-align: center; color: var(--ok); }
 .lessons { list-style: none; padding: 0; margin: 8px 0 0; }
 .lesson-item { width: 100%; display: flex; gap: 8px; align-items: center; border: 0; background: none; text-align: left; padding: 6px 4px; border-radius: 8px; cursor: pointer; }
 .lesson-item:hover { background: var(--card2); }

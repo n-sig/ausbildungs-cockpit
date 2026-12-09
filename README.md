@@ -12,12 +12,12 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 **Berichtsheft**
 - Pro Tag Einträge mit Stunden, dazu Betrieb, Schule, Urlaub, Feiertag oder Krank.
 - „Thema der Woche“ für den ausführlichen Bericht.
-- Die Jahresleiste zeigt sofort, welche Wochen fertig sind und welche fehlen.
+- Die Jahresleiste zeigt, welche Wochen fertig sind und welche fehlen.
 - Drucken als Ausbildungsnachweis oder als PDF speichern, Woche als Text kopieren.
 
 **Notizen**
 - Mitschriften aus Schule und Betrieb als Markdown, dazu Bilder, PDFs und Sprachnachrichten.
-- **Strg + V** irgendwo im Cockpit lädt einen Screenshot hoch, Dateien ziehst du einfach hinein.
+- **Strg + V** irgendwo im Cockpit lädt einen Screenshot hoch, Dateien ziehst du unter **Notizen** in die Liste.
 - Volltextsuche, Inbox für alles vom Handy.
 - Aus jeder Notiz mit einem Klick einen Eintrag fürs Berichtsheft machen.
 
@@ -31,7 +31,7 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 ## Grundprinzip
 
 - **Deine Kopie:** Dieses Repository ist eine Vorlage. Du machst daraus eine eigene, private Kopie. Die Vorlage bleibt unverändert.
-- **Deine Daten:** Alles liegt in deiner Kopie auf GitHub: Wochen als Markdown in `01_Berichtsheft/`, Einstellungen und Lernstand in `01_Berichtsheft/.cockpit.json`. Deshalb sind deine Geräte automatisch auf demselben Stand.
+- **Deine Daten:** Alles liegt in deiner Kopie auf GitHub: Wochen als Markdown in `01_Berichtsheft/`, Einstellungen und Lernstand in `01_Berichtsheft/.cockpit.json`. Deshalb haben deine Geräte denselben Stand.
 - **Der Start:** Der Starter öffnet das Cockpit unter `localhost:8137` in einem App-Fenster deines Browsers.
 - **Keine fremden Server:** Das Cockpit spricht nur mit GitHub. Einzige Ausnahme: Für die Python-Übungen lädt es einmalig Python (Pyodide) von `cdn.jsdelivr.net`. Dein Code läuft abgeschottet im Browser, dabei werden keine Daten verschickt.
 
@@ -66,7 +66,7 @@ Der Reihe nach, dauert etwa 15 Minuten.
 
 4. **Token erstellen**
 
-   Ein Token ist ein Schlüssel nur für dein Cockpit. Behandle ihn wie ein Passwort.
+   Ein Token ist ein Zugangscode für GitHub, der nur für deine Kopie gilt. Behandle ihn wie ein Passwort.
    - GitHub → Profilbild → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
    - Token name: zum Beispiel `Cockpit Laptop`. Expiration: länger als die voreingestellten 30 Tage, zum Beispiel ein Jahr.
    - Repository access: **Only select repositories** → deine Kopie
@@ -79,7 +79,7 @@ Der Reihe nach, dauert etwa 15 Minuten.
 
 6. **Verbinden**
 
-   Repository (`benutzername/ausbildung`) und Token eintragen, dann **Verbinden**. Unter ⚙️ trägst du danach Name, Beruf, Betrieb, Ausbildungsbeginn und Sollstunden ein.
+   Repository (`benutzername/ausbildung`) und Token eintragen, dann **Verbinden**. Danach trägst du unter ⚙️ (**Einstellungen**) Name, Beruf, Betrieb, Ausbildungsbeginn und Sollstunden ein.
 
 7. **Testen**
 
@@ -95,13 +95,13 @@ Auf dem neuen Gerät die Schritte 2 bis 6 wiederholen, mit einem **eigenen Token
 |---|---|
 | `01_Berichtsheft/` | Wochenberichte und Einstellungen, legt das Cockpit selbst an |
 | `02_Berufsschule/` | Mitschriften aus der Schule |
-| `03_Betrieb_Notizen/` | Praxiswissen und How-tos |
+| `03_Betrieb_Notizen/` | Anleitungen aus dem Betrieb |
 | `04_Assets_Screenshots/` | Bilder und Screenshots, Ziel für Strg + V |
 | `05_Transfer_Inbox/` | Ablage vom Handy oder von anderen Geräten |
 
-Eigene Ordner im Hauptordner zeigt das Cockpit unter Notizen automatisch mit an.
+Eigene Ordner im Hauptordner zeigt das Cockpit unter Notizen mit an.
 
-## Gut zu wissen
+## Hinweise
 
 - Immer über das Desktop-Icon starten. Dabei holt der Starter Änderungen aus deiner Kopie (`git pull`).
 - Im Ordner deiner Kopie nichts von Hand ändern, löschen oder hinzufügen. Sonst holt der Starter keine Änderungen mehr. Dateien lädst du im Cockpit unter Notizen hoch.
@@ -109,14 +109,14 @@ Eigene Ordner im Hauptordner zeigt das Cockpit unter Notizen automatisch mit an.
 - Schreibst du auf zwei Geräten an derselben Woche, führt das Cockpit beides zusammen.
 - Gerät verloren? Nur den Token dieses Geräts auf GitHub löschen. Der Token bleibt im Browser des jeweiligen Geräts und wird nur an GitHub gesendet.
 - Sicherung: Deine Kopie auf GitHub ist die Sicherung. Für eine zusätzliche Kopie dort **Code → Download ZIP**.
-- **Updates:** Gibt es eine neue Version, zeigt das Cockpit oben einen Hinweis. Unter ⚙️ → **Update** spielst du sie per Klick ein. Ersetzt werden nur die Dateien im Hauptordner (App, Starter, Anleitung), deine Ordner und Daten bleiben unberührt. Danach das Cockpit neu starten, deine anderen Geräte holen sich das Update beim nächsten Start. Es passiert nichts ohne deinen Klick, und es kommen nur veröffentlichte [Releases der Vorlage](https://github.com/n-sig/ausbildungs-cockpit/releases).
+- **Updates:** Gibt es eine neue Version, zeigt das Cockpit oben den Knopf **Update** mit der Versionsnummer. Unter ⚙️ → **Update** klickst du auf **Nach Updates suchen** und dann auf **Auf … aktualisieren**. Ersetzt werden nur die Dateien im Hauptordner (App, Starter, Anleitung), deine Ordner und Daten bleiben unberührt. Danach das Cockpit neu starten, deine anderen Geräte holen sich das Update beim nächsten Start. Es passiert nichts ohne deinen Klick, und es kommen nur veröffentlichte [Releases der Vorlage](https://github.com/n-sig/ausbildungs-cockpit/releases).
 
 ## Umstieg von Version 1
 
 Beim ersten Start übernimmt Version 2 deine Berichtsheft-Wochen aus dem Browser und aus dem Auto-Sync-Entwurf (`01_Berichtsheft/.draft_active.json`), dazu Beruf, Betrieb, Ausbildungsbeginn und Sollstunden. Schon abgelegte Wochen bleiben, wie sie sind.
 
-Version 2 ist bewusst schlanker: Wochenplaner, Stempeluhr, IHK-Fortschritt und eigene Reiter gibt es nicht mehr. Gelöscht wird dabei nichts – deine alten Daten bleiben in deinem Browser und in `.draft_active.json` erhalten.
+Version 2 ist bewusst schlanker: Wochenplaner, Stempeluhr, IHK-Fortschritt und eigene Reiter gibt es nicht mehr. Gelöscht wird dabei nichts, deine alten Daten bleiben in deinem Browser und in `.draft_active.json` erhalten.
 
 ## Technik
 
-Das Cockpit ist in **Rust** geschrieben ([Leptos](https://leptos.dev), WebAssembly). Der Quellcode liegt in [`rust/`](rust/), gebaut wird im Ordner `rust/` mit `python build.py` (was dafür nötig ist, steht oben in der Datei). Im Hauptordner liegen nur die fertigen Dateien: `dropzone.html`, `cockpit_bg.wasm`, `python-runner.html` und `sw.js`.
+Das Cockpit ist in **Rust** geschrieben ([Leptos](https://leptos.dev), WebAssembly). Der Quellcode liegt in [`rust/`](rust/), gebaut wird im Ordner `rust/` (was dafür nötig ist, steht oben in `build.py`). `python build.py` erzeugt im Hauptordner `dropzone.html`, `cockpit_bg.wasm`, `python-runner.html` und `sw.js`. Dazu kommen der Starter `start_cockpit.cmd` und das Icon `app.ico`.

@@ -8,12 +8,12 @@
    "id": "u04l1",
    "title": "if und else",
    "minutes": 9,
-   "intro": "Ein Programm muss oft entscheiden: Ist noch genug Speicher frei? Ist der Benutzer ein Admin? Dafür gibt es die **Verzweigung**.\n\nHinter `if` steht eine **Bedingung**. Das ist eine Frage, die nur mit wahr oder falsch beantwortet wird, so wie die Vergleiche aus der letzten Einheit. Ist sie wahr, läuft der Block direkt darunter. Ist sie falsch, läuft stattdessen der Block unter `else` (auf Deutsch: sonst).\n\nDrei Dinge musst du dir merken:\n- Hinter der Bedingung und hinter `else` steht ein Doppelpunkt `:`.\n- Die Zeilen im Block sind **eingerückt** (4 Leerzeichen). Daran erkennt Python, was zum `if` gehört.\n- Zum Vergleichen nimmst du `==`, nicht `=`.\n\nIm Pseudocode sieht dieselbe Entscheidung so aus:\n\n```pseudo\nWENN alter >= 18 DANN\n    AUSGABE \"volljährig\"\nSONST\n    AUSGABE \"minderjährig\"\nENDE WENN\n```",
+   "intro": "Ein Programm muss oft entscheiden: Ist noch genug Speicher frei? Ist der Benutzer ein Admin? Dafür gibt es die **Verzweigung**.\n\nHinter `if` steht eine **Bedingung**. Das ist eine Frage, die nur mit wahr oder falsch beantwortet wird, so wie die Vergleiche aus der letzten Einheit. Ist sie wahr, läuft der Block direkt darunter. Ist sie falsch, läuft stattdessen der Block unter `else` (auf Deutsch: sonst).\n\nDrei Dinge musst du dir merken:\n- Hinter der Bedingung und hinter `else` steht ein Doppelpunkt `:`.\n- Die Zeilen im Block sind **eingerückt** (4 Leerzeichen). Daran erkennt Python, was zum `if` gehört.\n- Zum Vergleichen nimmst du `==`, nicht `=`.\n\nIm Pseudocode sieht dieselbe Entscheidung so aus:\n\n```pseudo\nWENN fehlversuche >= 5 DANN\n    AUSGABE \"Konto gesperrt\"\nSONST\n    AUSGABE \"Konto aktiv\"\nENDE WENN\n```",
    "example": {
     "lang": "python",
-    "code": "alter = 17\nif alter >= 18:\n    print(\"Zutritt\")\nelse:\n    print(\"Kein Zutritt\")",
-    "output": "Kein Zutritt",
-    "note": "17 ist nicht >= 18. Die Bedingung ist falsch, also läuft der else-Block."
+    "code": "fehlversuche = 3\nif fehlversuche >= 5:\n    print(\"Konto gesperrt\")\nelse:\n    print(\"Konto aktiv\")",
+    "output": "Konto aktiv",
+    "note": "3 ist nicht >= 5. Die Bedingung ist falsch, also läuft der else-Block."
    },
    "steps": [
     {
@@ -32,16 +32,16 @@
     {
      "type": "predict",
      "lang": "pseudo",
-     "code": "alter ← 16\nWENN alter >= 18 DANN\n    AUSGABE \"volljährig\"\nSONST\n    AUSGABE \"minderjährig\"\nENDE WENN",
-     "check_python": "alter = 16\nif alter >= 18:\n    print(\"volljährig\")\nelse:\n    print(\"minderjährig\")",
+     "code": "fehlversuche ← 2\nWENN fehlversuche >= 5 DANN\n    AUSGABE \"Konto gesperrt\"\nSONST\n    AUSGABE \"Konto aktiv\"\nENDE WENN",
+     "check_python": "fehlversuche = 2\nif fehlversuche >= 5:\n    print(\"Konto gesperrt\")\nelse:\n    print(\"Konto aktiv\")",
      "question": "Was gibt dieser Pseudocode aus?",
      "choices": [
-      "volljährig",
-      "minderjährig",
-      "volljährig\nminderjährig"
+      "Konto gesperrt",
+      "Konto aktiv",
+      "Konto gesperrt\nKonto aktiv"
      ],
      "answer": 1,
-     "explain": "Pseudocode funktioniert wie Python, nur mit deutschen Wörtern: WENN = if, SONST = else. 16 >= 18 ist falsch, also läuft der SONST-Teil. Es läuft immer nur einer der beiden Teile."
+     "explain": "Pseudocode funktioniert wie Python, nur mit deutschen Wörtern: WENN = if, SONST = else. 2 >= 5 ist falsch, also läuft der SONST-Teil. Es läuft immer nur einer der beiden Teile."
     },
     {
      "type": "fill",
@@ -60,27 +60,27 @@
     },
     {
      "type": "bug",
-     "prompt": "Das Programm soll \"Willkommen, Chef\" ausgeben, bricht aber mit einem Fehler ab. In welcher Zeile steckt der Fehler?",
-     "code": "benutzer = \"admin\"\nif benutzer = \"admin\":\n    print(\"Willkommen, Chef\")\nelse:\n    print(\"Willkommen, Gast\")",
+     "prompt": "Das Programm soll \"Willkommen, Admin\" ausgeben, bricht aber mit einem Fehler ab. In welcher Zeile steckt der Fehler?",
+     "code": "benutzer = \"admin\"\nif benutzer = \"admin\":\n    print(\"Willkommen, Admin\")\nelse:\n    print(\"Willkommen, Gast\")",
      "line": 2,
      "fix": "if benutzer == \"admin\":",
-     "output": "Willkommen, Chef",
+     "output": "Willkommen, Admin",
      "explain": "Ein einzelnes `=` speichert einen Wert in einer Variablen. Zum Vergleichen brauchst du `==`. Python meldet hier einen SyntaxError."
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit \"Zutritt\" ausgegeben wird. Eine Zeile gehört nicht dazu.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit \"Konto gesperrt\" ausgegeben wird.",
      "lines": [
-      "alter = 20",
-      "if alter >= 18:",
-      "    print(\"Zutritt\")",
+      "fehlversuche = 5",
+      "if fehlversuche >= 5:",
+      "    print(\"Konto gesperrt\")",
       "else:",
-      "    print(\"Kein Zutritt\")"
+      "    print(\"Konto aktiv\")"
      ],
      "distractors": [
-      "else alter < 18:"
+      "else fehlversuche < 5:"
      ],
-     "output": "Zutritt",
+     "output": "Konto gesperrt",
      "explain": "Erst die Variable anlegen, dann das if mit dem Block für wahr, dann else mit dem Block für falsch. Ein else hat nie eine eigene Bedingung. Es gilt für alles, was das if nicht abgefangen hat."
     },
     {
@@ -153,21 +153,21 @@
     {
      "type": "predict",
      "lang": "pseudo",
-     "code": "punkte ← 70\nWENN punkte >= 90 DANN\n    AUSGABE \"sehr gut\"\nSONST WENN punkte >= 70 DANN\n    AUSGABE \"gut\"\nSONST WENN punkte >= 50 DANN\n    AUSGABE \"bestanden\"\nSONST\n    AUSGABE \"durchgefallen\"\nENDE WENN",
-     "check_python": "punkte = 70\nif punkte >= 90:\n    print(\"sehr gut\")\nelif punkte >= 70:\n    print(\"gut\")\nelif punkte >= 50:\n    print(\"bestanden\")\nelse:\n    print(\"durchgefallen\")",
+     "code": "cpu_temp ← 70\nWENN cpu_temp >= 90 DANN\n    AUSGABE \"kritisch\"\nSONST WENN cpu_temp >= 70 DANN\n    AUSGABE \"warm\"\nSONST WENN cpu_temp >= 50 DANN\n    AUSGABE \"normal\"\nSONST\n    AUSGABE \"kühl\"\nENDE WENN",
+     "check_python": "cpu_temp = 70\nif cpu_temp >= 90:\n    print(\"kritisch\")\nelif cpu_temp >= 70:\n    print(\"warm\")\nelif cpu_temp >= 50:\n    print(\"normal\")\nelse:\n    print(\"kühl\")",
      "question": "Was gibt dieser Pseudocode aus?",
      "choices": [
-      "sehr gut",
-      "gut",
-      "gut\nbestanden",
-      "bestanden"
+      "kritisch",
+      "warm",
+      "warm\nnormal",
+      "normal"
      ],
      "answer": 1,
-     "explain": "70 >= 90 ist falsch. 70 >= 70 ist wahr, weil bei >= auch der Wert selbst zählt. Also wird \"gut\" ausgegeben. 70 >= 50 stimmt zwar auch, wird aber nie geprüft."
+     "explain": "70 >= 90 ist falsch. 70 >= 70 ist wahr, weil bei >= auch der Wert selbst zählt. Also wird \"warm\" ausgegeben. 70 >= 50 stimmt zwar auch, wird aber nie geprüft."
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit \"normal\" ausgegeben wird. Eine Zeile gehört nicht dazu.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit \"normal\" ausgegeben wird.",
      "lines": [
       "ping = 80",
       "if ping < 50:",
@@ -223,25 +223,25 @@
    "id": "u04l3",
    "title": "Bedingungen kombinieren und verschachteln",
    "minutes": 10,
-   "intro": "Oft hängt eine Entscheidung von mehr als einer Sache ab: Der Login klappt nur, wenn Benutzer **und** Passwort stimmen. Es gibt zwei Wege.\n\n**Weg 1: Bedingungen verbinden.** Mit `and` und `or` (die kennst du schon) packst du mehrere Prüfungen in ein einziges `if`:\n\n```python\nif alter >= 18 and hat_ticket:\n```\nVorsicht: Jede Seite von `and`/`or` muss ein vollständiger Vergleich sein. Also `port == 22 or port == 80` und nicht `port == 22 or 80`.\n\n**Weg 2: Verschachteln.** Du setzt ein `if` in den Block eines anderen `if`. Jede Ebene wird 4 Leerzeichen weiter eingerückt:\n\n```python\nif benutzer == \"admin\":\n    if passwort == \"geheim\":\n        print(\"Willkommen\")\n```\nZusatz: `len(text)` zählt die Zeichen eines Textes. `len(\"abc\")` ist 3. Damit prüfst du später die Länge eines Passworts.",
+   "intro": "Oft hängt eine Entscheidung von mehr als einer Sache ab: Der Login klappt nur, wenn Benutzer **und** Passwort stimmen. Es gibt zwei Wege.\n\n**Weg 1: Bedingungen verbinden.** Mit `and` und `or` (die kennst du schon) packst du mehrere Prüfungen in ein einziges `if`:\n\n```python\nif rolle == \"admin\" and mfa_aktiv:\n```\nVorsicht: Jede Seite von `and`/`or` muss ein vollständiger Vergleich sein. Also `port == 22 or port == 80` und nicht `port == 22 or 80`.\n\n**Weg 2: Verschachteln.** Du setzt ein `if` in den Block eines anderen `if`. Jede Ebene wird 4 Leerzeichen weiter eingerückt:\n\n```python\nif benutzer == \"admin\":\n    if passwort == \"geheim\":\n        print(\"Willkommen\")\n```\nZusatz: `len(text)` zählt die Zeichen eines Textes. `len(\"abc\")` ist 3. Damit prüfst du später die Länge eines Passworts.",
    "example": {
     "lang": "python",
-    "code": "alter = 20\nhat_ticket = True\nif alter >= 18 and hat_ticket:\n    print(\"Einlass\")\nelse:\n    print(\"Kein Einlass\")",
-    "output": "Einlass",
-    "note": "Beide Seiten von and sind wahr (20 >= 18 und hat_ticket ist True), also ist die ganze Bedingung wahr."
+    "code": "rolle = \"admin\"\nmfa_aktiv = True\nif rolle == \"admin\" and mfa_aktiv:\n    print(\"Zugriff erlaubt\")\nelse:\n    print(\"Zugriff verweigert\")",
+    "output": "Zugriff erlaubt",
+    "note": "Beide Seiten von and sind wahr (rolle ist \"admin\" und mfa_aktiv ist True), also ist die ganze Bedingung wahr."
    },
    "steps": [
     {
      "type": "predict",
-     "code": "alter = 20\nfuehrerschein = False\nif alter >= 18 and fuehrerschein:\n    print(\"Darf fahren\")\nelse:\n    print(\"Darf nicht fahren\")",
+     "code": "rolle = \"admin\"\nmfa_aktiv = False\nif rolle == \"admin\" and mfa_aktiv:\n    print(\"Zugriff erlaubt\")\nelse:\n    print(\"Zugriff verweigert\")",
      "question": "Was gibt das Programm aus?",
      "choices": [
-      "Darf fahren",
-      "Darf nicht fahren",
-      "Darf fahren\nDarf nicht fahren"
+      "Zugriff erlaubt",
+      "Zugriff verweigert",
+      "Zugriff erlaubt\nZugriff verweigert"
      ],
      "answer": 1,
-     "explain": "Bei `and` müssen beide Seiten wahr sein. 20 >= 18 ist wahr, aber fuehrerschein ist False. Also ist die ganze Bedingung falsch und der else-Block läuft."
+     "explain": "Bei `and` müssen beide Seiten wahr sein. rolle == \"admin\" ist wahr, aber mfa_aktiv ist False. Also ist die ganze Bedingung falsch und der else-Block läuft."
     },
     {
      "type": "predict",
@@ -258,16 +258,16 @@
     {
      "type": "predict",
      "lang": "pseudo",
-     "code": "alter ← 20\nausweis ← \"nein\"\nWENN alter >= 18 DANN\n    WENN ausweis = \"ja\" DANN\n        AUSGABE \"Zutritt\"\n    SONST\n        AUSGABE \"Bitte Ausweis zeigen\"\n    ENDE WENN\nSONST\n    AUSGABE \"Zu jung\"\nENDE WENN",
-     "check_python": "alter = 20\nausweis = \"nein\"\nif alter >= 18:\n    if ausweis == \"ja\":\n        print(\"Zutritt\")\n    else:\n        print(\"Bitte Ausweis zeigen\")\nelse:\n    print(\"Zu jung\")",
+     "code": "rolle ← \"admin\"\nmfa ← \"nein\"\nWENN rolle = \"admin\" DANN\n    WENN mfa = \"ja\" DANN\n        AUSGABE \"Zugriff erlaubt\"\n    SONST\n        AUSGABE \"Bitte MFA einrichten\"\n    ENDE WENN\nSONST\n    AUSGABE \"Zugriff verweigert\"\nENDE WENN",
+     "check_python": "rolle = \"admin\"\nmfa = \"nein\"\nif rolle == \"admin\":\n    if mfa == \"ja\":\n        print(\"Zugriff erlaubt\")\n    else:\n        print(\"Bitte MFA einrichten\")\nelse:\n    print(\"Zugriff verweigert\")",
      "question": "Was gibt dieser Pseudocode aus?",
      "choices": [
-      "Zutritt",
-      "Bitte Ausweis zeigen",
-      "Zu jung"
+      "Zugriff erlaubt",
+      "Bitte MFA einrichten",
+      "Zugriff verweigert"
      ],
      "answer": 1,
-     "explain": "Äußere Frage: 20 >= 18 ist wahr, also geht es nach innen. Innere Frage: ausweis ist \"nein\", also ist sie falsch und das innere SONST läuft. Jedes WENN hat sein eigenes ENDE WENN. Das SONST \"Zu jung\" gehört zur äußeren Frage."
+     "explain": "Äußere Frage: rolle ist \"admin\", also geht es nach innen. Innere Frage: mfa ist \"nein\", also ist sie falsch und das innere SONST läuft. Jedes WENN hat sein eigenes ENDE WENN. Das SONST \"Zugriff verweigert\" gehört zur äußeren Frage."
     },
     {
      "type": "fill",
@@ -304,7 +304,7 @@
      "tests": [
       {
        "name": "24 Zeichen sind zu lang: 'Passwort ungültig'",
-       "code": "assert 'Passwort ungültig' in __out__, 'Das Passwort hat 24 Zeichen und ist damit zu lang. Es sollte Passwort ungültig erscheinen. Prüfst du beide Grenzen (mindestens 8 UND höchstens 16)?'"
+       "code": "assert 'Passwort ungültig' in __out__, 'Das Passwort hat 24 Zeichen und ist damit zu lang. Es sollte Passwort ungültig erscheinen. Prüfe beide Grenzen: mindestens 8 UND höchstens 16.'"
       },
       {
        "name": "'Passwort ok' erscheint nicht",

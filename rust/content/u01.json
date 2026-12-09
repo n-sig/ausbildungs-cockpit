@@ -55,7 +55,7 @@
     {
      "type": "parsons",
      "lang": "pseudo",
-     "prompt": "Bring die Pseudocode-Zeilen in die richtige Reihenfolge, damit die Meldungen so erscheinen, wie sie unten stehen.",
+     "prompt": "Bringe die Pseudocode-Zeilen in die richtige Reihenfolge, damit die Meldungen so erscheinen, wie sie unten stehen.",
      "lines": [
       "AUSGABE \"Server startet\"",
       "AUSGABE \"Verbindung steht\"",
@@ -73,7 +73,7 @@
      "tests": [
       {
        "name": "Gibt 'Hallo Welt' aus",
-       "code": "assert 'Hallo Welt' in __out__, 'In deiner Ausgabe fehlt Hallo Welt. Hast du den Text in Anführungszeichen gesetzt?'"
+       "code": "assert 'Hallo Welt' in __out__, 'In deiner Ausgabe fehlt Hallo Welt. Setze den Text in Anführungszeichen.'"
       },
       {
        "name": "Gibt 42 aus",
@@ -145,7 +145,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit ein Backup erst startet, dann läuft und zuletzt fertig ist.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit ein Backup erst startet, dann läuft und zuletzt fertig ist.",
      "lines": [
       "print(\"Backup startet\")",
       "print(\"Backup läuft\")",
@@ -240,7 +240,7 @@
       "Die Meldung ignorieren, weil der Computer kaputt ist."
      ],
      "answer": 0,
-     "explain": "Die Meldung verrät dir, welche Zeile gemeint ist und was Python dort stört. Neu starten ohne etwas zu ändern bringt nichts, denn derselbe Code macht denselben Fehler."
+     "explain": "Die Meldung zeigt, welche Zeile gemeint ist und was Python dort stört. Neu starten ohne etwas zu ändern bringt nichts, denn derselbe Code macht denselben Fehler."
     },
     {
      "type": "bug",
@@ -262,7 +262,7 @@
     },
     {
      "type": "write",
-     "prompt": "Dieses Programm hat zwei Fehler und bricht ab. Repariere es, bis es drei Zeilen ausgibt: `Ping gestartet`, `Antwort in 12 ms` und `Fertig`. Tipp: Nach dem ersten Reparieren zeigt Python dir vielleicht den zweiten Fehler.",
+     "prompt": "Dieses Programm hat zwei Fehler und bricht ab. Repariere es, bis es drei Zeilen ausgibt: `Ping gestartet`, `Antwort in 12 ms` und `Fertig`. Nach dem ersten Reparieren zeigt Python dir vielleicht den zweiten Fehler.",
      "starter": "print(\"Ping gestartet)\nprint(\"Antwort in 12 ms\")\nprint(Fertig)\n",
      "solution": "print(\"Ping gestartet\")\nprint(\"Antwort in 12 ms\")\nprint(\"Fertig\")",
      "tests": [
@@ -280,7 +280,7 @@
       }
      ],
      "hints": [
-      "Lies die Fehlermeldung: Welche Zeilennummer nennt sie? Schau dir diese Zeile genau an.",
+      "Lies die Fehlermeldung: Welche Zeilennummer nennt sie? Schaue dir diese Zeile genau an.",
       "In Zeile 1 fehlt ein Anführungszeichen am Ende des Textes. In Zeile 3 fehlen die Anführungszeichen ganz.",
       "print(\"Ping gestartet\") in Zeile 1 und print(\"Fertig\") in Zeile 3"
      ],

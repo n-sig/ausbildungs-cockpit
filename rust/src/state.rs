@@ -337,7 +337,7 @@ impl Ctx {
             }
             Err(GhError::Network) if !fresh => self.phase.set(Phase::Offline),
             Err(GhError::Network) => {
-                self.phase.set(Phase::Setup("Keine Verbindung zu GitHub. Prüf dein Internet und versuch es nochmal.".into()));
+                self.phase.set(Phase::Setup("Keine Verbindung zu GitHub. Prüfe die Internetverbindung und versuche es erneut.".into()));
             }
             Err(e) => self.phase.set(Phase::Setup(e.text())),
         }
@@ -640,7 +640,7 @@ impl Ctx {
                         let meta = Meta { name: &name, profession: &prof, company: &comp, start };
                         result = be.write(&slot.path, to_markdown(&week, &meta).as_bytes(), Some(&s), &msg).await;
                         if result.is_ok() {
-                            self.toast("info", format!("KW {} wurde auch auf einem anderen Gerät geändert – beides zusammengeführt.", week.kw));
+                            self.toast("info", format!("KW {} wurde auch auf einem anderen Gerät geändert. Beide Stände sind zusammengeführt.", week.kw));
                         }
                     }
                     Ok(None) => {

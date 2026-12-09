@@ -1,4 +1,4 @@
-//! Bruecke zum Python-Sandkasten (`python-runner.html`).
+//! Bruecke zur Python-Umgebung (`python-runner.html`).
 //!
 //! Python (Pyodide = echtes CPython als WebAssembly) laeuft in einem
 //! abgeschotteten iframe ohne Zugriff auf Token oder Speicher dieser Seite,
@@ -85,7 +85,7 @@ fn ensure() {
         let frame: web_sys::HtmlIFrameElement = doc.create_element("iframe").unwrap().unchecked_into();
         let _ = frame.set_attribute("sandbox", "allow-scripts");
         let _ = frame.set_attribute("src", "python-runner.html");
-        let _ = frame.set_attribute("title", "Python-Sandkasten");
+        let _ = frame.set_attribute("title", "Python-Umgebung");
         let _ = frame.set_attribute("aria-hidden", "true");
         let _ = frame.set_attribute("style", "display:none");
         let _ = doc.body().unwrap().append_child(&frame);
@@ -139,13 +139,13 @@ fn on_message(ev: web_sys::MessageEvent) {
                 let outcome = if msg.kind == "result" {
                     match serde_json::from_str::<RunResult>(&msg.json) {
                         Ok(r) => Outcome::Done(r),
-                        Err(_) => Outcome::Failed("Antwort des Python-Sandkastens unlesbar.".into()),
+                        Err(_) => Outcome::Failed("Antwort der Python-Umgebung unlesbar.".into()),
                     }
                 } else {
                     Outcome::Failed(match msg.reason.as_str() {
                         "timeout" => "Zeitlimit überschritten: Dein Programm lief länger als 5 Sekunden, wahrscheinlich in einer Endlosschleife.".into(),
                         "load" => "Python konnte nicht geladen werden. Für Code-Übungen brauchst du einmal Internet (ca. 10 MB, danach aus dem Zwischenspeicher).".into(),
-                        _ => format!("Der Python-Sandkasten ist abgestürzt: {}", msg.msg),
+                        _ => format!("Die Python-Umgebung ist abgestürzt: {}", msg.msg),
                     })
                 };
                 cb(outcome);
@@ -181,15 +181,15 @@ pub fn warm_up() {
 /// Python-Fehler fuer Anfaenger erklaeren.
 pub fn explain_error(e: &PyError) -> String {
     let hint = match e.kind.as_str() {
-        "SyntaxError" => "Python versteht die Schreibweise nicht. Prüf Klammern, Anführungszeichen und den Doppelpunkt am Ende von if/for/while/def.",
+        "SyntaxError" => "Python versteht die Schreibweise nicht. Prüfe Klammern, Anführungszeichen und den Doppelpunkt am Ende von if/for/while/def.",
         "IndentationError" | "TabError" => "Die Einrückung stimmt nicht. Alles, was zu einem Block gehört, braucht genau gleich viele Leerzeichen (meist 4).",
-        "NameError" => "Python kennt diesen Namen nicht. Tippfehler? Groß-/Kleinschreibung? Hast du die Variable vorher angelegt?",
+        "NameError" => "Python kennt diesen Namen nicht. Prüfe die Schreibweise, auch Groß-/Kleinschreibung, und ob die Variable vorher angelegt ist.",
         "TypeError" => "Datentypen passen nicht zusammen, zum Beispiel Text + Zahl. Wandle mit int(), float() oder str() um.",
         "ValueError" => "Der Wert passt nicht, zum Beispiel int(\"abc\"). Prüf, was wirklich in der Variable steht.",
         "IndexError" => "Diesen Index gibt es in der Liste nicht. Die Zählung beginnt bei 0, der letzte Index ist len(liste) - 1.",
-        "KeyError" => "Diesen Schlüssel gibt es im Wörterbuch (dict) nicht. Prüf die Schreibweise oder nutze .get().",
-        "ZeroDivisionError" => "Durch 0 kann man nicht teilen. Prüf vorher mit if, ob der Teiler 0 ist.",
-        "AttributeError" => "Diese Methode oder Eigenschaft gibt es für diesen Datentyp nicht. Tippfehler im Namen nach dem Punkt?",
+        "KeyError" => "Diesen Schlüssel gibt es im Wörterbuch (dict) nicht. Prüfe die Schreibweise oder nutze .get().",
+        "ZeroDivisionError" => "Durch 0 kann man nicht teilen. Prüfe vorher mit if, ob der Teiler 0 ist.",
+        "AttributeError" => "Diese Methode oder Eigenschaft gibt es für diesen Datentyp nicht. Prüfe den Namen nach dem Punkt auf Tippfehler.",
         "EOFError" => "Dein Programm fragt öfter mit input() nach Eingaben, als die Aufgabe vorsieht.",
         "RecursionError" => "Eine Funktion ruft sich endlos selbst auf.",
         "AssertionError" => "Eine Prüfung (assert) ist fehlgeschlagen.",

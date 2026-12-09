@@ -14,8 +14,8 @@
           "Etwas auf dem Bildschirm ausgeben"
         ],
         [
-          "alter = int(input())",
-          "EINGABE alter",
+          "port = int(input())",
+          "EINGABE port",
           "Wert einlesen. input() liefert in Python immer Text, darum int() oder float() davor"
         ],
         [
@@ -139,13 +139,13 @@
           "Bedeutung"
         ],
         [
-          "if alter >= 18:",
-          "WENN alter >= 18 DANN",
+          "if freier_speicher < 10:",
+          "WENN freier_speicher < 10 DANN",
           "Block wird nur ausgeführt, wenn die Bedingung stimmt"
         ],
         [
-          "elif punkte >= 50:",
-          "SONST WENN punkte >= 50 DANN",
+          "elif freier_speicher < 20:",
+          "SONST WENN freier_speicher < 20 DANN",
           "Weitere Bedingung, wird nur geprüft, wenn die vorherigen nicht gestimmt haben"
         ],
         [
@@ -176,7 +176,7 @@
         [
           "for i in range(1, 11):",
           "FÜR i VON 1 BIS 10 TUE",
-          "Zählschleife. Achtung: In Python ist das Ende exklusiv (11), im Pseudocode ist BIS inklusive (10)"
+          "Zählschleife. In Python ist das Ende exklusiv (11), im Pseudocode ist BIS inklusive (10)"
         ],
         [
           "for i in range(5):",
@@ -279,7 +279,7 @@
           "Funktion aufrufen und das Ergebnis speichern"
         ],
         [
-          "def gruss(name=\"Welt\"):",
+          "def verbinden(host, port=22):",
           "(Standardwert)",
           "Wird kein Argument übergeben, gilt der Standardwert"
         ],
@@ -326,7 +326,7 @@
         [
           "dict",
           "(Wörterbuch)",
-          "{\"name\": \"Ben\", \"alter\": 17}: Wert über einen Schlüssel finden"
+          "{\"host\": \"srv01\", \"port\": 22}: Wert über einen Schlüssel finden"
         ],
         [
           "type(x)",
@@ -551,8 +551,8 @@
       "text": "- **Anweisung (Sequenz):** ein einfaches Rechteck. Im PAP ein Rechteck, im Struktogramm ein Kasten, der unter den vorigen gesetzt wird.\n- **Start und Ende (nur PAP):** abgerundetes Oval.\n- **Verzweigung:** im PAP eine Raute mit zwei Ausgängen (Ja und Nein). Im Struktogramm ein Kasten mit Bedingung oben und zwei Spalten darunter (Ja links, Nein rechts).\n- **Schleife:** im PAP ein Rückwärtspfeil zur Raute. Im Struktogramm ein Rahmen, der die wiederholten Anweisungen umschließt, mit der Bedingung oben (kopfgesteuert) oder unten (fußgesteuert).\n- **Ein- und Ausgabe (PAP):** Parallelogramm.\n- **Unterprogramm (PAP):** Rechteck mit doppelten Seitenstrichen."
     },
     {
-      "title": "Lerntipps, wenn Programmieren schwerfällt",
-      "text": "Programmieren lernst du, indem du selbst Code schreibst und ausführst.\n\n- **Täglich 15 Minuten** schlagen einmal 2 Stunden pro Woche. Das Gehirn festigt Wissen im Schlaf.\n- **Abtippen statt kopieren.** Beim Tippen merkst du, was jede Zeile tut. Durch eigene Tippfehler übst du das Lesen von Fehlermeldungen.\n- **Erst vorhersagen, dann ausführen.** Überlege vor dem Start, was herauskommen soll. Weicht das Ergebnis ab, suche den Grund.\n- **Fehlermeldung von unten lesen.** Letzte Zeile = was ist falsch, Zeilennummer = wo.\n- **Laut erklären.** Wenn du einer anderen Person erklären kannst, was eine Schleife tut, hast du sie verstanden.\n- **Kleine Schritte.** Baue ein Programm in kleinen Teilen. Nach jedem Teil testen, dann erst weiter.\n- **Pausen machen.** Nach 25 Minuten 5 Minuten Pause. Bei festgefahrenen Fehlern hilft ein Spaziergang oft mehr als noch eine Stunde Starren.\n- **Nicht vergleichen.** Andere wirken schneller, weil du nur ihr Ergebnis siehst, nicht ihre Fehlversuche.\n- **Fragen ist erlaubt.** Frage Ausbilder oder Mitschüler oder suche im Internet. Zeige dabei immer die komplette Fehlermeldung."
+      "title": "Lerntipps",
+      "text": "- Lieber jeden Tag 15 bis 20 Minuten üben als einmal pro Woche mehrere Stunden.\n- Code abtippen statt kopieren. Beim Tippen liest du jede Zeile, und eigene Tippfehler zeigen dir, wie Fehlermeldungen aussehen.\n- Vor dem Ausführen aufschreiben, was die Ausgabe sein soll, und bei Abweichungen die Ursache suchen.\n- Ein Programm in kleinen Teilen bauen und jeden Teil sofort testen.\n- Nach 25 Minuten 5 Minuten Pause machen.\n- Bei Fragen an Ausbilder oder Kollegen immer die vollständige Fehlermeldung und den Code mitschicken."
     },
     {
       "title": "Vor der Prüfung (AP1)",

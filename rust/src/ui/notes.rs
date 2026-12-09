@@ -16,12 +16,12 @@ pub const INBOX: &str = "05_Transfer_Inbox";
 pub const ASSETS: &str = "04_Assets_Screenshots";
 const MAX_UPLOAD: f64 = 25.0 * 1024.0 * 1024.0;
 
-/// (Ordner, Name, Icon)
-pub const FOLDERS: [(&str, &str, &str); 4] = [
-    (INBOX, "Inbox", ""),
-    ("03_Betrieb_Notizen", "Betrieb", "🏢"),
-    ("02_Berufsschule", "Schule", "🏫"),
-    (ASSETS, "Bilder", "🖼"),
+/// (Ordner, Name)
+pub const FOLDERS: [(&str, &str); 4] = [
+    (INBOX, "Inbox"),
+    ("03_Betrieb_Notizen", "Betrieb"),
+    ("02_Berufsschule", "Schule"),
+    (ASSETS, "Bilder"),
 ];
 /// Ordner im Hauptverzeichnis, die keine Notizen enthalten
 const SKIP_TOP: [&str; 9] = ["01_Berichtsheft", "rust", "src", "docs", "demo", "target", "node_modules", "dist", "assets"];
@@ -46,13 +46,14 @@ pub fn kind_of(path: &str) -> Kind {
     }
 }
 
-fn kind_icon(k: Kind) -> &'static str {
+/// Kurzer Hinweis auf den Dateityp; Textnotizen brauchen keinen.
+fn kind_label(k: Kind) -> Option<&'static str> {
     match k {
-        Kind::Text => "📝",
-        Kind::Image => "🖼",
-        Kind::Audio => "🎙",
-        Kind::Pdf => "📄",
-        Kind::Other => "📎",
+        Kind::Text => None,
+        Kind::Image => Some("Bild"),
+        Kind::Audio => Some("Audio"),
+        Kind::Pdf => Some("PDF"),
+        Kind::Other => Some("Datei"),
     }
 }
 
@@ -73,7 +74,7 @@ pub fn is_note(path: &str) -> bool {
 }
 
 pub fn folder_label(top: &str) -> String {
-    FOLDERS.iter().find(|f| f.0 == top).map(|f| format!("{} {}", f.2, f.1)).unwrap_or_else(|| format!("📁 {}", top))
+    FOLDERS.iter().find(|f| f.0 == top).map(|f| f.1.to_string()).unwrap_or_else(|| top.to_string())
 }
 
 /// Datum (und Uhrzeit) aus dem Dateinamen, z. B. 2026-03-01_0930_titel.md
@@ -176,7 +177,7 @@ fn fmt_size(b: u64) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Von aussen eine Notiz oeffnen (z. B. nach Strg+V)
+// Von aussen eine Notiz oeffnen (z. B. nach Strg + V)
 // ---------------------------------------------------------------------------
 
 thread_local! {
@@ -248,7 +249,7 @@ pub async fn upload_file(ctx: Ctx, file: web_sys::File, folder: &str, prefix: Op
     match ctx.write_file(&path, &bytes, &format!("Upload: {}", name)).await {
         Ok(_) => Some(path),
         Err(crate::gh::GhError::Network) => {
-            ctx.toast("error", "Keine Verbindung zu GitHub – Upload fehlgeschlagen.");
+            ctx.toast("error", "Keine Verbindung zu GitHub. Upload fehlgeschlagen.");
             None
         }
         Err(_) => None,
@@ -432,8 +433,8 @@ pub fn NotesView() -> impl IntoView {
                     <input class="search" type="search" placeholder="Suchen …"
                         prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev))/>
                     <button class="btn small primary" on:click=move |_| creating.update(|c| *c = !*c)>"+ Notiz"</button>
-                    <button class="btn small" title="Dateien hochladen (oder einfach hierher ziehen)"
-                        on:click=move |_| { if let Some(i) = file_input.get() { i.click(); } }>"⤒ Datei"</button>
+                    <button class="btn small" title="Dateien hochladen oder in diesen Bereich ziehen"
+                        on:click=move |_| { if let Some(i) = file_input.get() { i.click(); } }>"Datei hochladen"</button>
                     <input type="file" multiple node_ref=file_input style="display:none"
                         on:change=move |ev| {
                             let input: web_sys::HtmlInputElement = event_target(&ev);
@@ -446,9 +447,9 @@ pub fn NotesView() -> impl IntoView {
                         <input type="text" placeholder="Titel, z. B. VLAN einrichten" prop:value=move || new_title.get()
                             on:input=move |ev| new_title.set(event_target_value(&ev))/>
                         <select on:change=move |ev| new_folder.set(event_target_value(&ev))>
-                            <option value="03_Betrieb_Notizen" selected=true>"🏢 Betrieb"</option>
-                            <option value="02_Berufsschule">"🏫 Schule"</option>
-                            <option value=INBOX>"📥 Inbox"</option>
+                            <option value="03_Betrieb_Notizen" selected=true>"Betrieb"</option>
+                            <option value="02_Berufsschule">"Schule"</option>
+                            <option value=INBOX>"Inbox"</option>
                         </select>
                         <button class="btn small primary" type="submit">"Anlegen"</button>
                     </form>
@@ -461,14 +462,14 @@ pub fn NotesView() -> impl IntoView {
                         let k2 = k.clone();
                         view! {
                             <button class="chip" class:active=move || filter.get() == k on:click=move |_| filter.set(k2.clone())>
-                                "📥 Inbox" {(n > 0).then(|| view! { <span class="badge">{n}</span> })}
+                                "Inbox" {(n > 0).then(|| view! { <span class="badge">{n}</span> })}
                             </button>
                         }
                     }}
-                    {chip("03_Betrieb_Notizen".into(), "🏢 Betrieb".into())}
-                    {chip("02_Berufsschule".into(), "🏫 Schule".into())}
-                    {chip("images".into(), "🖼 Bilder".into())}
-                    {move || extra_tops.get().into_iter().map(|t| chip(t.clone(), format!("📁 {}", t))).collect_view()}
+                    {chip("03_Betrieb_Notizen".into(), "Betrieb".into())}
+                    {chip("02_Berufsschule".into(), "Schule".into())}
+                    {chip("images".into(), "Bilder".into())}
+                    {move || extra_tops.get().into_iter().map(|t| chip(t.clone(), t.clone())).collect_view()}
                 </div>
                 <Show when=move || indexing.get()>
                     <div class="muted small">"Durchsuche Notizen …"</div>
@@ -485,12 +486,16 @@ pub fn NotesView() -> impl IntoView {
                                 <li>
                                     <button class="note-item" class:active=move || selected.get().as_deref() == Some(p.as_str())
                                         on:click=move |_| select(selected, Some(p2.clone()))>
-                                        <span class="ni-icon">{kind_icon(i.kind)}</span>
                                         <span class="ni-main">
                                             <span class="ni-title">{i.title.clone()}</span>
                                             <span class="ni-meta muted">
-                                                {i.date.map(de_date).unwrap_or_default()}
-                                                {show_folder.then(|| format!("{}{}", if i.date.is_some() { " · " } else { "" }, folder_label(&i.top)))}
+                                                {{
+                                                    let mut parts: Vec<String> = vec![];
+                                                    if let Some(d) = i.date { parts.push(de_date(d)); }
+                                                    if let Some(k) = kind_label(i.kind) { parts.push(k.to_string()); }
+                                                    if show_folder { parts.push(folder_label(&i.top)); }
+                                                    parts.join(" · ")
+                                                }}
                                             </span>
                                         </span>
                                     </button>
@@ -519,7 +524,7 @@ pub fn NotesView() -> impl IntoView {
                     _ => view! {
                         <div class="card empty-detail">
                             <h3>"Notizen"</h3>
-                            <p>"Für Mitschriften aus der Schule, Anleitungen aus dem Betrieb, Screenshots und alles, was dein Handy-Bot in die Inbox legt."</p>
+                            <p>"Mitschriften aus der Schule, Anleitungen aus dem Betrieb, Screenshots und Dateien aus der Inbox deines Handy-Bots."</p>
                             <ul class="tips">
                                 <li><strong>"Strg + V"</strong>" irgendwo im Cockpit: Screenshot hochladen"</li>
                                 <li>"Dateien in diesen Bereich ziehen, um sie hochzuladen"</li>
@@ -685,7 +690,7 @@ fn NoteDetail(
     };
     let md_text = Signal::derive(move || content.get().unwrap_or_default());
     let is_md = name.to_lowercase().ends_with(".md");
-    let target_options: Vec<(&'static str, &'static str, &'static str)> = FOLDERS.iter().copied().filter(|f| f.0 != top && f.0 != ASSETS).collect();
+    let target_options: Vec<(&'static str, &'static str)> = FOLDERS.iter().copied().filter(|f| f.0 != top && f.0 != ASSETS).collect();
 
     view! {
         <div class="card note-detail">
@@ -708,14 +713,18 @@ fn NoteDetail(
                             if !v.is_empty() { move_to(v); }
                         }>
                         <option value="" selected=true>"Verschieben …"</option>
-                        {target_options.iter().map(|f| view! { <option value=f.0>{format!("{} {}", f.2, f.1)}</option> }).collect_view()}
+                        {target_options.iter().map(|f| view! { <option value=f.0>{f.1}</option> }).collect_view()}
                     </select>
-                    <button class="btn small" on:click=download title="Herunterladen">"⤓"</button>
-                    <button class="btn small danger" on:click=delete title="Löschen">"🗑"</button>
+                    <button class="btn small" on:click=download title="Datei herunterladen">"Herunterladen"</button>
+                    <button class="btn small danger" on:click=delete title="Löschen">"Löschen"</button>
                 </div>
             </header>
             {is_inbox.then(|| view! {
-                <div class="alert info small">"Diese Notiz liegt in der Inbox. Mit „Verschieben“ einsortieren oder ins Berichtsheft übernehmen."</div>
+                <div class="alert info small">{if kind == Kind::Text {
+                    "Diese Datei liegt in der Inbox. Mit „Verschieben“ einsortieren oder mit „→ Berichtsheft“ übernehmen."
+                } else {
+                    "Diese Datei liegt in der Inbox. Mit „Verschieben“ einsortieren."
+                }}</div>
             })}
             <Show when=move || failed.get()>
                 <div class="alert error">"Die Datei konnte nicht geladen werden."</div>
@@ -733,10 +742,10 @@ fn NoteDetail(
                                     }></textarea>
                                 <div class="row gap">
                                     <button class="btn primary" disabled=move || busy.get() on:click=move |_| save()>
-                                        {move || if busy.get() { "Speichert …" } else { "Speichern (Strg+S)" }}
+                                        {move || if busy.get() { "Speichert …" } else { "Speichern (Strg + S)" }}
                                     </button>
                                     <button class="btn" on:click=move |_| editing.set(false)>"Abbrechen"</button>
-                                    <span class="muted small">"Tipp: Screenshot mit Strg+V direkt hier einfügen."</span>
+                                    <span class="muted small">"Strg + V fügt einen Screenshot an der Cursorposition ein."</span>
                                 </div>
                             </div>
                         }.into_any()

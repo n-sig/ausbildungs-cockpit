@@ -1,7 +1,7 @@
 {
  "id": "u06",
  "title": "Listen",
- "icon": "📋",
+ "icon": "",
  "goal": "Du speicherst mehrere Werte in einer Liste, holst sie über den Index (ab 0) und wertest sie mit Schleifen aus: Summe, Durchschnitt und Maximum. Im Pseudocode liest du das als Feld.",
  "lessons": [
   {
@@ -42,11 +42,11 @@
     },
     {
      "type": "predict",
-     "code": "namen = [\"Anna\", \"Ben\", \"Cem\"]\nprint(namen[3])",
+     "code": "hosts = [\"web01\", \"web02\", \"db01\"]\nprint(hosts[3])",
      "question": "Was passiert, wenn du das Programm startest?",
      "choices": [
-      "Cem",
-      "Anna",
+      "db01",
+      "web01",
       "IndexError (Fehler)"
      ],
      "answer": 2,
@@ -69,7 +69,7 @@
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit erst 22, dann 80 und zuletzt die Anzahl 3 ausgegeben wird.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit erst 22, dann 80 und zuletzt die Anzahl 3 ausgegeben wird.",
      "lines": [
       "ports = [22, 80, 443]",
       "print(ports[0])",
@@ -112,7 +112,7 @@
    "id": "u06l2",
    "title": "Liste füllen und durchlaufen",
    "minutes": 10,
-   "intro": "Bei neuen Tickets oder Logzeilen weißt du vorher nicht, wie viele kommen. Dann startest du mit einer **leeren Liste** `[]` und hängst mit `append` hinten etwas an. Mit einer `for`-Schleife gehst du danach jedes Element der Reihe nach durch. Und mit `in` fragst du, ob etwas in der Liste steckt (Ergebnis: `True` oder `False`).\n\n```python\ntickets = []\ntickets.append(\"T1\")\nfor t in tickets:\n    print(t)\nprint(\"T1\" in tickets)\n```\n\nIn jeder Runde enthält `t` das nächste Element. Im Pseudocode läufst du über die Indizes. Weil `BIS` inklusive ist, brauchst du `- 1`:\n\n```pseudo\nFÜR i VON 0 BIS LÄNGE(zahlen) - 1 TUE\n    AUSGABE zahlen[i]\nENDE FÜR\n```",
+   "intro": "Bei neuen Tickets oder Logzeilen weißt du vorher nicht, wie viele kommen. Dann startest du mit einer **leeren Liste** `[]` und hängst mit `append` hinten etwas an. Mit einer `for`-Schleife gehst du danach jedes Element der Reihe nach durch. Und mit `in` fragst du, ob etwas in der Liste steckt (Ergebnis: `True` oder `False`).\n\n```python\ntickets = []\ntickets.append(\"T1\")\nfor t in tickets:\n    print(t)\nprint(\"T1\" in tickets)\n```\n\nIn jedem Durchlauf enthält `t` das nächste Element. Im Pseudocode läufst du über die Indizes. Weil `BIS` inklusive ist, brauchst du `- 1`:\n\n```pseudo\nFÜR i VON 0 BIS LÄNGE(zahlen) - 1 TUE\n    AUSGABE zahlen[i]\nENDE FÜR\n```",
    "example": {
     "lang": "python",
     "code": "tickets = []\ntickets.append(\"T1\")\ntickets.append(\"T2\")\nfor t in tickets:\n    print(t)\nprint(\"T2\" in tickets)",
@@ -142,7 +142,7 @@
       "1\n2\n3"
      ],
      "answer": 0,
-     "explain": "In jeder Runde steht in p der Wert selbst (22, dann 80, dann 443), nicht die Nummer der Runde. Darauf wird 1 addiert."
+     "explain": "In jedem Durchlauf steht in p der Wert selbst (22, dann 80, dann 443), nicht die Nummer des Durchlaufs. Darauf wird 1 addiert."
     },
     {
      "type": "fill",
@@ -171,7 +171,7 @@
     {
      "type": "parsons",
      "lang": "pseudo",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge. Es sollen alle Zahlen verdoppelt ausgegeben werden, danach das Wort fertig.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge. Es sollen alle Zahlen verdoppelt ausgegeben werden, danach das Wort fertig.",
      "lines": [
       "zahlen ← [4, 8, 15]",
       "FÜR i VON 0 BIS LÄNGE(zahlen) - 1 TUE",
@@ -206,22 +206,22 @@
       "So hängst du einen Wert an: ports.append(22). Danach kommt die Schleife: for p in ports: und eingerückt print(p).",
       "ports.append(22)  ports.append(80)  ports.append(443)  dann  for p in ports:  und eingerückt  print(p)"
      ],
-     "explain": "append hängt jeweils hinten an, die Reihenfolge bleibt 22, 80, 443. Die for-Schleife nimmt in jeder Runde das nächste Element und gibt es aus."
+     "explain": "append hängt jeweils hinten an, die Reihenfolge bleibt 22, 80, 443. Die for-Schleife nimmt in jedem Durchlauf das nächste Element und gibt es aus."
     }
    ],
-   "merke": "append hängt hinten an und verändert die Liste selbst. Die for-Schleife nimmt in jeder Runde das nächste Element.",
-   "fehler": "Schreibe nie liste = liste.append(x). append gibt nichts zurück, deshalb wäre liste danach None (das heißt: nichts), und später kommt zum Beispiel TypeError: 'NoneType' object is not iterable. Richtig ist einfach liste.append(x)."
+   "merke": "append hängt hinten an und verändert die Liste selbst. Die for-Schleife nimmt in jedem Durchlauf das nächste Element.",
+   "fehler": "Schreibe nie liste = liste.append(x). append gibt nichts zurück, deshalb wäre liste danach None (das heißt: nichts), und später kommt zum Beispiel TypeError: 'NoneType' object is not iterable. Richtig ist nur liste.append(x)."
   },
   {
    "id": "u06l3",
    "title": "Summe, Durchschnitt und Maximum",
    "minutes": 12,
-   "intro": "Bei Ping-Zeiten oder Speicherwerten willst du oft wissen: Wie viel insgesamt? Wie hoch im Schnitt? Was ist der größte Wert? Das rechnest du mit einer Schleife selbst aus, ohne fertige Funktionen. Das übst du, weil es in der Prüfung oft verlangt wird.\n\n- **Summe:** Starte mit `summe = 0` und addiere in jeder Runde den Wert dazu.\n- **Durchschnitt:** Summe geteilt durch `len(liste)`, erst nach der Schleife.\n- **Maximum:** Starte mit dem ersten Element und ersetze es, sobald du einen größeren Wert findest.\n\n```python\nzahlen = [7, 3, 9]\ngroesste = zahlen[0]\nfor z in zahlen:\n    if z > groesste:\n        groesste = z\n```\n\nIm Pseudocode: `summe ← summe + zahlen[i]`.",
+   "intro": "Bei Ping-Zeiten oder Speicherwerten willst du oft wissen: Wie viel insgesamt? Wie hoch im Schnitt? Was ist der größte Wert? Das rechnest du mit einer Schleife selbst aus, ohne fertige Funktionen. Das übst du, weil es in der Prüfung oft verlangt wird.\n\n- **Summe:** Starte mit `summe = 0` und addiere in jedem Durchlauf den Wert dazu.\n- **Durchschnitt:** Summe geteilt durch `len(liste)`, erst nach der Schleife.\n- **Maximum:** Starte mit dem ersten Element und ersetze es, sobald du einen größeren Wert findest.\n\n```python\nzahlen = [7, 3, 9]\ngroesste = zahlen[0]\nfor z in zahlen:\n    if z > groesste:\n        groesste = z\n```\n\nIm Pseudocode: `summe ← summe + zahlen[i]`.",
    "example": {
     "lang": "python",
     "code": "pings = [10, 20, 30]\nsumme = 0\nfor p in pings:\n    summe = summe + p\nprint(summe)\nprint(summe / len(pings))",
     "output": "60\n20.0",
-    "note": "Die Summe wächst pro Runde um den aktuellen Wert: 0, 10, 30, 60. Dann teilst du durch 3 Elemente."
+    "note": "Die Summe wächst pro Durchlauf um den aktuellen Wert: 0, 10, 30, 60. Dann teilst du durch 3 Elemente."
    },
    "steps": [
     {
@@ -255,11 +255,11 @@
      "line": 4,
      "fix": "    summe = summe + w",
      "output": "20.0",
-     "explain": "summe = w überschreibt die Summe in jeder Runde mit dem aktuellen Wert, am Ende steht nur 30 drin. Du musst den Wert zur alten Summe addieren: summe = summe + w."
+     "explain": "summe = w überschreibt die Summe in jedem Durchlauf mit dem aktuellen Wert, am Ende steht nur 30 drin. Du musst den Wert zur alten Summe addieren: summe = summe + w."
     },
     {
      "type": "parsons",
-     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit das größte Element der Liste ausgegeben wird.",
+     "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit das größte Element der Liste ausgegeben wird.",
      "lines": [
       "zahlen = [7, 3, 9, 4]",
       "groesste = zahlen[0]",
@@ -277,7 +277,7 @@
     {
      "type": "fill",
      "lang": "pseudo",
-     "prompt": "Die Schleife soll alle Indizes der Liste durchlaufen. Was muss nach BIS stehen? Denk daran: BIS ist inklusive, und der letzte Index ist die Länge minus 1.",
+     "prompt": "Die Schleife soll alle Indizes der Liste durchlaufen. Was muss nach BIS stehen? Beachte: BIS ist inklusive, der letzte Index ist die Länge minus 1.",
      "code": "zahlen ← [7, 3, 9, 4]\nsumme ← 0\nFÜR i VON 0 BIS ___ TUE\n    summe ← summe + zahlen[i]\nENDE FÜR\nAUSGABE summe",
      "answers": [
       [

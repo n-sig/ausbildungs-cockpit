@@ -28,25 +28,6 @@ pub async fn repo_blob_url(ctx: Ctx, path: &str) -> Option<String> {
     Some(url)
 }
 
-#[component]
-pub fn RepoImage(#[prop(into)] path: String, #[prop(optional, into)] class: String) -> impl IntoView {
-    let ctx = ctx();
-    let src = RwSignal::new(None::<String>);
-    let p = path.clone();
-    spawn_local(async move {
-        if let Some(u) = repo_blob_url(ctx, &p).await {
-            src.set(Some(u));
-        }
-    });
-    let alt = path.rsplit('/').next().unwrap_or("").to_string();
-    view! {
-        {move || match src.get() {
-            Some(u) => view! { <img src=u alt=alt.clone() class=class.clone() loading="lazy"/> }.into_any(),
-            None => view! { <div class=format!("img-loading {}", class)>"🖼"</div> }.into_any(),
-        }}
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Markdown
 // ---------------------------------------------------------------------------
