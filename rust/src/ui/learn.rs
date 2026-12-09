@@ -229,7 +229,7 @@ fn Path() -> impl IntoView {
         }}
         <div class="card tip">
             <strong>"So klappt's: "</strong>
-            "Jeden Tag 15 Minuten bringen mehr als einmal die Woche drei Stunden. Tipp Code selbst ab statt zu kopieren, "
+            "Jeden Tag 15 Minuten bringen mehr als einmal die Woche drei Stunden. Tipp Code selbst ab, statt ihn zu kopieren, "
             "lies Fehlermeldungen von unten nach oben – und sag laut, was jede Zeile macht."
         </div>
         <div class="units">

@@ -490,7 +490,7 @@ pub fn NotesView() -> impl IntoView {
                                             <span class="ni-title">{i.title.clone()}</span>
                                             <span class="ni-meta muted">
                                                 {i.date.map(de_date).unwrap_or_default()}
-                                                {show_folder.then(|| format!(" · {}", folder_label(&i.top)))}
+                                                {show_folder.then(|| format!("{}{}", if i.date.is_some() { " · " } else { "" }, folder_label(&i.top)))}
                                             </span>
                                         </span>
                                     </button>
