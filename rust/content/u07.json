@@ -8,7 +8,7 @@
    "id": "u07l1",
    "title": "Funktionen bauen und aufrufen",
    "minutes": 10,
-   "intro": "Im IT-Alltag machst du oft dasselbe mehrmals, zum Beispiel jedes Mal dieselbe Meldung ausgeben. Statt den Code zu kopieren, gibst du ihm **einen Namen**. Das ist eine **Funktion**: ein kleines Programm im Programm, das du jederzeit rufen kannst. Wie ein Rezept: einmal aufschreiben, beliebig oft kochen.\n\nMit `def` baust du die Funktion. Mit dem Namen und Klammern `()` rufst du sie auf. Der Code darunter ist **4 Leerzeichen eingerückt**.\n\nWichtig: `def` schreibt das Rezept nur auf. Gekocht wird erst beim **Aufruf**.\n\nIn Klammern können **Parameter** stehen. Das sind Platzhalter, die du beim Aufruf füllst.\n\nIm Pseudocode sieht das so aus:\n\n```pseudo\nFUNKTION begruessen(name)\n    AUSGABE \"Hallo\", name\nENDE FUNKTION\n```",
+   "intro": "Im IT-Alltag machst du oft dasselbe mehrmals, zum Beispiel jedes Mal dieselbe Meldung ausgeben. Statt den Code zu kopieren, gibst du ihm **einen Namen**. Das ist eine **Funktion**: ein kleines Programm im Programm, das du jederzeit aufrufen kannst.\n\nMit `def` baust du die Funktion. Mit dem Namen und Klammern `()` rufst du sie auf. Der Code darunter ist **4 Leerzeichen eingerückt**.\n\nWichtig: `def` legt die Funktion nur an. Ausgeführt wird sie erst beim **Aufruf**.\n\nIn Klammern können **Parameter** stehen. Das sind Platzhalter, die du beim Aufruf füllst.\n\nIm Pseudocode sieht das so aus:\n\n```pseudo\nFUNKTION begruessen(name)\n    AUSGABE \"Hallo\", name\nENDE FUNKTION\n```",
    "example": {
     "lang": "python",
     "code": "def begruessen(name):\n    print(\"Hallo\", name)\n\nbegruessen(\"Anna\")\nbegruessen(\"Ben\")",
@@ -38,7 +38,7 @@
       "Ende\nServer läuft"
      ],
      "answer": 0,
-     "explain": "Hier wird `melde()` nie aufgerufen. `def` schreibt das Rezept nur auf, gekocht wird erst beim Aufruf. Deshalb erscheint nur `Ende`."
+     "explain": "Hier wird `melde()` nie aufgerufen. `def` legt die Funktion nur an, ausgeführt wird sie erst beim Aufruf. Deshalb erscheint nur `Ende`."
     },
     {
      "type": "predict",
@@ -107,7 +107,7 @@
    "id": "u07l2",
    "title": "return: Ergebnis zurückgeben",
    "minutes": 12,
-   "intro": "Oft soll eine Funktion nicht nur etwas anzeigen, sondern ein **Ergebnis liefern**, mit dem du weiterrechnest, zum Beispiel einen Speicherwert umrechnen. Dafür gibt es `return`.\n\n- `print(x)` zeigt etwas auf dem Bildschirm. Danach ist der Wert für das Programm **weg**.\n- `return x` schickt den Wert **zurück an die Stelle des Aufrufs**. Dort kannst du ihn speichern oder weiterverwenden.\n\nDas ist der häufigste Anfängerfehler: `print` und `return` sehen ähnlich aus, tun aber etwas völlig anderes. Eine Funktion ohne `return` liefert `None` (also \"nichts\").\n\n```python\ndef verdoppeln(zahl):\n    return zahl * 2\n\nx = verdoppeln(4)\n```\n\nPseudocode: `RÜCKGABE zahl * 2`. Nach `return` endet die Funktion sofort.",
+   "intro": "Oft soll eine Funktion nicht nur etwas anzeigen, sondern ein **Ergebnis liefern**, mit dem du weiterrechnest, zum Beispiel einen Speicherwert umrechnen. Dafür gibt es `return`.\n\n- `print(x)` zeigt etwas auf dem Bildschirm. Danach ist der Wert für das Programm **weg**.\n- `return x` schickt den Wert **zurück an die Stelle des Aufrufs**. Dort kannst du ihn speichern oder weiterverwenden.\n\n`print` und `return` werden am Anfang leicht verwechselt. Eine Funktion ohne `return` liefert `None` (also \"nichts\").\n\n```python\ndef verdoppeln(zahl):\n    return zahl * 2\n\nx = verdoppeln(4)\n```\n\nPseudocode: `RÜCKGABE zahl * 2`. Nach `return` endet die Funktion sofort.",
    "example": {
     "lang": "python",
     "code": "def gb_in_mb(gb):\n    return gb * 1024\n\nmb = gb_in_mb(2)\nprint(mb)\nprint(gb_in_mb(3) + 1)",
@@ -211,7 +211,7 @@
    "id": "u07l3",
    "title": "Mehrere Parameter, Standardwerte und lokale Variablen",
    "minutes": 12,
-   "intro": "Funktionen brauchen oft **mehr als einen Wert**, zum Beispiel Gesamtspeicher und belegten Speicher. Du trennst die Parameter mit Komma. Beim Aufruf gilt die **Reihenfolge**: Der erste Wert geht an den ersten Parameter.\n\nEin **Standardwert** macht einen Parameter freiwillig: `def f(a, b=10)`. Gibst du `b` nicht an, gilt 10.\n\nVariablen, die du **in** einer Funktion anlegst, sind **lokal**. Sie leben nur dort und sind nach dem Ende weg, wie ein Notizzettel, den man am Ende wegwirft. Von außen siehst du nur, was du mit `return` zurückgibst.\n\n```python\ndef frei(gesamt, belegt):\n    rest = gesamt - belegt\n    return rest\n```",
+   "intro": "Funktionen brauchen oft **mehr als einen Wert**, zum Beispiel Gesamtspeicher und belegten Speicher. Du trennst die Parameter mit Komma. Beim Aufruf gilt die **Reihenfolge**: Der erste Wert geht an den ersten Parameter.\n\nEin **Standardwert** macht einen Parameter freiwillig: `def f(a, b=10)`. Gibst du `b` nicht an, gilt 10.\n\nVariablen, die du **in** einer Funktion anlegst, sind **lokal**. Sie leben nur dort und sind nach dem Ende der Funktion weg. Von außen siehst du nur, was du mit `return` zurückgibst.\n\n```python\ndef frei(gesamt, belegt):\n    rest = gesamt - belegt\n    return rest\n```",
    "example": {
     "lang": "python",
     "code": "def frei(gesamt, belegt):\n    rest = gesamt - belegt\n    return rest\n\nprint(frei(500, 120))",

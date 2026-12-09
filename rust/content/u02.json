@@ -1,19 +1,19 @@
 {
  "id": "u02",
  "title": "Variablen & Datentypen",
- "icon": "📦",
+ "icon": "",
  "goal": "Du merkst dir Werte in Variablen, kennst int, float, str und bool, wandelst Typen um und liest Eingaben mit input() ein.",
  "lessons": [
   {
    "id": "u02l1",
-   "title": "Variablen: beschriftete Schachteln",
+   "title": "Variablen",
    "minutes": 10,
-   "intro": "Ein Programm muss sich Dinge merken: einen Hostnamen, eine Portnummer, einen Zählerstand. Dafür gibt es **Variablen**.\n\nStell dir eine beschriftete Schachtel vor. Auf der Schachtel steht ein Name, drin liegt ein Wert. In Python legst du sie mit `=` an:\n\n```python\nhostname = \"srv01\"\n```\n\nDas liest du von rechts nach links: Der Wert `\"srv01\"` kommt in die Schachtel mit dem Namen `hostname`. Das `=` ist hier **kein** Gleichheitszeichen wie in der Mathematik, sondern heißt „lege hinein“. Im Pseudocode schreibt man dafür einen Pfeil: `hostname ← \"srv01\"`.\n\nLegst du später einen neuen Wert in dieselbe Schachtel, wird der alte **überschrieben**. Und: Willst du den Inhalt sehen, schreibst du den Namen **ohne** Anführungszeichen: `print(hostname)`.",
+   "intro": "Ein Programm muss sich Dinge merken: einen Hostnamen, eine Portnummer, einen Zählerstand. Dafür gibt es **Variablen**.\n\nEine Variable hat einen Namen und einen Wert. In Python legst du sie mit `=` an:\n\n```python\nhostname = \"srv01\"\n```\n\nDas liest du von rechts nach links: Der Wert `\"srv01\"` wird unter dem Namen `hostname` gespeichert. Das `=` ist hier **kein** Gleichheitszeichen wie in der Mathematik, sondern heißt „lege hinein“. Im Pseudocode schreibt man dafür einen Pfeil: `hostname ← \"srv01\"`.\n\nLegst du später einen neuen Wert in dieselbe Schachtel, wird der alte **überschrieben**. Und: Willst du den Inhalt sehen, schreibst du den Namen **ohne** Anführungszeichen: `print(hostname)`.",
    "example": {
     "lang": "python",
     "code": "benutzer = \"anna\"\nprint(benutzer)\nbenutzer = \"tom\"\nprint(benutzer)",
     "output": "anna\ntom",
-    "note": "Die Schachtel benutzer enthält erst \"anna\". Danach wird der Inhalt durch \"tom\" ersetzt."
+    "note": "Die Variable benutzer enthält erst \"anna\", danach \"tom\"."
    },
    "steps": [
     {
@@ -27,7 +27,7 @@
       "server\nalpha"
      ],
      "answer": 2,
-     "explain": "Ohne Anführungszeichen ist server der Name der Schachtel, also wird ihr Inhalt alpha ausgegeben. Mit Anführungszeichen ist es nur das Wort \"server\" als Text."
+     "explain": "Ohne Anführungszeichen ist server eine Variable, also wird ihr Wert alpha ausgegeben. Mit Anführungszeichen ist es nur das Wort \"server\" als Text."
     },
     {
      "type": "predict",
@@ -40,7 +40,7 @@
       "9 5"
      ],
      "answer": 3,
-     "explain": "In Zeile 2 wird der Wert 5 aus a in die Schachtel b kopiert. Danach sind a und b voneinander unabhängig. Das spätere Überschreiben von a mit 9 ändert b nicht."
+     "explain": "In Zeile 2 wird der Wert 5 von a nach b kopiert. Danach sind a und b voneinander unabhängig. Das spätere Überschreiben von a mit 9 ändert b nicht."
     },
     {
      "type": "bug",
@@ -49,7 +49,7 @@
      "line": 3,
      "fix": "print(benutzer)",
      "output": "admin\nadmin",
-     "explain": "Python unterscheidet Groß- und Kleinschreibung. Benutzer mit großem B ist eine andere Schachtel als benutzer. Die gibt es nicht, deshalb NameError."
+     "explain": "Python unterscheidet Groß- und Kleinschreibung. Benutzer mit großem B ist ein anderer Name als benutzer. Den gibt es nicht, deshalb NameError."
     },
     {
      "type": "fill",
@@ -68,7 +68,7 @@
      ],
      "output": "443",
      "check_python": "port = 80\nport = 443\nprint(port)",
-     "explain": "Der Pfeil legt den Wert in die Schachtel. Die zweite Zuweisung überschreibt die erste, deshalb wird 443 ausgegeben."
+     "explain": "Der Pfeil speichert den Wert in der Variable. Die zweite Zuweisung überschreibt die erste, deshalb wird 443 ausgegeben."
     },
     {
      "type": "parsons",
@@ -79,7 +79,7 @@
       "print(status)"
      ],
      "output": "online",
-     "explain": "Erst muss die Schachtel gefüllt werden, dann wird sie überschrieben, und zuletzt wird der aktuelle Inhalt ausgegeben. Programme laufen immer von oben nach unten."
+     "explain": "Erst bekommt status einen Wert, dann wird er überschrieben, zuletzt wird der aktuelle Wert ausgegeben."
     },
     {
      "type": "write",
@@ -105,21 +105,21 @@
       }
      ],
      "hints": [
-      "Du brauchst zwei Schachteln: eine für den Text, eine für die Zahl. Text steht in Anführungszeichen, Zahlen nicht.",
+      "Du brauchst zwei Variablen: eine für den Text, eine für die Zahl. Text steht in Anführungszeichen, Zahlen nicht.",
       "So legst du eine an: hostname = \"srv-web-01\". Genauso port = 8080. Dann print(hostname) und print(port).",
       "Nach den beiden print-Zeilen schreibst du port = 8443 und darunter print(port)."
      ],
      "explain": "Mit = legst du Werte ab, mit print siehst du sie. Die Zeile port = 8443 ersetzt den alten Inhalt."
     }
    ],
-   "merke": "Eine Variable ist eine beschriftete Schachtel: Mit = legst du einen Wert hinein, ein neuer Wert überschreibt den alten.",
+   "merke": "Eine Variable hat einen Namen und einen Wert. Mit = weist du ihr einen Wert zu, ein neuer Wert überschreibt den alten.",
    "fehler": "Beim Namen vertippt oder falsch geschrieben (auch Groß-/Kleinschreibung zählt): Dann kommt `NameError: name 'Benutzer' is not defined`. Schau in der Fehlermeldung nach dem genannten Namen und vergleiche ihn mit Zeile 1."
   },
   {
    "id": "u02l2",
    "title": "Datentypen: Zahl, Text, Wahrheitswert",
    "minutes": 12,
-   "intro": "Nicht jeder Wert ist gleich: Mit einer Portnummer rechnest du, einen Hostnamen schreibst du hin. Python merkt sich deshalb zu jedem Wert seinen **Datentyp**:\n\n- `int`: ganze Zahlen, z. B. `42`\n- `float`: Kommazahlen mit Punkt, z. B. `3.14`\n- `str`: Text in Anführungszeichen, z. B. `\"srv01\"`\n- `bool`: nur `True` (wahr) oder `False` (falsch)\n\nMit `type(wert)` fragst du nach dem Typ. Wichtig: `\"5\"` in Anführungszeichen ist **Text**, keine Zahl! Mit `+` rechnest du bei Zahlen, bei Text klebst du die Wörter aneinander.\n\nUmwandeln geht mit `int()`, `float()` und `str()`: `int(\"5\")` macht aus dem Text 5 die Zahl 5.",
+   "intro": "Nicht jeder Wert ist gleich: Mit einer Portnummer rechnest du, einen Hostnamen schreibst du hin. Python merkt sich deshalb zu jedem Wert seinen **Datentyp**:\n\n- `int`: ganze Zahlen, z. B. `42`\n- `float`: Kommazahlen mit Punkt, z. B. `3.14`\n- `str`: Text in Anführungszeichen, z. B. `\"srv01\"`\n- `bool`: nur `True` (wahr) oder `False` (falsch)\n\nMit `type(wert)` fragst du nach dem Typ. Wichtig: `\"5\"` in Anführungszeichen ist **Text**, keine Zahl. Mit `+` rechnest du bei Zahlen, bei Text klebst du die Wörter aneinander.\n\nUmwandeln geht mit `int()`, `float()` und `str()`: `int(\"5\")` macht aus dem Text 5 die Zahl 5.",
    "example": {
     "lang": "python",
     "code": "anzahl = 3\npreis = 2.5\nname = \"Kabel\"\naktiv = True\nprint(type(anzahl))\nprint(type(preis))\nprint(type(name))\nprint(type(aktiv))",

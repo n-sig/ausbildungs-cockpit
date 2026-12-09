@@ -89,8 +89,8 @@ pub fn WeekView() -> impl IntoView {
                         </button>
                     }
                 })}
-                <button class="btn small" on:click=copy_week title="Ganze Woche als Text kopieren">"📋 Kopieren"</button>
-                <button class="btn small" on:click=print title="Als Ausbildungsnachweis drucken oder als PDF speichern">"🖨 Drucken"</button>
+                <button class="btn small" on:click=copy_week title="Ganze Woche als Text kopieren">"Kopieren"</button>
+                <button class="btn small" on:click=print title="Als Ausbildungsnachweis drucken oder als PDF speichern">"Drucken"</button>
             </div>
         </div>
         <YearStrip/>
@@ -339,7 +339,7 @@ fn Topic(key: String) -> impl IntoView {
     let chars = move || text.with(|t| t.chars().count());
     view! {
         <section class="card topic">
-            <h3>"📝 Thema der Woche" <span class="muted small">" (Arbeitsvorgang / ausführlicher Bericht)"</span></h3>
+            <h3>"Thema der Woche" <span class="muted small">" (Arbeitsvorgang / ausführlicher Bericht)"</span></h3>
             <input class="topic-title" type="text" placeholder="Worum ging es diese Woche vor allem?"
                 prop:value=move || title.get()
                 on:input=move |ev| { let v = event_target_value(&ev); ctx.edit_week(&k1, |w| w.topic_title = v); }/>

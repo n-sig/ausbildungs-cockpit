@@ -2,17 +2,17 @@
 
 **Bau dir einen Telegram-Bot, der Fotos, Sprachnachrichten, Dateien und Notizen von deinem Handy in dein Cockpit bringt.**
 
-Es gibt keine Schritt-für-Schritt-Anleitung. Du entscheidest, wie dein Bot aussieht und was er kann. Die KI ist deine Teampartnerin – du hast das Sagen.
+Es gibt keine Schritt-für-Schritt-Anleitung. Du entscheidest, wie dein Bot aussieht und was er kann. Eine KI darf dir beim Bauen helfen, aber was davon in deinen Bot kommt, bestimmst du.
 
 ← [Zurück zur Anleitung](README.md)
 
-## So hängt alles zusammen
+## Aufbau
 
 ```text
 Telegram  →  dein Bot  →  deine Kopie auf GitHub  →  Cockpit
 ```
 
-Bot und Cockpit reden nie direkt miteinander. **Das Repository ist der Treffpunkt:** Was dein Bot in einen Ordner legt, zeigt das Cockpit unter **Notizen**. Neue Dateien erscheinen, wenn du ins Cockpit-Fenster zurückwechselst, spätestens nach F5.
+Bot und Cockpit sprechen nie direkt miteinander. Beide nutzen dasselbe Repository: Was dein Bot in einen Ordner legt, zeigt das Cockpit unter **Notizen**. Neue Dateien erscheinen, wenn du ins Cockpit-Fenster zurückwechselst, spätestens nach F5.
 
 Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen (`.md`) machst du dort mit einem Klick zum Eintrag im Berichtsheft.
 
@@ -45,16 +45,16 @@ Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen
 - einen eigenen GitHub-Token für den Bot: Fine-grained, nur für deine Kopie, **Contents: Read and write**. So kannst du ihn einzeln löschen.
 - einen Suchbegriff für dich und deine KI: *GitHub REST API – Create or update file contents*
 
-## Deine Level
+## Ausbaustufen
 
 | Level | Dein Bot kann … |
 |---|---|
 | Bronze | … ein Foto vom Handy in `05_Transfer_Inbox` ablegen, und du siehst es im Cockpit. |
 | Silber | … dich per Knopf den Zielordner wählen lassen und auch Dokumente und Textnotizen annehmen. |
-| Gold | … etwas mit KI: Aus einer Sprachnachricht wird Text, aus einem Foto wird Text, der passende Ordner wird vorgeschlagen – oder deine eigene Idee. |
-| Rakete | … rund um die Uhr auf einem Server laufen. |
+| Gold | … etwas mit KI: Sprachnachricht oder Foto in Text umwandeln, den passenden Ordner vorschlagen oder eine eigene Idee umsetzen. |
+| Platin | … rund um die Uhr auf einem Server laufen. |
 
-## Wo läuft dein Bot?
+## Wo der Bot läuft
 
 - **Auf deinem PC:** Hier baust und testest du am schnellsten. Der Bot läuft aber nur, solange dein PC an ist. Leg ihn in einen eigenen Ordner, nicht in den Ordner deiner Kopie. Sonst holt der Starter des Cockpits keine Änderungen mehr.
 - **Auf einem Server** (VPS, Raspberry Pi oder Homelab): Der Bot läuft rund um die Uhr. Das Foto aus der Bahn landet sofort in deiner Kopie, auch wenn dein PC aus ist.
@@ -85,7 +85,7 @@ Regeln:
 Mach zuerst einen Plan mit kleinen Schritten. Frag mich, welche Programmiersprache ich nehmen möchte und wo der Bot laufen soll. Erklär mir jeden Schritt, bevor wir ihn bauen.
 ```
 
-## Wann bist du fertig?
+## Wann du fertig bist
 
 Das entscheidest du selbst.
 

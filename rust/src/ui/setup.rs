@@ -26,7 +26,7 @@ pub fn Setup(msg: String) -> impl IntoView {
             }
         }
         if !valid_repo(&r) {
-            err.set("Repository bitte als benutzername/repository eintragen, z. B. maxmuster/ausbildung.".into());
+            err.set("Repository bitte als benutzername/repository eintragen, z. B. benutzername/ausbildung.".into());
             return;
         }
         if !valid_token(&t) {
@@ -90,11 +90,11 @@ pub fn Setup(msg: String) -> impl IntoView {
                     <button class="btn primary" disabled=move || busy.get() on:click=move |_| connect()>
                         {move || if busy.get() { "Verbinde …" } else { "Verbinden" }}
                     </button>
-                    <button class="btn" on:click=move |_| ctx.start_demo(false)>"Erst mal die Demo ansehen"</button>
+                    <button class="btn" on:click=move |_| ctx.start_demo(false)>"Demo ausprobieren"</button>
                 </div>
                 <p class="hint small">
                     "Der Token bleibt in diesem Browser und geht nur an api.github.com. "
-                    "Neu hier? Die Anleitung steht in der "
+                    "Die Anleitung steht in der "
                     <a href="https://github.com/n-sig/ausbildungs-cockpit#readme" target="_blank" rel="noopener">"README"</a>"."
                 </p>
             </div>

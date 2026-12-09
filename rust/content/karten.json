@@ -6,7 +6,7 @@
    "cards": [
     {
      "q": "Was ist eine Variable?",
-     "a": "Eine beschriftete Schachtel im Speicher. Der Name steht links, der Wert rechts: `alter = 17`. Der Wert kann später überschrieben werden."
+     "a": "Ein benannter Speicherplatz. Der Name steht links, der Wert rechts: `alter = 17`. Der Wert kann später überschrieben werden."
     },
     {
      "q": "Was macht `print()`?",
@@ -98,7 +98,7 @@
     },
     {
      "q": "Wie zerlegst du Text, z. B. eine IP-Adresse?",
-     "a": "Mit `split`: `\"192.168.1.10\".split(\".\")` ergibt die Liste `[\"192\", \"168\", \"1\", \"10\"]`. Die Teile sind noch Text!"
+     "a": "Mit `split`: `\"192.168.1.10\".split(\".\")` ergibt die Liste `[\"192\", \"168\", \"1\", \"10\"]`. Die Teile sind noch Text."
     },
     {
      "q": "Was machen `strip()`, `upper()` und `lower()`?",

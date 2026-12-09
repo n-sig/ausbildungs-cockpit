@@ -1,7 +1,7 @@
 {
  "id": "u03",
  "title": "Rechnen & Vergleichen",
- "icon": "🧮",
+ "icon": "",
  "goal": "Du rechnest mit Python (auch Rest und ganzzahlig teilen), vergleichst Werte und verknüpfst Bedingungen mit and, or und not. Im Pseudocode liest du DIV, MOD, =, ≠, UND, ODER und NICHT.",
  "lessons": [
   {
@@ -26,7 +26,7 @@
       "3.4\n2\n3"
      ],
      "answer": 0,
-     "explain": "`/` ist die normale Division mit Komma (3.4). `//` schneidet das Komma ab und gibt nur die ganzen Fünfer an (3). `%` gibt den Rest (2). Drei Zeichen, drei verschiedene Ergebnisse."
+     "explain": "`/` ist die normale Division mit Komma (3.4). `//` schneidet das Komma ab und gibt nur die ganzen Fünfer an (3). `%` gibt den Rest (2)."
     },
     {
      "type": "quiz",
@@ -141,7 +141,7 @@
       "Beide machen dasselbe, `==` ist nur die lange Schreibweise"
      ],
      "answer": 0,
-     "explain": "Ein Gleichheitszeichen ist wie ein Etikett auf eine Schachtel kleben (`port = 443`). Zwei Gleichheitszeichen stellen eine Frage: Ist der Inhalt gleich? Die Antwort ist True oder False."
+     "explain": "Ein einfaches `=` weist einen Wert zu (`port = 443`). Das doppelte `==` vergleicht zwei Werte: Sind sie gleich? Die Antwort ist True oder False."
     },
     {
      "type": "quiz",

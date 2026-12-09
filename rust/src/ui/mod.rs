@@ -118,7 +118,7 @@ fn install_global_handlers(ctx: Ctx) {
             ev.prevent_default();
             spawn_local(async move {
                 if let Some(path) = notes::upload_file(ctx, file, "04_Assets_Screenshots", Some("screenshot")).await {
-                    ctx.toast("success", "Screenshot hochgeladen. Du findest ihn unter Notizen → Bilder.");
+                    ctx.toast("success", "Screenshot hochgeladen (Notizen → Bilder).");
                     notes::open_path(path);
                     ctx.tab.set(Tab::Notizen);
                 }
@@ -151,9 +151,9 @@ fn Shell() -> impl IntoView {
                 <span class="brand-name">"Ausbildungs-Cockpit"</span>
             </div>
             <nav class="tabs">
-                {tab_btn(Tab::Woche, "📒", "Berichtsheft")}
-                {tab_btn(Tab::Notizen, "🗒️", "Notizen")}
-                {tab_btn(Tab::Lernen, "🧠", "Lernen")}
+                {tab_btn(Tab::Woche, "", "Berichtsheft")}
+                {tab_btn(Tab::Notizen, "", "Notizen")}
+                {tab_btn(Tab::Lernen, "", "Lernen")}
             </nav>
             <div class="top-right">
                 <SyncBadge/>
@@ -185,7 +185,7 @@ fn Shell() -> impl IntoView {
             </div>
         </main>
         <footer class="foot">
-            "Ausbildungs-Cockpit " {APP_VERSION} " · in Rust geschrieben 🦀 · "
+            "Ausbildungs-Cockpit " {APP_VERSION} " · "
             <span class="muted">{move || ctx.repo.get()}</span>
         </footer>
         <Show when=move || ctx.settings_open.get()>

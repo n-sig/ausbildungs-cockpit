@@ -1,7 +1,7 @@
 {
  "id": "u08",
  "title": "Texte & Wörterbücher",
- "icon": "🔤",
+ "icon": "",
  "goal": "Du bearbeitest und zerlegst Text (upper, strip, split, Slicing) und verwaltest Zuordnungen mit einem Wörterbuch (dict).",
  "lessons": [
   {
@@ -216,7 +216,7 @@
    "id": "u08l3",
    "title": "Wörterbücher (dict)",
    "minutes": 14,
-   "intro": "Eine Liste findest du über die Nummer. Oft willst du aber über einen Namen suchen: Port zu Dienst, Benutzer zu Rolle. Dafür gibt es das **Wörterbuch** (`dict`). Es ist wie ein Telefonbuch: Zu jedem Namen (**Schlüssel**) gehört ein **Wert**.\n\n- Anlegen: `ports = {\"ssh\": 22, \"http\": 80}`\n- Lesen: `ports[\"ssh\"]` ergibt 22\n- Ändern oder neu anlegen: `ports[\"https\"] = 443`\n- Prüfen: `\"ssh\" in ports` ergibt `True`\n- Anzahl der Einträge: `len(ports)` ergibt 2\n- Durchlaufen: `for dienst in ports:` geht alle Schlüssel durch\n\nJeden Schlüssel gibt es nur einmal. Fragst du nach einem, den es nicht gibt, kommt ein `KeyError`.",
+   "intro": "Eine Liste findest du über die Nummer. Oft willst du aber über einen Namen suchen: Port zu Dienst, Benutzer zu Rolle. Dafür gibt es das **Wörterbuch** (`dict`). Zu jedem Namen (**Schlüssel**) gehört ein **Wert**.\n\n- Anlegen: `ports = {\"ssh\": 22, \"http\": 80}`\n- Lesen: `ports[\"ssh\"]` ergibt 22\n- Ändern oder neu anlegen: `ports[\"https\"] = 443`\n- Prüfen: `\"ssh\" in ports` ergibt `True`\n- Anzahl der Einträge: `len(ports)` ergibt 2\n- Durchlaufen: `for dienst in ports:` geht alle Schlüssel durch\n\nJeden Schlüssel gibt es nur einmal. Fragst du nach einem, den es nicht gibt, kommt ein `KeyError`.",
    "example": {
     "lang": "python",
     "code": "ports = {\"ssh\": 22, \"http\": 80}\nports[\"https\"] = 443\nprint(ports[\"ssh\"])\nfor dienst in ports:\n    print(dienst, ports[dienst])",

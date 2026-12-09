@@ -1,14 +1,14 @@
 {
  "id": "u09",
  "title": "Algorithmen für die Prüfung (AP1)",
- "icon": "🎯",
+ "icon": "",
  "goal": "Du verfolgst Programme per Schreibtischtest, suchst Werte, findest Maximum und Minimum, verstehst Bubble Sort und übersetzt Pseudocode in Python.",
  "lessons": [
   {
    "id": "u09l1",
    "title": "Schreibtischtest",
    "minutes": 10,
-   "intro": "In der Prüfung musst du oft sagen, was ein Programm ausgibt – ohne einen Computer. Dafür machst du einen **Schreibtischtest**: Du gehst den Code Zeile für Zeile durch wie der Computer und schreibst dir auf, welchen Wert jede Variable gerade hat.\n\nTipp: Mach dir eine kleine Tabelle. Eine Spalte pro Variable, eine Zeile pro **Durchlauf** (= eine Runde der Schleife). Ändere immer nur den Wert, den die Zeile wirklich ändert.\n\nBeispiel: Das Programm unten zählt `1 + 2 + 3` zusammen. Der Test sieht so aus:\n\n- Start: `summe = 0`\n- Durchlauf 1: `i = 1`, `summe = 1`\n- Durchlauf 2: `i = 2`, `summe = 3`\n- Durchlauf 3: `i = 3`, `summe = 6`\n\nIm Pseudocode sieht das genauso aus, nur mit `←` statt `=`.",
+   "intro": "In der Prüfung musst du oft sagen, was ein Programm ausgibt, ohne einen Computer. Dafür machst du einen **Schreibtischtest**: Du gehst den Code Zeile für Zeile durch wie der Computer und schreibst dir auf, welchen Wert jede Variable gerade hat.\n\nTipp: Mach dir eine kleine Tabelle. Eine Spalte pro Variable, eine Zeile pro **Durchlauf** (= eine Runde der Schleife). Ändere immer nur den Wert, den die Zeile wirklich ändert.\n\nBeispiel: Das Programm unten zählt `1 + 2 + 3` zusammen. Der Test sieht so aus:\n\n- Start: `summe = 0`\n- Durchlauf 1: `i = 1`, `summe = 1`\n- Durchlauf 2: `i = 2`, `summe = 3`\n- Durchlauf 3: `i = 3`, `summe = 6`\n\nIm Pseudocode sieht das genauso aus, nur mit `←` statt `=`.",
    "example": {
     "lang": "python",
     "code": "summe = 0\nfor i in range(1, 4):\n    summe = summe + i\n    print(i, summe)",
@@ -54,7 +54,7 @@
       "Nur die Variablen, die sich nie ändern"
      ],
      "answer": 0,
-     "explain": "Der Trick ist, jeden Durchlauf einzeln festzuhalten. Wer nur das Endergebnis raten will, verrechnet sich schnell. Die Tabelle zeigt dir auch, wo ein Fehler im Programm steckt."
+     "explain": "Wichtig ist, jeden Durchlauf einzeln festzuhalten. Wer nur das Endergebnis im Kopf rechnet, verrechnet sich leicht. Die Tabelle zeigt dir auch, wo ein Fehler im Programm steckt."
     },
     {
      "type": "fill",
@@ -100,7 +100,7 @@
       "range(1, 6) liefert 1 bis 5. Im Schleifenkörper addierst du i zu summe und gibst summe aus.",
       "for i in range(1, 6):\n    summe = summe + i\n    print(summe)"
      ],
-     "explain": "Genau der Ablauf aus deinem Schreibtischtest: summe wird 1, 3, 6, 10, 15. Wenn du die Zahlen vorher aufgeschrieben hast, siehst du sofort, ob dein Programm stimmt."
+     "explain": "summe wird nacheinander 1, 3, 6, 10, 15, wie im Schreibtischtest. Mit den vorher aufgeschriebenen Werten kannst du die Ausgabe direkt vergleichen."
     }
    ],
    "merke": "Schreibtischtest: Pro Durchlauf eine Tabellenzeile, und ändere nur die Variablen, die die Zeile wirklich ändert.",
@@ -223,7 +223,7 @@
    "id": "u09l3",
    "title": "Bubble Sort und Pseudocode übersetzen",
    "minutes": 14,
-   "intro": "Sortierte Listen findest du überall: Logdateien nach Zeit, Tickets nach Priorität. **Bubble Sort** ist ein einfacher Weg dahin. Er vergleicht immer zwei **Nachbarn**. Ist der linke Wert größer als der rechte, werden beide getauscht (mit einer Hilfsvariablen).\n\nEin **Durchlauf** geht einmal von links nach rechts durch die Liste. Danach steht der größte Wert ganz hinten, wie eine Blase, die nach oben steigt. Für eine Liste mit n Elementen brauchst du höchstens n - 1 Durchläufe.\n\nBeispiel mit einem Durchlauf über [5, 2, 9, 1]:\n\n- 5 und 2 tauschen: [2, 5, 9, 1]\n- 5 und 9 bleiben\n- 9 und 1 tauschen: [2, 5, 1, 9]\n\nMit `zahlen[0] = 7` überschreibst du das erste Element der Liste.",
+   "intro": "Sortierte Listen findest du überall: Logdateien nach Zeit, Tickets nach Priorität. **Bubble Sort** ist ein einfacher Weg dahin. Er vergleicht immer zwei **Nachbarn**. Ist der linke Wert größer als der rechte, werden beide getauscht (mit einer Hilfsvariablen).\n\nEin **Durchlauf** geht einmal von links nach rechts durch die Liste. Danach steht der größte Wert ganz hinten. Für eine Liste mit n Elementen brauchst du höchstens n - 1 Durchläufe.\n\nBeispiel mit einem Durchlauf über [5, 2, 9, 1]:\n\n- 5 und 2 tauschen: [2, 5, 9, 1]\n- 5 und 9 bleiben\n- 9 und 1 tauschen: [2, 5, 1, 9]\n\nMit `zahlen[0] = 7` überschreibst du das erste Element der Liste.",
    "example": {
     "lang": "python",
     "code": "zahlen = [5, 2, 9, 1]\nfor i in range(len(zahlen) - 1):\n    if zahlen[i] > zahlen[i + 1]:\n        hilf = zahlen[i]\n        zahlen[i] = zahlen[i + 1]\n        zahlen[i + 1] = hilf\nprint(zahlen)",

@@ -1,14 +1,14 @@
 {
  "id": "u10",
  "title": "Fehler finden & Praxis",
- "icon": "🛠️",
+ "icon": "",
  "goal": "Du erkennst typische Fehlermeldungen, fängst Fehler mit try/except ab, suchst Fehler systematisch und baust kleine Praxisprojekte.",
  "lessons": [
   {
    "id": "u10l1",
    "title": "Fehlermeldungen verstehen",
    "minutes": 15,
-   "intro": "Fehler gehören zum Programmieren dazu, auch bei Profis. Wer die Meldung lesen kann, findet den Fehler in Sekunden.\n\nDie **letzte Zeile** der Meldung nennt die Art des Fehlers, davor steht die **Zeilennummer**. Die wichtigsten Arten:\n\n- `TypeError`: Du mischst falsche Datentypen, z. B. Text + Zahl.\n- `ValueError`: Der Typ passt, der Inhalt nicht, z. B. `int(\"abc\")`.\n- `IndexError`: Du greifst auf eine Listenstelle zu, die es nicht gibt.\n- `KeyError`: Du fragst ein Wörterbuch nach einem Schlüssel, der fehlt.\n- `ZeroDivisionError`: Du teilst durch 0.\n- `IndentationError`: Die Einrückung stimmt nicht.\n\nMerke dir erst einmal die Bedeutung des Namens, dann siehst du sofort, wo du suchen musst.",
+   "intro": "Python-Fehlermeldungen sind immer gleich aufgebaut.\n\nDie **letzte Zeile** der Meldung nennt die Art des Fehlers, davor steht die **Zeilennummer**. Die wichtigsten Arten:\n\n- `TypeError`: Du mischst falsche Datentypen, z. B. Text + Zahl.\n- `ValueError`: Der Typ passt, der Inhalt nicht, z. B. `int(\"abc\")`.\n- `IndexError`: Du greifst auf eine Listenstelle zu, die es nicht gibt.\n- `KeyError`: Du fragst ein Wörterbuch nach einem Schlüssel, der fehlt.\n- `ZeroDivisionError`: Du teilst durch 0.\n- `IndentationError`: Die Einrückung stimmt nicht.\n\nAm Namen der Fehlerart erkennst du, wonach du suchen musst.",
    "example": {
     "lang": "python",
     "code": "port = 80\nprint(\"Port: \" + str(port))",
@@ -105,7 +105,7 @@
    "id": "u10l2",
    "title": "Fehler abfangen mit try und except",
    "minutes": 15,
-   "intro": "Wenn ein Benutzer \"abc\" eintippt, wo eine Zahl erwartet wird, stürzt dein Programm ab. Mit `try` und `except` fängst du den Fehler ab und reagierst freundlich darauf.\n\n`try` heißt: Versuche das. `except` heißt: Wenn genau dieser Fehler auftritt, mach stattdessen das hier.\n\nAb der Zeile, in der der Fehler passiert, wird der Rest des `try`-Blocks übersprungen. Danach läuft das Programm normal weiter.\n\nWichtig: Hinter `except` steht der Name des Fehlers. Passiert ein anderer Fehler, wird er nicht abgefangen.",
+   "intro": "Wenn ein Benutzer \"abc\" eintippt, wo eine Zahl erwartet wird, stürzt dein Programm ab. Mit `try` und `except` fängst du den Fehler ab und gibst stattdessen eine verständliche Meldung aus.\n\n`try` heißt: Versuche das. `except` heißt: Wenn genau dieser Fehler auftritt, mach stattdessen das hier.\n\nAb der Zeile, in der der Fehler passiert, wird der Rest des `try`-Blocks übersprungen. Danach läuft das Programm normal weiter.\n\nWichtig: Hinter `except` steht der Name des Fehlers. Passiert ein anderer Fehler, wird er nicht abgefangen.",
    "example": {
     "lang": "python",
     "code": "try:\n    zahl = int(\"abc\")\n    print(\"Zahl:\", zahl)\nexcept ValueError:\n    print(\"Das war keine Zahl\")",
@@ -210,7 +210,7 @@
    "id": "u10l3",
    "title": "Debuggen und Mini-Projekte",
    "minutes": 25,
-   "intro": "Manchmal läuft ein Programm ohne Fehlermeldung, rechnet aber falsch. Dann musst du selbst zum Detektiv werden. Drei Methoden helfen:\n\n- **print-Debugging:** Gib Zwischenwerte mit `print()` aus und schau, wo sie falsch werden.\n- **Schreibtischtest:** Verfolge die Variablenwerte von Hand Schritt für Schritt.\n- **Gummiente:** Erkläre den Code laut einer Quietscheente. Beim Erklären fällst du oft selbst auf den Fehler.\n\nDanach baust du drei kleine Werkzeuge, wie sie in der IT oft gebraucht werden: Passwort-Check, IP-Adresse prüfen und Logzeilen zählen.",
+   "intro": "Manchmal läuft ein Programm ohne Fehlermeldung, rechnet aber falsch. Dann musst du die Ursache selbst suchen. Drei Methoden helfen:\n\n- **print-Debugging:** Gib Zwischenwerte mit `print()` aus und schau, wo sie falsch werden.\n- **Schreibtischtest:** Verfolge die Variablenwerte von Hand Schritt für Schritt.\n- **Gummiente:** Erkläre den Code laut einer Quietscheente. Beim Erklären stößt du oft selbst auf den Fehler.\n\nDanach baust du drei kleine Werkzeuge, wie sie in der IT oft gebraucht werden: Passwort-Check, IP-Adresse prüfen und Logzeilen zählen.",
    "example": {
     "lang": "python",
     "code": "zahlen = [4, 8, 15]\nsumme = 0\nfor z in zahlen:\n    summe = summe + z\n    print(\"DEBUG: z =\", z, \"summe =\", summe)\nprint(\"Summe:\", summe)",

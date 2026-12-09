@@ -353,7 +353,7 @@ pub fn to_markdown(w: &Week, meta: &Meta) -> String {
     md.push_str("tags:\n  - berichtsheft\n");
     md.push_str(&format!("  - ausbildung/jahr-{}\n  - kw{}\n", ty, w.kw));
     md.push_str("---\n\n");
-    md.push_str(&format!("# 📅 Ausbildungsnachweis KW {} ({})\n\n", w.kw, w.year));
+    md.push_str(&format!("# Ausbildungsnachweis KW {} ({})\n\n", w.kw, w.year));
     md.push_str(&format!(
         "**Zeitraum:** {} • **Ausbildungsjahr:** {} • **Stunden:** {} h von {} h • **Status:** {}\n\n---\n\n",
         range_label(w.year, w.kw),
@@ -392,7 +392,7 @@ pub fn to_markdown(w: &Week, meta: &Meta) -> String {
         }
         md.push('\n');
     }
-    md.push_str("---\n\n## 📝 Wöchentlicher Arbeitsvorgang\n");
+    md.push_str("---\n\n## Wöchentlicher Arbeitsvorgang\n");
     md.push_str(&format!(
         "**Thema:** {}\n\n",
         if w.topic_title.trim().is_empty() { "Keine Angabe".to_string() } else { md_inline(&w.topic_title) }

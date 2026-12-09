@@ -143,7 +143,7 @@ fn on_message(ev: web_sys::MessageEvent) {
                     }
                 } else {
                     Outcome::Failed(match msg.reason.as_str() {
-                        "timeout" => "Zeitlimit überschritten: Dein Programm lief länger als 5 Sekunden. Steckt es in einer Endlosschleife?".into(),
+                        "timeout" => "Zeitlimit überschritten: Dein Programm lief länger als 5 Sekunden, wahrscheinlich in einer Endlosschleife.".into(),
                         "load" => "Python konnte nicht geladen werden. Für Code-Übungen brauchst du einmal Internet (ca. 10 MB, danach aus dem Zwischenspeicher).".into(),
                         _ => format!("Der Python-Sandkasten ist abgestürzt: {}", msg.msg),
                     })
@@ -186,15 +186,15 @@ pub fn explain_error(e: &PyError) -> String {
         "NameError" => "Python kennt diesen Namen nicht. Tippfehler? Groß-/Kleinschreibung? Hast du die Variable vorher angelegt?",
         "TypeError" => "Datentypen passen nicht zusammen, zum Beispiel Text + Zahl. Wandle mit int(), float() oder str() um.",
         "ValueError" => "Der Wert passt nicht, zum Beispiel int(\"abc\"). Prüf, was wirklich in der Variable steht.",
-        "IndexError" => "Diesen Index gibt es in der Liste nicht. Denk dran: Zählung beginnt bei 0, der letzte Index ist len(liste) - 1.",
+        "IndexError" => "Diesen Index gibt es in der Liste nicht. Die Zählung beginnt bei 0, der letzte Index ist len(liste) - 1.",
         "KeyError" => "Diesen Schlüssel gibt es im Wörterbuch (dict) nicht. Prüf die Schreibweise oder nutze .get().",
         "ZeroDivisionError" => "Durch 0 kann man nicht teilen. Prüf vorher mit if, ob der Teiler 0 ist.",
         "AttributeError" => "Diese Methode oder Eigenschaft gibt es für diesen Datentyp nicht. Tippfehler im Namen nach dem Punkt?",
         "EOFError" => "Dein Programm fragt öfter mit input() nach Eingaben, als die Aufgabe vorsieht.",
         "RecursionError" => "Eine Funktion ruft sich endlos selbst auf.",
         "AssertionError" => "Eine Prüfung (assert) ist fehlgeschlagen.",
-        _ => "Lies die Meldung von unten nach oben: Fehlertyp, Text und Zeilennummer verraten, wo es hakt.",
+        _ => "Lies die Meldung von unten nach oben: Fehlertyp, Text und Zeilennummer zeigen, wo der Fehler liegt.",
     };
     let line = e.line.map(|l| format!(" in Zeile {}", l)).unwrap_or_default();
-    format!("{}{}: {}\n💡 {}", e.kind, line, e.msg, hint)
+    format!("{}{}: {}\nHinweis: {}", e.kind, line, e.msg, hint)
 }

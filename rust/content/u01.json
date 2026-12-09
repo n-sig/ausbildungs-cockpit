@@ -1,14 +1,14 @@
 {
  "id": "u01",
  "title": "Erste Schritte",
- "icon": "🚀",
- "goal": "Du schreibst dein erstes Programm mit print(), verstehst Reihenfolge und Kommentare und liest Fehlermeldungen ohne Angst.",
+ "icon": "",
+ "goal": "Du schreibst dein erstes Programm mit print(), verstehst Reihenfolge und Kommentare und liest Fehlermeldungen.",
  "lessons": [
   {
    "id": "u01l1",
    "title": "Dein erstes Programm: print()",
    "minutes": 8,
-   "intro": "Ein **Programm** ist eine Liste von Anweisungen. Der Computer arbeitet sie der Reihe nach ab, wie ein Rezept. In der IT brauchst du das ständig: Ein Skript meldet zum Beispiel, ob ein Backup geklappt hat. Wir nutzen dafür die Programmiersprache **Python**.\n\nMit `print()` zeigst du etwas auf dem Bildschirm an. In die Klammern schreibst du, was erscheinen soll.\n\n- **Text** steht in Anführungszeichen: `print(\"Hallo\")`\n- **Zahlen** schreibst du ohne Anführungszeichen: `print(42)`\n\nDie Anführungszeichen siehst du in der Ausgabe nicht. Sie sagen Python nur: Hier beginnt und hier endet ein Text.\n\n**Pseudocode** ist eine Schreibweise für Programme ohne feste Programmiersprache. Du brauchst sie in der Prüfung. Dort heißt dasselbe `AUSGABE \"Hallo\"`.",
+   "intro": "Ein **Programm** ist eine Liste von Anweisungen. Der Computer arbeitet sie der Reihe nach ab. In der IT brauchst du das ständig: Ein Skript meldet zum Beispiel, ob ein Backup geklappt hat. Wir nutzen dafür die Programmiersprache **Python**.\n\nMit `print()` zeigst du etwas auf dem Bildschirm an. In die Klammern schreibst du, was erscheinen soll.\n\n- **Text** steht in Anführungszeichen: `print(\"Hallo\")`\n- **Zahlen** schreibst du ohne Anführungszeichen: `print(42)`\n\nDie Anführungszeichen siehst du in der Ausgabe nicht. Sie sagen Python nur: Hier beginnt und hier endet ein Text.\n\n**Pseudocode** ist eine Schreibweise für Programme ohne feste Programmiersprache. Du brauchst sie in der Prüfung. Dort heißt dasselbe `AUSGABE \"Hallo\"`.",
    "example": {
     "lang": "python",
     "code": "print(\"Hallo Welt\")\nprint(42)",
@@ -141,7 +141,7 @@
       "In einer Reihenfolge, die Python selbst wählt."
      ],
      "answer": 0,
-     "explain": "Ein Programm ist wie ein Rezept: Schritt 1, dann Schritt 2, dann Schritt 3. Deshalb musst du die Zeilen in der Reihenfolge schreiben, in der sie passieren sollen."
+     "explain": "Python führt die Zeilen von oben nach unten aus. Deshalb schreibst du sie in der Reihenfolge, in der sie passieren sollen."
     },
     {
      "type": "parsons",
@@ -152,7 +152,7 @@
       "print(\"Backup fertig\")"
      ],
      "output": "Backup startet\nBackup läuft\nBackup fertig",
-     "explain": "Die Ausgabe folgt genau der Reihenfolge im Code. Nur eine einzige Anordnung ergibt die richtige Geschichte."
+     "explain": "Die Ausgabe folgt genau der Reihenfolge im Code. Nur eine Anordnung ergibt diese Ausgabe."
     },
     {
      "type": "fill",
@@ -202,7 +202,7 @@
    "id": "u01l3",
    "title": "Fehlermeldungen lesen",
    "minutes": 10,
-   "intro": "Jeder macht beim Programmieren Fehler, auch Profis, jeden Tag. Python sagt dir dann genau, was nicht stimmt. Die Meldung sieht rot und streng aus, ist aber ein **Hinweis**, kein Urteil.\n\nSo liest du sie:\n\n- Suche die **Zeilennummer** (`line 3`). Dort steckt der Fehler oder direkt davor.\n- Lies die **letzte Zeile** der Meldung. Sie nennt die Fehlerart und eine kurze Erklärung.\n\nZwei Fehlerarten siehst du am Anfang oft:\n\n- `SyntaxError`: Die Schreibweise stimmt nicht, zum Beispiel fehlt ein Anführungszeichen oder eine Klammer. Python versteht die Zeile gar nicht.\n- `NameError`: Python kennt ein Wort nicht, zum Beispiel Text ohne Anführungszeichen. Meldung: `name 'Hallo' is not defined`.\n\nBei einem Fehler bricht das Programm ab. Bei einem `NameError` bleibt sichtbar, was davor schon ausgegeben wurde. Bei einem `SyntaxError` läuft gar nichts, weil Python den Fehler schon beim Lesen findet.",
+   "intro": "Bei einem Fehler zeigt Python eine Meldung. Sie sagt dir, was nicht stimmt und in welcher Zeile.\n\nSo liest du sie:\n\n- Suche die **Zeilennummer** (`line 3`). Dort steckt der Fehler oder direkt davor.\n- Lies die **letzte Zeile** der Meldung. Sie nennt die Fehlerart und eine kurze Erklärung.\n\nZwei Fehlerarten siehst du am Anfang oft:\n\n- `SyntaxError`: Die Schreibweise stimmt nicht, zum Beispiel fehlt ein Anführungszeichen oder eine Klammer. Python versteht die Zeile gar nicht.\n- `NameError`: Python kennt ein Wort nicht, zum Beispiel Text ohne Anführungszeichen. Meldung: `name 'Hallo' is not defined`.\n\nBei einem Fehler bricht das Programm ab. Bei einem `NameError` bleibt sichtbar, was davor schon ausgegeben wurde. Bei einem `SyntaxError` läuft gar nichts, weil Python den Fehler schon beim Lesen findet.",
    "steps": [
     {
      "type": "predict",
@@ -288,7 +288,7 @@
     }
    ],
    "merke": "Lies die letzte Zeile der Fehlermeldung und suche die Zeilennummer: SyntaxError heißt falsche Schreibweise, NameError heißt unbekannter Name.",
-   "fehler": "Erschrecken und alles ändern. Ändere stattdessen nur die Zeile, die in der Meldung steht. Oft fehlt nur ein Anführungszeichen oder eine Klammer."
+   "fehler": "Beim ersten Fehler mehrere Zeilen auf Verdacht ändern. Ändere nur die Zeile, die in der Meldung steht. Oft fehlt nur ein Anführungszeichen oder eine Klammer."
   }
  ]
 }

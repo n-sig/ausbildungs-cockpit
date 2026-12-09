@@ -16,7 +16,7 @@ use std::collections::HashSet;
 const PLAY_KEY: &str = "cockpit2_playground";
 const PLAY_STDIN_KEY: &str = "cockpit2_playground_stdin";
 const NEW_PER_SESSION: usize = 10;
-const DEFAULT_PLAY: &str = "# Spielwiese: Hier kannst du alles ausprobieren.\n# Strg + Enter führt den Code aus.\n\nname = input(\"Wie heißt du? \")\nprint(\"Hallo\", name)\n\nfor i in range(1, 4):\n    print(i, \"x 7 =\", i * 7)\n";
+const DEFAULT_PLAY: &str = "# Strg + Enter führt den Code aus.\n\nname = input(\"Wie heißt du? \")\nprint(\"Hallo\", name)\n\nfor i in range(1, 4):\n    print(i, \"x 7 =\", i * 7)\n";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sub {
@@ -151,7 +151,7 @@ pub fn LearnView() -> impl IntoView {
             <div class="learn-head card">
                 <div class="stats">
                     <div class="stat" title="Tage in Folge, an denen du gelernt hast">
-                        <span class="stat-n">{move || format!("🔥 {}", streak())}</span>
+                        <span class="stat-n">{move || streak().to_string()}</span>
                         <span class="stat-l">{move || if streak() == 1 { "Tag in Folge" } else { "Tage in Folge" }}</span>
                     </div>
                     <div class="stat">
@@ -164,10 +164,10 @@ pub fn LearnView() -> impl IntoView {
                     </div>
                 </div>
                 <nav class="subtabs">
-                    {tab(Sub::Pfad, "🧭 Lernpfad")}
-                    {tab(Sub::Karten, "🗂 Karteikarten")}
-                    {tab(Sub::Spick, "📋 Spickzettel")}
-                    {tab(Sub::Spielwiese, "▶ Spielwiese")}
+                    {tab(Sub::Pfad, "Lernpfad")}
+                    {tab(Sub::Karten, "Karteikarten")}
+                    {tab(Sub::Spick, "Spickzettel")}
+                    {tab(Sub::Spielwiese, "Spielwiese")}
                 </nav>
             </div>
             {move || match lc.lesson.get() {
@@ -220,7 +220,7 @@ fn Path() -> impl IntoView {
                 None => view! {
                     <div class="card next-up done">
                         <div>
-                            <h3>"🏆 Alle Lektionen geschafft!"</h3>
+                            <h3>"Alle Lektionen abgeschlossen"</h3>
                             <p class="muted">"Wiederhole mit den Karteikarten und probier eigene Ideen in der Spielwiese aus."</p>
                         </div>
                     </div>
@@ -228,9 +228,9 @@ fn Path() -> impl IntoView {
             }
         }}
         <div class="card tip">
-            <strong>"So klappt's: "</strong>
+            <strong>"Lernhinweis: "</strong>
             "Jeden Tag 15 Minuten bringen mehr als einmal die Woche drei Stunden. Tipp Code selbst ab, statt ihn zu kopieren, "
-            "lies Fehlermeldungen von unten nach oben – und sag laut, was jede Zeile macht."
+            "lies Fehlermeldungen von unten nach oben und sag laut, was jede Zeile macht."
         </div>
         <div class="units">
             {learn::units().iter().map(|u: &'static Unit| {
@@ -361,15 +361,15 @@ fn LessonPlayer(id: String) -> impl IntoView {
                     let nl = next_lesson();
                     view! {
                         <div class="summary">
-                            <h3>"🎉 Lektion geschafft!"</h3>
-                            <div class="merke"><strong>"💡 Merke: "</strong><span inner_html=inline_md(&lesson.merke)></span></div>
-                            <div class="fehler"><strong>"⚠️ Typischer Fehler: "</strong><span inner_html=inline_md(&lesson.fehler)></span></div>
+                            <h3>"Lektion abgeschlossen"</h3>
+                            <div class="merke"><strong>"Merke: "</strong><span inner_html=inline_md(&lesson.merke)></span></div>
+                            <div class="fehler"><strong>"Typischer Fehler: "</strong><span inner_html=inline_md(&lesson.fehler)></span></div>
                             <div class="row gap wrap">
                                 {nl.map(|id| view! {
                                     <button class="btn primary" on:click=move |_| { lc.lesson.set(Some(id.clone())); }>"Nächste Lektion →"</button>
                                 })}
                                 <button class="btn" on:click=move |_| lc.lesson.set(None)>"Zum Lernpfad"</button>
-                                <ToReport text=format!("Lernzeit Programmieren (Python): {}", lesson.title) hours=hours.clone() label="📒 Als Lernzeit ins Berichtsheft"/>
+                                <ToReport text=format!("Lernzeit Programmieren (Python): {}", lesson.title) hours=hours.clone() label="Als Lernzeit ins Berichtsheft eintragen"/>
                             </div>
                         </div>
                     }.into_any()
@@ -433,9 +433,9 @@ fn StepView(step: &'static Step, on_solved: Callback<()>, skey: String) -> impl 
 
 fn feedback(ok: bool, revealed: bool, explain: &str) -> impl IntoView {
     let (cls, head) = if revealed {
-        ("feedback info", "Hier ist die Lösung.")
+        ("feedback info", "Lösung angezeigt.")
     } else if ok {
-        ("feedback ok", "✅ Richtig!")
+        ("feedback ok", "Richtig.")
     } else {
         ("feedback bad", "")
     };
@@ -505,7 +505,7 @@ fn Choices(
             if done.get() {
                 Some(feedback(!revealed.get(), revealed.get(), explain).into_any())
             } else if !wrong.with(|w| w.is_empty()) {
-                Some(view! { <div class="feedback bad">"Nicht ganz. Schau noch mal genau hin – du hast noch einen Versuch."</div> }.into_any())
+                Some(view! { <div class="feedback bad">"Stimmt nicht ganz. Du hast noch einen Versuch."</div> }.into_any())
             } else {
                 None
             }
@@ -581,7 +581,7 @@ fn Parsons(
     view! {
         <div class="question md" inner_html=md(prompt)></div>
         {(!output.is_empty()).then(|| view! { <div class="out-label">"So soll die Ausgabe aussehen:"</div><pre class="output">{output.clone()}</pre> })}
-        {(!distractors.is_empty()).then(|| view! { <p class="muted small">"Achtung: Eine Zeile gehört nicht dazu."</p> })}
+        {(!distractors.is_empty()).then(|| view! { <p class="muted small">"Eine Zeile gehört nicht zum Programm."</p> })}
         <div class="parsons">
             <div class="p-col">
                 <div class="p-head">"Zeilen (antippen)"</div>
@@ -785,7 +785,7 @@ fn Bug(
                     {(!output.is_empty()).then(|| view! { <div class="out-label">"Richtige Ausgabe:"</div><pre class="output">{output.clone()}</pre> })}
                 }.into_any())
             } else if !wrong.with(|w| w.is_empty()) {
-                Some(view! { <div class="feedback bad">"Diese Zeile ist in Ordnung. Lies die Aufgabe noch mal: Was soll herauskommen?"</div> }.into_any())
+                Some(view! { <div class="feedback bad">"Diese Zeile ist in Ordnung. Lies in der Aufgabe nach, was herauskommen soll."</div> }.into_any())
             } else {
                 None
             }
@@ -819,7 +819,7 @@ fn RunOutput(outcome: Outcome, #[prop(optional)] with_tests: bool, #[prop(option
                 })}
                 {all_ok.then(|| view! {
                     <div class="feedback ok">
-                        <strong>"🎉 Alle Tests bestanden!"</strong>
+                        <strong>"Alle Tests bestanden."</strong>
                         {explain.map(|e| view! { <div class="md" inner_html=md(e)></div> })}
                     </div>
                 })}
@@ -869,7 +869,7 @@ fn TryIt(code: String, lang: String, stdin: Vec<String>, output: String) -> impl
                     </button>
                     <button class="btn small" on:click=move |_| { src.set(original.get_value()); result.set(None); }>"Zurücksetzen"</button>
                 }>
-                    <button class="btn small" on:click=move |_| { editing.set(true); run(); }>"✏️ Selbst ausprobieren"</button>
+                    <button class="btn small" on:click=move |_| { editing.set(true); run(); }>"Selbst ausprobieren"</button>
                 </Show>
             </div>
         })}
@@ -946,7 +946,7 @@ fn WriteTask(
             <button class="btn" disabled=move || running.get() on:click=move |_| run(false) title="Strg + Enter">"▶ Ausführen"</button>
             <button class="btn primary" disabled=move || running.get() on:click=move |_| run(true)>"✓ Prüfen"</button>
             <button class="btn" disabled=move || { hints_shown.get() >= hints.len() } on:click=move |_| hints_shown.update(|h| *h += 1)>
-                {move || format!("💡 Tipp ({}/{})", hints_shown.get(), hints.len())}
+                {move || format!("Tipp ({}/{})", hints_shown.get(), hints.len())}
             </button>
             <Show when=move || { checks.get() >= 1 || hints_shown.get() >= hints.len() }>
                 <button class="btn" on:click=show_solution>"Lösung zeigen"</button>
@@ -960,7 +960,7 @@ fn WriteTask(
         })}
         {move || running.get().then(|| view! {
             <div class="muted small running">
-                {move || if slow.get() { "Läuft … (beim ersten Mal lädt Python, ca. 10 MB – das dauert einen Moment)" } else { "Läuft …" }}
+                {move || if slow.get() { "Läuft … (Python wird beim ersten Mal geladen, ca. 10 MB)" } else { "Läuft …" }}
             </div>
         })}
         {move || result.get().map(|(t, o)| view! { <RunOutput outcome=o with_tests=t explain=explain/> })}
@@ -997,8 +997,8 @@ fn Playground() -> impl IntoView {
     runner::warm_up();
     view! {
         <div class="card playground">
-            <h3>"▶ Spielwiese"</h3>
-            <p class="muted small">"Echtes Python im Browser. Probier aus, was du gelernt hast – kaputt machen kannst du hier nichts."</p>
+            <h3>"Spielwiese"</h3>
+            <p class="muted small">"Python läuft abgeschottet im Browser. Probier aus, was du gelernt hast."</p>
             <CodeEditor code=code on_run=on_run rows=14/>
             <label class="field">
                 <span>"Eingaben für input() – eine pro Zeile"</span>
@@ -1055,7 +1055,7 @@ fn Cards() -> impl IntoView {
             due.extend(fresh.into_iter().take(NEW_PER_SESSION));
         }
         if due.is_empty() {
-            ctx.toast("info", "Gerade ist nichts fällig. Morgen geht's weiter!");
+            ctx.toast("info", "Gerade ist keine Karte fällig.");
             return;
         }
         let order = shuffled(due.len(), seed_of(&t));
@@ -1117,7 +1117,7 @@ fn Cards() -> impl IntoView {
             if i >= total {
                 view! {
                     <div class="card flash-done">
-                        <h3>"✅ Runde geschafft!"</h3>
+                        <h3>"Runde beendet"</h3>
                         <p>{format!("{} gewusst, {} zum Wiederholen.", known.get(), again.get())}</p>
                         <button class="btn primary" on:click=move |_| active.set(false)>"Zurück zu den Stapeln"</button>
                     </div>
@@ -1154,7 +1154,7 @@ fn Cards() -> impl IntoView {
                 <div class="card">
                     <div class="row gap wrap between">
                         <div>
-                            <h3>"🗂 Karteikarten"</h3>
+                            <h3>"Karteikarten"</h3>
                             <p class="muted small">"Was du weißt, kommt seltener dran (nach 1, 2, 4, 8, 16 Tagen). Was du nicht weißt, sofort wieder."</p>
                         </div>
                         <button class="btn primary" on:click=move |_| start(None, false)>
@@ -1189,7 +1189,7 @@ fn Cards() -> impl IntoView {
                 </div>
                 <div class="card own-cards">
                     <h4>"Eigene Karte anlegen"</h4>
-                    <p class="muted small">"Für alles, was du dir merken willst – auch aus Schule oder Betrieb (Subnetting, Ports, Fachbegriffe …)."</p>
+                    <p class="muted small">"Für eigene Fragen aus Schule oder Betrieb, zum Beispiel zu Subnetting, Ports oder Fachbegriffen."</p>
                     <form class="own-form" on:submit=move |ev| { ev.prevent_default(); add_own(); }>
                         <input type="text" placeholder="Frage, z. B. Welcher Port gehört zu SSH?" prop:value=move || new_q.get() on:input=move |ev| new_q.set(event_target_value(&ev))/>
                         <input type="text" placeholder="Antwort, z. B. 22" prop:value=move || new_a.get() on:input=move |ev| new_a.set(event_target_value(&ev))/>
@@ -1230,7 +1230,7 @@ fn Spick() -> impl IntoView {
     view! {
         <div class="card">
             <div class="row gap wrap between">
-                <h3>"📋 Spickzettel: Python ↔ Pseudocode"</h3>
+                <h3>"Spickzettel: Python und Pseudocode"</h3>
                 <input class="search" type="search" placeholder="Suchen, z. B. Schleife" prop:value=move || q.get() on:input=move |ev| q.set(event_target_value(&ev))/>
             </div>
             <p class="muted small">"Zum Nachschlagen beim Üben und für die Prüfung. Drucken mit Strg + P."</p>

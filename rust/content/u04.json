@@ -1,14 +1,14 @@
 {
  "id": "u04",
  "title": "Verzweigungen",
- "icon": "🔀",
+ "icon": "",
  "goal": "Du lässt dein Programm Entscheidungen treffen (if/elif/else) und liest WENN-DANN im Pseudocode.",
  "lessons": [
   {
    "id": "u04l1",
    "title": "if und else",
    "minutes": 9,
-   "intro": "Ein Programm muss oft entscheiden: Ist noch genug Speicher frei? Ist der Benutzer ein Admin? Dafür gibt es die **Verzweigung**.\n\nSo geht es: Hinter `if` steht eine **Bedingung**. Das ist eine Frage, die nur mit wahr oder falsch beantwortet wird, so wie die Vergleiche aus der letzten Einheit. Ist sie wahr, läuft der Block direkt darunter. Ist sie falsch, läuft stattdessen der Block unter `else` (auf Deutsch: sonst).\n\nDrei Dinge musst du dir merken:\n- Hinter der Bedingung und hinter `else` steht ein Doppelpunkt `:`.\n- Die Zeilen im Block sind **eingerückt** (4 Leerzeichen). Daran erkennt Python, was zum `if` gehört.\n- Zum Vergleichen nimmst du `==`, nicht `=`.\n\nIm Pseudocode sieht dieselbe Entscheidung so aus:\n\n```pseudo\nWENN alter >= 18 DANN\n    AUSGABE \"volljährig\"\nSONST\n    AUSGABE \"minderjährig\"\nENDE WENN\n```",
+   "intro": "Ein Programm muss oft entscheiden: Ist noch genug Speicher frei? Ist der Benutzer ein Admin? Dafür gibt es die **Verzweigung**.\n\nHinter `if` steht eine **Bedingung**. Das ist eine Frage, die nur mit wahr oder falsch beantwortet wird, so wie die Vergleiche aus der letzten Einheit. Ist sie wahr, läuft der Block direkt darunter. Ist sie falsch, läuft stattdessen der Block unter `else` (auf Deutsch: sonst).\n\nDrei Dinge musst du dir merken:\n- Hinter der Bedingung und hinter `else` steht ein Doppelpunkt `:`.\n- Die Zeilen im Block sind **eingerückt** (4 Leerzeichen). Daran erkennt Python, was zum `if` gehört.\n- Zum Vergleichen nimmst du `==`, nicht `=`.\n\nIm Pseudocode sieht dieselbe Entscheidung so aus:\n\n```pseudo\nWENN alter >= 18 DANN\n    AUSGABE \"volljährig\"\nSONST\n    AUSGABE \"minderjährig\"\nENDE WENN\n```",
    "example": {
     "lang": "python",
     "code": "alter = 17\nif alter >= 18:\n    print(\"Zutritt\")\nelse:\n    print(\"Kein Zutritt\")",

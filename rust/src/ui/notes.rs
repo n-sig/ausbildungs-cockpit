@@ -18,7 +18,7 @@ const MAX_UPLOAD: f64 = 25.0 * 1024.0 * 1024.0;
 
 /// (Ordner, Name, Icon)
 pub const FOLDERS: [(&str, &str, &str); 4] = [
-    (INBOX, "Inbox", "📥"),
+    (INBOX, "Inbox", ""),
     ("03_Betrieb_Notizen", "Betrieb", "🏢"),
     ("02_Berufsschule", "Schule", "🏫"),
     (ASSETS, "Bilder", "🖼"),
@@ -518,13 +518,13 @@ pub fn NotesView() -> impl IntoView {
                     }
                     _ => view! {
                         <div class="card empty-detail">
-                            <h3>"🗒️ Notizen"</h3>
-                            <p>"Hier landet alles, was du dir merken willst: Mitschriften aus der Schule, How-tos aus dem Betrieb, Screenshots und alles, was dein Handy-Bot in die Inbox legt."</p>
+                            <h3>"Notizen"</h3>
+                            <p>"Für Mitschriften aus der Schule, Anleitungen aus dem Betrieb, Screenshots und alles, was dein Handy-Bot in die Inbox legt."</p>
                             <ul class="tips">
                                 <li><strong>"Strg + V"</strong>" irgendwo im Cockpit: Screenshot hochladen"</li>
-                                <li>"Dateien einfach in diesen Bereich ziehen"</li>
+                                <li>"Dateien in diesen Bereich ziehen, um sie hochzuladen"</li>
                                 <li>"Notizen sind Markdown: "<code>"# Überschrift"</code>", "<code>"**fett**"</code>", "<code>"- Liste"</code>", "<code>"```code```"</code></li>
-                                <li>"Aus jeder Notiz mit „→ Berichtsheft“ einen Eintrag für heute machen"</li>
+                                <li>"„→ Berichtsheft“ in einer Notiz: Eintrag für heute anlegen"</li>
                             </ul>
                         </div>
                     }.into_any(),
@@ -699,9 +699,9 @@ fn NoteDetail(
                         <button class="btn small" on:click=move |_| {
                             draft.set(content.get_untracked().unwrap_or_default());
                             editing.set(true);
-                        }>"✏️ Bearbeiten"</button>
+                        }>"Bearbeiten"</button>
                     })}
-                    {(kind == Kind::Image).then(|| view! { <button class="btn small" on:click=rel_link.clone()>"🔗 Link kopieren"</button> })}
+                    {(kind == Kind::Image).then(|| view! { <button class="btn small" on:click=rel_link.clone()>"Link kopieren"</button> })}
                     <select class="btn small" title="In einen anderen Ordner verschieben"
                         on:change=move |ev| {
                             let v = event_target_value(&ev);
@@ -715,7 +715,7 @@ fn NoteDetail(
                 </div>
             </header>
             {is_inbox.then(|| view! {
-                <div class="alert info small">"📥 Aus der Inbox: einsortieren mit „Verschieben“ oder direkt ins Berichtsheft übernehmen."</div>
+                <div class="alert info small">"Diese Notiz liegt in der Inbox. Mit „Verschieben“ einsortieren oder ins Berichtsheft übernehmen."</div>
             })}
             <Show when=move || failed.get()>
                 <div class="alert error">"Die Datei konnte nicht geladen werden."</div>
@@ -761,7 +761,7 @@ fn NoteDetail(
                 },
                 Kind::Pdf => match url.get() {
                     Some(u) => view! {
-                        <p><button class="btn" on:click=move |_| open_url(&u)>"📄 PDF öffnen"</button></p>
+                        <p><button class="btn" on:click=move |_| open_url(&u)>"PDF öffnen"</button></p>
                     }.into_any(),
                     None => view! { <div class="loading">"Lädt …"</div> }.into_any(),
                 },

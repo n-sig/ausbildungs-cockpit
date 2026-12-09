@@ -1,37 +1,37 @@
 # Ausbildungs-Cockpit
 
-Berichtsheft, Notizen und Programmieren lernen – an einem Ort. Das Cockpit läuft in deinem Browser, alles Geschriebene landet als normale Dateien in deinem eigenen, privaten GitHub-Repository.
+Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockpit läuft in deinem Browser, alles Geschriebene landet als normale Dateien in deinem eigenen, privaten GitHub-Repository.
 
-**[▶ Demo ausprobieren](https://n-sig.github.io/ausbildungs-cockpit/)** – ohne Anmeldung, alles bleibt in deinem Browser.
+**[Demo ausprobieren](https://n-sig.github.io/ausbildungs-cockpit/)**: ohne Anmeldung, alles bleibt in deinem Browser.
 
 > [!TIP]
 > **Bonus-Aufgabe:** Bau dir einen eigenen Telegram-Bot, der Fotos, Sprachnachrichten und Notizen von deinem Handy in dein Cockpit bringt. → [Zur Aufgabe](AUFGABE.md)
 
-## Was drin ist
+## Funktionen
 
-**📒 Berichtsheft**
+**Berichtsheft**
 - Pro Tag Einträge mit Stunden, dazu Betrieb, Schule, Urlaub, Feiertag oder Krank.
 - „Thema der Woche“ für den ausführlichen Bericht.
 - Die Jahresleiste zeigt sofort, welche Wochen fertig sind und welche fehlen.
 - Drucken als Ausbildungsnachweis oder als PDF speichern, Woche als Text kopieren.
 
-**🗒️ Notizen**
+**Notizen**
 - Mitschriften aus Schule und Betrieb als Markdown, dazu Bilder, PDFs und Sprachnachrichten.
 - **Strg + V** irgendwo im Cockpit lädt einen Screenshot hoch, Dateien ziehst du einfach hinein.
 - Volltextsuche, Inbox für alles vom Handy.
 - Aus jeder Notiz mit einem Klick einen Eintrag fürs Berichtsheft machen.
 
-**🧠 Lernen** – Programmieren in kleinen Schritten, mit Python und dem Pseudocode aus der Abschlussprüfung Teil 1
+**Lernen**: Programmieren in kleinen Schritten, mit Python und dem Pseudocode aus der Abschlussprüfung Teil 1 (AP1)
 - Lernpfad mit 30 Lektionen in 10 Einheiten, von `print()` bis zu den typischen Prüfungsalgorithmen.
 - Übungen zum Vorhersagen, Ordnen, Lücken füllen, Fehler finden und selbst schreiben. Dein Code läuft direkt im Browser und wird automatisch geprüft.
 - Fehlermeldungen werden auf Deutsch erklärt.
 - Karteikarten mit Wiederholung im richtigen Abstand, Spickzettel und eine Spielwiese zum Ausprobieren.
 - Lernzeit mit einem Klick als Eintrag ins Berichtsheft.
 
-## Kurz erklärt
+## Grundprinzip
 
 - **Deine Kopie:** Dieses Repository ist eine Vorlage. Du machst daraus eine eigene, private Kopie. Die Vorlage bleibt unverändert.
-- **Deine Daten:** Alles liegt in deiner Kopie auf GitHub – Wochen als Markdown in `01_Berichtsheft/`, Einstellungen und Lernstand in `01_Berichtsheft/.cockpit.json`. Deshalb sind deine Geräte automatisch auf demselben Stand.
+- **Deine Daten:** Alles liegt in deiner Kopie auf GitHub: Wochen als Markdown in `01_Berichtsheft/`, Einstellungen und Lernstand in `01_Berichtsheft/.cockpit.json`. Deshalb sind deine Geräte automatisch auf demselben Stand.
 - **Der Start:** Der Starter öffnet das Cockpit unter `localhost:8137` in einem App-Fenster deines Browsers.
 - **Keine fremden Server:** Das Cockpit spricht nur mit GitHub. Einzige Ausnahme: Für die Python-Übungen lädt es einmalig Python (Pyodide) von `cdn.jsdelivr.net`. Dein Code läuft abgeschottet im Browser, dabei werden keine Daten verschickt.
 
@@ -117,6 +117,6 @@ Beim ersten Start übernimmt Version 2 deine Berichtsheft-Wochen aus dem Browser
 
 Version 2 ist bewusst schlanker: Wochenplaner, Stempeluhr, IHK-Fortschritt und eigene Reiter gibt es nicht mehr. Gelöscht wird dabei nichts – deine alten Daten bleiben in deinem Browser und in `.draft_active.json` erhalten.
 
-## Unter der Haube
+## Technik
 
 Das Cockpit ist in **Rust** geschrieben ([Leptos](https://leptos.dev), WebAssembly). Der Quellcode liegt in [`rust/`](rust/), gebaut wird im Ordner `rust/` mit `python build.py` (was dafür nötig ist, steht oben in der Datei). Im Hauptordner liegen nur die fertigen Dateien: `dropzone.html`, `cockpit_bg.wasm`, `python-runner.html` und `sw.js`.

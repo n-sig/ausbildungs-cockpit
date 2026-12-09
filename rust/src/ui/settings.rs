@@ -85,7 +85,7 @@ pub fn Settings() -> impl IntoView {
                 </header>
 
                 <section>
-                    <h3>"Profil" <span class="muted small">" – gilt auf all deinen Geräten"</span></h3>
+                    <h3>"Profil" <span class="muted small">" (gilt auf allen Geräten)"</span></h3>
                     {text_field("Name", s0.name.clone(), None, |s, v| s.name = v)}
                     {text_field("Ausbildungsberuf", s0.profession.clone(), Some("professions"), |s, v| s.profession = v)}
                     <datalist id="professions">
@@ -181,7 +181,7 @@ pub fn Settings() -> impl IntoView {
                         let url = format!("https://github.com/{}", repo);
                         view! {
                             <p>"Repository: " <a href=url target="_blank" rel="noopener">{repo.clone()}</a></p>
-                            <p class="muted small">"Alles, was du schreibst, liegt dort als normale Dateien – auch wenn das Cockpit mal weg wäre."</p>
+                            <p class="muted small">"Wochenberichte, Notizen und Lernstand liegen dort als normale Dateien und bleiben auch ohne Cockpit lesbar."</p>
                             <div class="row gap wrap">
                                 <button class="btn" on:click=move |_| {
                                     ctx.settings_open.set(false);

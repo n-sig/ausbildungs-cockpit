@@ -8,7 +8,7 @@
    "id": "u06l1",
    "title": "Listen anlegen und lesen",
    "minutes": 9,
-   "intro": "Ein Server hat nicht nur einen Port, sondern viele. Mit einer **Liste** speicherst du mehrere Werte unter einem Namen. Die einzelnen Werte heißen **Elemente**. Stell dir einen Schrank mit nummerierten Fächern vor.\n\nEine Liste schreibst du in eckigen Klammern, die Werte trennst du mit Kommas:\n\n```python\nports = [22, 80, 443]\n```\n\nJedes Fach hat eine Nummer, den **Index**. Er fängt bei **0** an, nicht bei 1:\n\n- `ports[0]` ist 22 (das erste Element)\n- `ports[1]` ist 80\n- `ports[2]` ist 443\n- `ports[-1]` ist immer das letzte Element\n- `len(ports)` sagt dir, wie viele Elemente drin sind (hier 3)\n\nIm Pseudocode heißt eine Liste **Feld**: `ports ← [22, 80, 443]` und `LÄNGE(ports)`.",
+   "intro": "Ein Server hat meist mehrere offene Ports. Mit einer **Liste** speicherst du mehrere Werte unter einem Namen. Die einzelnen Werte heißen **Elemente**.\n\nEine Liste schreibst du in eckigen Klammern, die Werte trennst du mit Kommas:\n\n```python\nports = [22, 80, 443]\n```\n\nJedes Element hat eine Nummer, den **Index**. Er fängt bei **0** an, nicht bei 1:\n\n- `ports[0]` ist 22 (das erste Element)\n- `ports[1]` ist 80\n- `ports[2]` ist 443\n- `ports[-1]` ist immer das letzte Element\n- `len(ports)` sagt dir, wie viele Elemente drin sind (hier 3)\n\nIm Pseudocode heißt eine Liste **Feld**: `ports ← [22, 80, 443]` und `LÄNGE(ports)`.",
    "example": {
     "lang": "python",
     "code": "ports = [22, 80, 443]\nprint(ports[0])\nprint(ports[-1])\nprint(len(ports))",
@@ -106,7 +106,7 @@
     }
    ],
    "merke": "Der Index fängt bei 0 an: Bei 3 Elementen sind die gültigen Indizes 0, 1 und 2.",
-   "fehler": "IndexError: list index out of range heißt: Du willst ein Fach holen, das es nicht gibt, zum Beispiel ports[3] bei drei Elementen. Das letzte Element hat immer den Index len(liste) - 1."
+   "fehler": "IndexError: list index out of range heißt: Du greifst auf einen Index zu, den es nicht gibt, zum Beispiel ports[3] bei drei Elementen. Das letzte Element hat immer den Index len(liste) - 1."
   },
   {
    "id": "u06l2",

@@ -26,7 +26,7 @@
         [
           "summe = summe + 5",
           "summe ← summe + 5",
-          "Rechte Seite zuerst ausrechnen, dann speichern. Kein mathematisches Gleichheitszeichen!"
+          "Rechte Seite zuerst ausrechnen, dann speichern. Kein mathematisches Gleichheitszeichen."
         ],
         [
           "# Kommentar",
@@ -216,7 +216,7 @@
         [
           "zahlen[0]",
           "zahlen[0]",
-          "Erstes Element. Der Index beginnt bei 0!"
+          "Erstes Element. Der Index beginnt bei 0."
         ],
         [
           "zahlen[-1]",
@@ -532,15 +532,15 @@
     },
     {
       "title": "Fehlermeldung lesen in 4 Schritten",
-      "text": "Eine Fehlermeldung ist kein Urteil über dich, sondern ein Hinweis, wo du suchen sollst.\n\n- **1. Von unten lesen.** Die letzte Zeile nennt den Fehlertyp und die Ursache, zum Beispiel `NameError: name 'x' is not defined`.\n- **2. Zeilennummer finden.** Darüber steht `line 3`. Dort (oder direkt davor) steckt der Fehler.\n- **3. Fehlertyp verstehen.** Das Wort vor dem Doppelpunkt sagt dir die Fehlerart: SyntaxError = Schreibfehler, NameError = unbekannter Name, TypeError = falscher Datentyp.\n- **4. Eine Sache ändern, neu starten.** Nie mehrere Dinge gleichzeitig ändern, sonst weißt du nicht, was geholfen hat.\n\nBei SyntaxError zeigt Python oft mit `^` auf die Stelle. Der Fehler kann auch in der Zeile davor liegen, zum Beispiel bei einer vergessenen Klammer."
+      "text": "Die Fehlermeldung sagt, wo du suchen musst.\n\n- **1. Von unten lesen.** Die letzte Zeile nennt den Fehlertyp und die Ursache, zum Beispiel `NameError: name 'x' is not defined`.\n- **2. Zeilennummer finden.** Darüber steht `line 3`. Dort (oder direkt davor) steckt der Fehler.\n- **3. Fehlertyp verstehen.** Das Wort vor dem Doppelpunkt sagt dir die Fehlerart: SyntaxError = Schreibfehler, NameError = unbekannter Name, TypeError = falscher Datentyp.\n- **4. Eine Sache ändern, neu starten.** Nie mehrere Dinge gleichzeitig ändern, sonst weißt du nicht, was geholfen hat.\n\nBei SyntaxError zeigt Python oft mit `^` auf die Stelle. Der Fehler kann auch in der Zeile davor liegen, zum Beispiel bei einer vergessenen Klammer."
     },
     {
       "title": "Debugging-Strategie",
-      "text": "Wenn das Programm etwas anderes tut als gedacht:\n\n- **print-Debugging:** Gib zwischendurch Variablen aus, zum Beispiel `print(\"summe:\", summe)`. So siehst du, wo der Wert vom Plan abweicht.\n- **Schreibtischtest:** Nimm Zettel und Stift. Schreibe die Variablen als Tabelle auf und führe das Programm Zeile für Zeile von Hand aus. Genau das wird in der Prüfung verlangt.\n- **Gummiente:** Erkläre den Code einer Gummiente, einer anderen Person oder dir selbst laut, Zeile für Zeile. Beim Erklären fällt der Fehler oft von selbst auf.\n- **Verkleinern:** Lösche alles, was nicht zum Fehler gehört, bis nur noch ein kleines Beispiel übrig ist.\n- **Klassische Verdächtige:** `=` statt `==`, Doppelpunkt vergessen, Einrückung, Index um 1 daneben, `range` Ende exklusiv, `input()` liefert Text."
+      "text": "Wenn das Programm etwas anderes tut als gedacht:\n\n- **print-Debugging:** Gib zwischendurch Variablen aus, zum Beispiel `print(\"summe:\", summe)`. So siehst du, wo der Wert vom Plan abweicht.\n- **Schreibtischtest:** Nimm Zettel und Stift. Schreibe die Variablen als Tabelle auf und führe das Programm Zeile für Zeile von Hand aus. Genau das wird in der Prüfung verlangt.\n- **Gummiente:** Erkläre den Code einer Gummiente, einer anderen Person oder dir selbst laut, Zeile für Zeile. Beim Erklären fällt der Fehler oft von selbst auf.\n- **Verkleinern:** Lösche alles, was nicht zum Fehler gehört, bis nur noch ein kleines Beispiel übrig ist.\n- **Häufige Ursachen:** `=` statt `==`, Doppelpunkt vergessen, Einrückung, Index um 1 daneben, `range` Ende exklusiv, `input()` liefert Text."
     },
     {
       "title": "Schreibtischtest (Prüfung AP1)",
-      "text": "So gehst du vor:\n\n- Lege eine Tabelle an: eine Spalte pro Variable, dazu eine Spalte für die Ausgabe.\n- Arbeite Zeile für Zeile, genau wie der Rechner. Nicht schlau abkürzen.\n- Trage bei jeder Zuweisung den **neuen** Wert ein. Der alte Wert wird überschrieben.\n- Bei Schleifen: Prüfe die Bedingung **vor** jedem Durchlauf (SOLANGE) bzw. **nach** jedem Durchlauf (WIEDERHOLE BIS).\n- Achte auf die Grenzen: Ist `BIS` inklusive? Ist die Bedingung `<` oder `<=`?\n\nBeispiel:\n\n```pseudo\ni ← 1\nsumme ← 0\nSOLANGE i <= 3 TUE\n    summe ← summe + i\n    i ← i + 1\nENDE SOLANGE\nAUSGABE summe\n```\n\nDie Tabelle dazu (Werte nach jedem Durchlauf):\n\n```\nDurchlauf | summe | i\nStart     | 0     | 1\n1         | 1     | 2\n2         | 3     | 3\n3         | 6     | 4\n```\n\nBei i = 4 ist die Bedingung `i <= 3` falsch, die Schleife endet. Ausgabe: 6."
+      "text": "So gehst du vor:\n\n- Lege eine Tabelle an: eine Spalte pro Variable, dazu eine Spalte für die Ausgabe.\n- Arbeite Zeile für Zeile, genau wie der Rechner. Nichts überspringen.\n- Trage bei jeder Zuweisung den **neuen** Wert ein. Der alte Wert wird überschrieben.\n- Bei Schleifen: Prüfe die Bedingung **vor** jedem Durchlauf (SOLANGE) bzw. **nach** jedem Durchlauf (WIEDERHOLE BIS).\n- Achte auf die Grenzen: Ist `BIS` inklusive? Ist die Bedingung `<` oder `<=`?\n\nBeispiel:\n\n```pseudo\ni ← 1\nsumme ← 0\nSOLANGE i <= 3 TUE\n    summe ← summe + i\n    i ← i + 1\nENDE SOLANGE\nAUSGABE summe\n```\n\nDie Tabelle dazu (Werte nach jedem Durchlauf):\n\n```\nDurchlauf | summe | i\nStart     | 0     | 1\n1         | 1     | 2\n2         | 3     | 3\n3         | 6     | 4\n```\n\nBei i = 4 ist die Bedingung `i <= 3` falsch, die Schleife endet. Ausgabe: 6."
     },
     {
       "title": "Typische Algorithmen",
@@ -552,7 +552,7 @@
     },
     {
       "title": "Lerntipps, wenn Programmieren schwerfällt",
-      "text": "Programmieren ist eine Fertigkeit wie Fahrradfahren. Du lernst sie durch Machen, nicht durch Zuschauen. Schwierigkeiten am Anfang sind normal.\n\n- **Täglich 15 Minuten** schlagen einmal 2 Stunden pro Woche. Das Gehirn festigt Wissen im Schlaf.\n- **Abtippen statt kopieren.** Beim Tippen merkst du, was jede Zeile tut. Tippfehler gehören dazu und sind Übung im Fehlerlesen.\n- **Erst vorhersagen, dann ausführen.** Überlege vor dem Start, was herauskommen soll. Stimmt es nicht, hast du gerade etwas gelernt.\n- **Fehlermeldung von unten lesen.** Letzte Zeile = was ist falsch, Zeilennummer = wo.\n- **Laut erklären.** Kannst du einer anderen Person erklären, was eine Schleife tut? Dann hast du sie verstanden.\n- **Kleine Schritte.** Baue ein Programm in kleinen Teilen. Nach jedem Teil testen, dann erst weiter.\n- **Pausen machen.** Nach 25 Minuten 5 Minuten Pause. Bei festgefahrenen Fehlern hilft ein Spaziergang oft mehr als noch eine Stunde Starren.\n- **Nicht vergleichen.** Andere wirken schneller, weil du nur ihr Ergebnis siehst, nicht ihre Fehlversuche.\n- **Fragen ist erlaubt.** Frag deine Ausbilder, Mitschüler oder suche im Internet. Zeige dabei immer die komplette Fehlermeldung."
+      "text": "Programmieren lernst du, indem du selbst Code schreibst und ausführst.\n\n- **Täglich 15 Minuten** schlagen einmal 2 Stunden pro Woche. Das Gehirn festigt Wissen im Schlaf.\n- **Abtippen statt kopieren.** Beim Tippen merkst du, was jede Zeile tut. Durch eigene Tippfehler übst du das Lesen von Fehlermeldungen.\n- **Erst vorhersagen, dann ausführen.** Überlege vor dem Start, was herauskommen soll. Weicht das Ergebnis ab, suche den Grund.\n- **Fehlermeldung von unten lesen.** Letzte Zeile = was ist falsch, Zeilennummer = wo.\n- **Laut erklären.** Wenn du einer anderen Person erklären kannst, was eine Schleife tut, hast du sie verstanden.\n- **Kleine Schritte.** Baue ein Programm in kleinen Teilen. Nach jedem Teil testen, dann erst weiter.\n- **Pausen machen.** Nach 25 Minuten 5 Minuten Pause. Bei festgefahrenen Fehlern hilft ein Spaziergang oft mehr als noch eine Stunde Starren.\n- **Nicht vergleichen.** Andere wirken schneller, weil du nur ihr Ergebnis siehst, nicht ihre Fehlversuche.\n- **Fragen ist erlaubt.** Frage Ausbilder oder Mitschüler oder suche im Internet. Zeige dabei immer die komplette Fehlermeldung."
     },
     {
       "title": "Vor der Prüfung (AP1)",
