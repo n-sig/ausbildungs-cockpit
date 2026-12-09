@@ -30,7 +30,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             .as_ref()
             .map(|w| std::array::from_fn(|i| Some(w.days[i].kind).filter(|k| *k != DayKind::Betrieb)))
             .unwrap_or([None; 5]);
-        import::copilot_prompt(&PromptInfo { year: y, kw: k, profession: &prof, training_year: training_year(start, y, k), targets, known })
+        let filled = w.as_ref().map(|w| std::array::from_fn(|i| !w.days[i].entries.is_empty())).unwrap_or([false; 5]);
+        import::copilot_prompt(&PromptInfo { year: y, kw: k, profession: &prof, training_year: training_year(start, y, k), targets, known, filled })
     });
 
     let parsed = Memo::new(move |_| {
@@ -58,22 +59,32 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         let Some(w) = week.get_untracked() else { return };
         if mode == Mode::Ersetzen {
             let hit = import::replaced_days(&w, &p);
+            let topic = import::topic_replaced(&w, &p);
+            let mut what = vec![];
             if !hit.is_empty() {
                 let names: Vec<&str> = hit.iter().map(|i| DAY_NAMES[*i]).collect();
                 let list = match names.split_last() {
                     Some((last, rest)) if !rest.is_empty() => format!("{} und {}", rest.join(", "), last),
                     _ => names.join(""),
                 };
-                if !confirm(&format!(
-                    "Ersetzen nimmt die vorhandenen Einträge am {} weg und setzt die aus dem Import ein.\n\nFortfahren?",
-                    list
-                )) {
-                    return;
-                }
+                what.push(format!("die vorhandenen Einträge am {}", list));
+            }
+            if topic {
+                what.push("dein Thema der Woche".to_string());
+            }
+            if !what.is_empty() && !confirm(&format!("Ersetzen überschreibt {} mit dem Import.\n\nFortfahren?", what.join(" und "))) {
+                return;
             }
         }
         let before: usize = w.days.iter().map(|d| d.entries.len()).sum();
         let after = import::apply(&w, &p, mode, new_id);
+        if import::changes_nothing(&w, &after) {
+            // nichts Neues: die Woche bleibt, auch ihr Status
+            text.set(String::new());
+            open.set(false);
+            ctx.toast("info", "Nichts Neues gefunden, die Woche bleibt, wie sie ist.");
+            return;
+        }
         let now: usize = after.days.iter().map(|d| d.entries.len()).sum();
         let n = if mode == Mode::Ergaenzen { now.saturating_sub(before) } else { p.entry_count() };
         ctx.edit_week(&key.get_untracked(), move |wk| *wk = after);
@@ -108,16 +119,18 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                 ctx.toast("error", format!("„{}“ ließ sich nicht lesen.", name));
                 return;
             };
-            let content = if bytes.starts_with(b"PK") {
+            // Word-Dateien sind ZIP-Archive (PK 03 04); alles andere als Text lesen
+            let content = if bytes.starts_with(b"PK\x03\x04") {
                 match import::docx_text(&bytes) {
                     Ok(t) => t,
+                    Err(_) if !lower.ends_with(".docx") => import::decode_text(&bytes),
                     Err(e) => {
                         ctx.toast("error", e);
                         return;
                     }
                 }
             } else {
-                String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string()
+                import::decode_text(&bytes)
             };
             text.set(content);
         });
@@ -125,10 +138,55 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
 
     let go_to = move |(y, k): (i32, u32)| ctx.select_week(y, k);
 
+    // Escape schliesst, egal wo der Fokus ist; das Fenster bekommt beim Oeffnen den Fokus
+    let esc = window_event_listener(leptos::ev::keydown, move |ev| {
+        if ev.key() == "Escape" {
+            close();
+        }
+    });
+    on_cleanup(move || esc.remove());
+    let dialog = NodeRef::<html::Div>::new();
+    Effect::new(move |_| {
+        if let Some(d) = dialog.get() {
+            let _ = d.focus();
+        }
+    });
+
+    // Einfuegen ausserhalb des Textfelds: Text uebernehmen statt Screenshot hochladen
+    let on_paste = move |ev: web_sys::ClipboardEvent| {
+        let in_field = ev
+            .target()
+            .and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok())
+            .map(|el| matches!(el.tag_name().to_lowercase().as_str(), "textarea" | "input"))
+            .unwrap_or(false);
+        if in_field {
+            return;
+        }
+        ev.prevent_default();
+        let t = ev.clipboard_data().and_then(|d| d.get_data("text/plain").ok()).unwrap_or_default();
+        if t.trim().is_empty() {
+            ctx.toast("warn", "Hier geht nur Text, eine Text- oder Word-Datei. Bilder kannst du unter Notizen einfügen.");
+        } else {
+            text.set(t);
+        }
+    };
+    // Datei irgendwo im Fenster ablegen (sonst oeffnet der Browser sie und das Cockpit ist weg)
+    let on_drop = move |ev: web_sys::DragEvent| {
+        ev.prevent_default();
+        drag.set(false);
+        if let Some(f) = ev.data_transfer().and_then(|d| d.files()).and_then(|f| f.get(0)) {
+            load_file(f);
+        }
+    };
+
     view! {
-        <div class="modal-back" on:click=move |_| close()>
-            <div class="modal imp" role="dialog" aria-label="Woche aus Copilot übernehmen" on:click=|ev| ev.stop_propagation()
-                on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Escape" { close() }>
+        <div class="modal-back" on:click=move |_| close()
+            on:dragover=move |ev: web_sys::DragEvent| { ev.prevent_default(); drag.set(true); }
+            on:dragleave=move |_| drag.set(false)
+            on:drop=on_drop>
+            <div class="modal imp" role="dialog" aria-modal="true" aria-label="Woche aus Copilot übernehmen" tabindex="-1" node_ref=dialog
+                on:click=|ev| ev.stop_propagation()
+                on:paste=on_paste>
                 <header class="modal-head">
                     <h2>"Woche aus Copilot übernehmen"</h2>
                     <button class="icon-btn" aria-label="Schließen" on:click=move |_| close()>"×"</button>
@@ -152,7 +210,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                         <summary>"Copilot findet nichts?"</summary>
                         <ul class="small">
                             <li>"Schau in Copilot unter deinem Namen: Steht dort „Premium“, kann Copilot Kalender, Mails und Teams lesen, solange der Schalter „Work IQ“ an ist."</li>
-                            <li>"Bei „Basic“ sieht Copilot deine Arbeitsdaten nicht. Dann nimm Copilot im neuen Outlook (kennt Postfach und Kalender) oder schreib am Ende des Prompts unter „Meine Stichpunkte“, was du an jedem Tag gemacht hast."</li>
+                            <li>"Bei „Basic“ sieht Copilot deine Arbeitsdaten nicht. Dann nimm Copilot in Outlook (im Web oder im neuen Outlook; kennt Postfach und Kalender, Teams-Chats meist nicht) oder schreib am Ende des Prompts unter „Meine Stichpunkte“, was du an jedem Tag gemacht hast."</li>
                             <li>"Arbeiten ohne Spur in Mails oder Kalender (Serverraum, Hardware, Konsole) kennt Copilot nicht. Die gehören in deine Stichpunkte."</li>
                             <li>"Fang jede Woche einen neuen Chat an. Ob du Copilot dafür nutzen darfst, klärst du am besten kurz mit deiner Ausbilderin oder deinem Ausbilder."</li>
                         </ul>
@@ -164,16 +222,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                     <textarea class="imp-text" class:dragging=move || drag.get() rows="8" spellcheck="false"
                         placeholder="Antwort von Copilot hier einfügen – am einfachsten mit dem Kopieren-Knopf an ihrem Codeblock. Der ganze Chat geht auch."
                         prop:value=move || text.get()
-                        on:input=move |ev| text.set(event_target_value(&ev))
-                        on:dragover=move |ev: web_sys::DragEvent| { ev.prevent_default(); drag.set(true); }
-                        on:dragleave=move |_| drag.set(false)
-                        on:drop=move |ev: web_sys::DragEvent| {
-                            drag.set(false);
-                            if let Some(f) = ev.data_transfer().and_then(|d| d.files()).and_then(|f| f.get(0)) {
-                                ev.prevent_default();
-                                load_file(f);
-                            }
-                        }></textarea>
+                        on:input=move |ev| text.set(event_target_value(&ev))></textarea>
                     <div class="imp-row">
                         <button class="btn small" on:click=move |_| { if let Some(i) = file_input.get() { i.click(); } }>"Datei wählen"</button>
                         <span class="muted small">"Text (.txt, .md) oder Word (.docx), auch per Ziehen"</span>
@@ -213,6 +262,9 @@ fn preview(
     let other = target != sel;
     let (y, k) = sel;
     let existing: usize = week.as_ref().map(|w| w.days.iter().map(|d| d.entries.len()).sum()).unwrap_or(0);
+    // auch Thema, Tagesarten und Notizen zaehlen als Vorhandenes
+    let has_content = week.as_ref().map(|w| !w.is_blank()).unwrap_or(false);
+    let own_topic = week.as_ref().map(|w| !w.topic_title.trim().is_empty() || !w.topic_text.trim().is_empty()).unwrap_or(false);
     let days = (0..5)
         .map(|i| {
             let date = de_short(day_date(target.0, target.1, i));
@@ -220,9 +272,10 @@ fn preview(
             let body = match &p.days[i] {
                 None => view! { <span class="muted small">"bleibt, wie er ist"</span> }.into_any(),
                 Some(d) => {
-                    let kind = d.kind.map(|k| k.label());
-                    let sum = cur_target.and_then(|t| import::day_sum_note(d, t));
                     let empty = d.entries.is_empty();
+                    // ein blosses "Betrieb" ohne Eintraege aendert nichts
+                    let kind = d.kind.filter(|k| !(empty && *k == DayKind::Betrieb)).map(|k| k.label());
+                    let sum = cur_target.and_then(|t| import::day_sum_note(d, t));
                     let hint = match d.kind {
                         _ if !empty => "",
                         Some(DayKind::Schule) => " Themen trägst du selbst ein",
@@ -276,10 +329,15 @@ fn preview(
             {(!notes.is_empty()).then(|| view! {
                 <ul class="imp-notes">{notes.into_iter().map(|n| view! { <li>{n}</li> }).collect_view()}</ul>
             })}
-            {(existing > 0 && !other).then(|| view! {
+            {(has_content && !other).then(|| view! {
                 <p class="small muted">{format!(
-                    "In KW {} {} schon {} {}. „Ergänzen“ behält alles und fügt nur Neues hinzu, „Ersetzen“ tauscht die Tage aus dem Import aus.",
-                    k, if existing == 1 { "steht" } else { "stehen" }, existing, if existing == 1 { "Eintrag" } else { "Einträge" }
+                    "{} „Ergänzen“ behält alles und fügt nur Neues hinzu{}. „Ersetzen“ tauscht die Tage aus dem Import aus und fragt vorher.",
+                    if existing > 0 {
+                        format!("In KW {} {} schon {} {}.", k, if existing == 1 { "steht" } else { "stehen" }, existing, if existing == 1 { "Eintrag" } else { "Einträge" })
+                    } else {
+                        format!("In KW {} steht schon etwas.", k)
+                    },
+                    if own_topic { ", dein Thema der Woche bleibt" } else { "" }
                 )}</p>
             })}
             <p class="imp-sign small">"Übernommen wird als Entwurf. Lies jeden Eintrag noch einmal und pass ihn an: Mit deiner Unterschrift bestätigst du, dass alles stimmt."</p>
@@ -288,7 +346,7 @@ fn preview(
                     view! { <span class="muted small">"Erst zur passenden Woche wechseln."</span> }.into_any()
                 } else if week.is_none() {
                     view! { <span class="muted small">"Woche wird geladen …"</span> }.into_any()
-                } else if existing > 0 {
+                } else if has_content {
                     view! {
                         <button class="btn primary" on:click=move |_| apply(Mode::Ergaenzen)>"Ergänzen"</button>
                         <button class="btn" on:click=move |_| apply(Mode::Ersetzen)>"Ersetzen"</button>

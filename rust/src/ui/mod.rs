@@ -106,6 +106,10 @@ fn install_global_handlers(ctx: Ctx) {
         if ctx.phase.get_untracked() != Phase::Ready {
             return;
         }
+        // Offenes Fenster (Import, Einstellungen): das entscheidet selbst
+        if crate::util::document().query_selector(".modal").ok().flatten().is_some() {
+            return;
+        }
         // In Eingabefeldern entscheidet das Feld selbst (Notiz-Editor)
         if let Some(t) = ev.target() {
             if let Ok(el) = t.dyn_into::<web_sys::Element>() {

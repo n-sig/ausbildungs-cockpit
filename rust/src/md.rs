@@ -152,10 +152,40 @@ pub fn md_dest(path: &str) -> String {
             '<' => o.push_str("%3C"),
             '>' => o.push_str("%3E"),
             '%' => o.push_str("%25"),
+            '#' => o.push_str("%23"),
+            '?' => o.push_str("%3F"),
             _ => o.push(c),
         }
     }
     o
+}
+
+/// Ziel in spitzen Klammern: nur was dort stoeren wuerde, kodieren.
+fn angle_dest(path: &str) -> String {
+    let mut o = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            '%' => o.push_str("%25"),
+            '#' => o.push_str("%23"),
+            '?' => o.push_str("%3F"),
+            '<' => o.push_str("%3C"),
+            '>' => o.push_str("%3E"),
+            _ => o.push(c),
+        }
+    }
+    o
+}
+
+/// Bereiche echter Links und Bilder (ohne Code-Bloecke, Inline-Code und Fliesstext).
+fn link_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut opts = Options::empty();
+    opts.insert(Options::ENABLE_TABLES);
+    opts.insert(Options::ENABLE_STRIKETHROUGH);
+    opts.insert(Options::ENABLE_TASKLISTS);
+    Parser::new_ext(text, opts)
+        .into_offset_iter()
+        .filter_map(|(ev, r)| matches!(ev, Event::Start(Tag::Link { .. }) | Event::Start(Tag::Image { .. })).then_some(r))
+        .collect()
 }
 
 /// Verweise `](ziel)` auf `old_path` in einer Notiz auf `new_path` umstellen.
@@ -182,15 +212,23 @@ pub fn rebase_links(text: &str, old_path: &str, new_path: &str) -> Option<String
     })
 }
 
-/// Alle Verweisziele `](ziel)` durchgehen; `f` bekommt das Ziel ohne `?`/`#`-Teil
-/// und gibt bei Bedarf ein neues (unkodiertes) Ziel zurueck.
+/// Alle Verweisziele `](ziel)` echter Links durchgehen; `f` bekommt das Ziel ohne `?`/`#`-Teil
+/// und gibt bei Bedarf ein neues (unkodiertes) Ziel zurueck. Code und Fliesstext bleiben unberuehrt.
 fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
+    if !text.contains("](") {
+        return None;
+    }
+    let ranges = link_ranges(text);
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     let mut changed = false;
     while let Some(i) = rest.find("](") {
+        let at = text.len() - rest.len() + i;
         out.push_str(&rest[..i + 2]);
         rest = &rest[i + 2..];
+        if !ranges.iter().any(|r| r.start <= at && at + 2 < r.end) {
+            continue;
+        }
         // Ziel lesen: <mit Leerzeichen> oder bis zum Leerraum bzw. zur schliessenden Klammer
         let lead = rest.len() - rest.trim_start_matches([' ', '\t']).len();
         let body = &rest[lead..];
@@ -223,8 +261,12 @@ fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
             continue;
         }
         let tail_start = dest.find(['?', '#']).unwrap_or(dest.len());
+        // reine Sprungmarke (#abschnitt) zeigt auf die Notiz selbst
+        if tail_start == 0 {
+            continue;
+        }
         let Some(target) = f(&dest[..tail_start]) else { continue };
-        let target = if angle { target } else { md_dest(&target) };
+        let target = if angle { angle_dest(&target) } else { md_dest(&target) };
         if target == dest[..tail_start] {
             continue;
         }
@@ -457,6 +499,26 @@ mod tests {
         assert_eq!(rebase_links(t, "03_Betrieb_Notizen/n.md", "03_Betrieb_Notizen/neu.md"), None);
         // Verweis auf sich selbst folgt dem neuen Namen
         assert_eq!(rebase_links("[ich](n.md)", "03_Betrieb_Notizen/n.md", "03_Betrieb_Notizen/neu.md").as_deref(), Some("[ich](neu.md)"));
+    }
+
+    #[test]
+    fn code_und_sprungmarken_bleiben() {
+        let (a, b) = ("03_Betrieb_Notizen/n.md", "02_Berufsschule/LF02/n.md");
+        // Sprungmarken und reine Abfragen zeigen auf die Notiz selbst
+        for t in ["- [VLAN](#vlan)", "[x](#)", "[x](?q=1)"] {
+            assert_eq!(rebase_links(t, a, b), None, "{}", t);
+            assert_eq!(rebase_links(t, a, "03_Betrieb_Notizen/neu.md"), None, "{}", t);
+        }
+        // Code-Bloecke, Inline-Code und Fliesstext sind keine Links
+        let t = "```python\nprint(ops[op](a, b))\n```\n\n`^[A-Z](\\d{3})$` und `![Beschreibung](bild.png)`\n\nSiehe [1](S. 5).\n\n    handlers[event](*args)\n";
+        assert_eq!(rebase_links(t, a, b), None);
+        // echter Link neben Code wird trotzdem umgestellt
+        let r = rebase_links("`[x](bild.png)` und [y](bild.png)", a, b).unwrap();
+        assert_eq!(r, "`[x](bild.png)` und [y](../../03_Betrieb_Notizen/bild.png)");
+        // # und ? im Dateinamen werden kodiert
+        let r = rewrite_links("[C#](C%23%20Grundlagen.md)", "02_Berufsschule", "02_Berufsschule/C# Grundlagen.md", "03_Betrieb_Notizen/C# Grundlagen.md").unwrap();
+        assert_eq!(r, "[C#](../03_Betrieb_Notizen/C%23%20Grundlagen.md)");
+        assert_eq!(resolve("02_Berufsschule", "../03_Betrieb_Notizen/C%23%20Grundlagen.md").as_deref(), Some("03_Betrieb_Notizen/C# Grundlagen.md"));
     }
 
     #[test]

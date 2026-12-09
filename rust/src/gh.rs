@@ -207,10 +207,14 @@ impl Gh {
     }
 
     /// sha einer Datei in einem bestimmten Commit (None = gibt es dort nicht).
+    /// sha einer Datei in einem bestimmten Commit; ein Ordner zaehlt als belegt ("tree").
     async fn sha_at(&self, path: &str, commit: &str) -> GhResult<Option<String>> {
         match self.call("GET", &format!("/contents/{}?ref={}", enc_path(path), commit), None).await {
             Ok(b) => {
                 let v: Value = serde_json::from_str(&b).map_err(|_| GhError::Other(0, "Datei unlesbar".into()))?;
+                if v.is_array() {
+                    return Ok(Some("tree".into()));
+                }
                 Ok(v["sha"].as_str().map(String::from))
             }
             Err(GhError::NotFound) => Ok(None),
@@ -218,9 +222,42 @@ impl Gh {
         }
     }
 
+    /// Stimmen die Erwartungen im Baum dieses Commits? Ein Abruf fuer alle Pfade.
+    async fn expectations_hold(&self, head: &str, tree: &str, expect: &[(String, Option<String>)]) -> GhResult<bool> {
+        if expect.is_empty() {
+            return Ok(true);
+        }
+        let t = self.json("GET", &format!("/git/trees/{}?recursive=1", tree), None).await?;
+        if t["truncated"].as_bool().unwrap_or(false) {
+            // sehr grosses Repo: einzeln nachsehen
+            for (p, s) in expect {
+                if self.sha_at(p, head).await? != *s {
+                    return Ok(false);
+                }
+            }
+            return Ok(true);
+        }
+        let items = t["tree"].as_array().cloned().unwrap_or_default();
+        let mut map = std::collections::HashMap::new();
+        for it in &items {
+            if let Some(p) = it["path"].as_str() {
+                map.insert(p.to_string(), it["sha"].as_str().unwrap_or("").to_string());
+            }
+        }
+        Ok(expect.iter().all(|(p, s)| match s {
+            Some(s) => map.get(p) == Some(s),
+            // muss frei sein: keine Datei und kein Ordner dieses Namens
+            None => {
+                let dir = format!("{}/", p);
+                !map.contains_key(p) && !map.keys().any(|k| k.starts_with(&dir))
+            }
+        }))
+    }
+
     /// Mehrere Aenderungen als EIN Commit (Umbenennen, Verschieben, Links anpassen).
-    /// `expect`: (Pfad, sha) - stimmt eine Datei nicht mehr, wird nichts geschrieben (Conflict).
-    pub async fn commit_changes(&self, branch: &str, changes: &[Change], expect: &[(String, String)], message: &str) -> GhResult<()> {
+    /// `expect`: (Pfad, Some(sha)) muss genau so da sein, (Pfad, None) muss frei sein.
+    /// Stimmt etwas nicht, wird nichts geschrieben (Conflict).
+    pub async fn commit_changes(&self, branch: &str, changes: &[Change], expect: &[(String, Option<String>)], message: &str) -> GhResult<()> {
         let mut entries = vec![];
         for c in changes {
             entries.push(match c {
@@ -236,14 +273,13 @@ impl Gh {
         for attempt in 0..3 {
             let r = self.json("GET", &format!("/git/ref/heads/{}", br), None).await?;
             let head = r["object"]["sha"].as_str().unwrap_or("").to_string();
-            for (p, s) in expect {
-                if self.sha_at(p, &head).await?.as_deref() != Some(s.as_str()) {
-                    return Err(GhError::Conflict);
-                }
-            }
             let c = self.json("GET", &format!("/git/commits/{}", head), None).await?;
+            let base = c["tree"]["sha"].as_str().unwrap_or("").to_string();
+            if !self.expectations_hold(&head, &base, expect).await? {
+                return Err(GhError::Conflict);
+            }
             let tree = self
-                .json("POST", "/git/trees", Some(json!({ "base_tree": c["tree"]["sha"], "tree": entries })))
+                .json("POST", "/git/trees", Some(json!({ "base_tree": base, "tree": entries })))
                 .await?;
             let commit = self
                 .json("POST", "/git/commits", Some(json!({ "message": message, "tree": tree["sha"], "parents": [head] })))

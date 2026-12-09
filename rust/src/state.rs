@@ -868,93 +868,119 @@ impl Ctx {
         }
     }
 
-    /// Viele Dateien lesen, mehrere gleichzeitig. Was nicht lesbar ist, fehlt im Ergebnis.
-    pub async fn read_many(&self, entries: Vec<FileEntry>) -> Vec<(FileEntry, Vec<u8>)> {
-        use std::{cell::RefCell, rc::Rc};
-        let Some(be) = self.be() else { return vec![] };
-        let out: Rc<RefCell<Vec<(FileEntry, Vec<u8>)>>> = Rc::new(RefCell::new(vec![]));
-        for chunk in entries.chunks(6) {
+    /// Viele Dateien lesen, mehrere gleichzeitig. Zurueck: gelesene Dateien und die Zahl der
+    /// Fehlschlaege. Inhalte bleiben nach sha im Zwischenspeicher (ein Blob aendert sich nie).
+    pub async fn read_many(&self, entries: Vec<FileEntry>) -> (Vec<(FileEntry, Vec<u8>)>, usize) {
+        use std::{
+            cell::{Cell, RefCell},
+            rc::Rc,
+        };
+        let Some(be) = self.be() else { return (vec![], entries.len()) };
+        let mut out = vec![];
+        let mut todo = vec![];
+        for e in entries {
+            match blob_cache_get(&e.sha) {
+                Some(b) => out.push((e, b)),
+                None => todo.push(e),
+            }
+        }
+        let got: Rc<RefCell<Vec<(FileEntry, Vec<u8>)>>> = Rc::new(RefCell::new(vec![]));
+        let failed = Rc::new(Cell::new(0usize));
+        for chunk in todo.chunks(6) {
             let all = js_sys::Array::new();
             for e in chunk {
-                let (be, e, out) = (be.clone(), e.clone(), out.clone());
+                let (be, e, got, failed) = (be.clone(), e.clone(), got.clone(), failed.clone());
                 all.push(&wasm_bindgen_futures::future_to_promise(async move {
-                    if let Ok(b) = be.read_entry(&e).await {
-                        out.borrow_mut().push((e, b));
+                    match be.read_entry(&e).await {
+                        Ok(b) => got.borrow_mut().push((e, b)),
+                        Err(_) => failed.set(failed.get() + 1),
                     }
                     Ok(wasm_bindgen::JsValue::UNDEFINED)
                 }));
             }
             let _ = wasm_bindgen_futures::JsFuture::from(js_sys::Promise::all(&all)).await;
         }
-        let v = out.borrow().clone();
-        v
+        let fresh: Vec<(FileEntry, Vec<u8>)> = got.borrow_mut().drain(..).collect();
+        for (e, b) in fresh {
+            blob_cache_put(&e.sha, &b);
+            out.push((e, b));
+        }
+        (out, failed.get())
     }
 
     /// Datei umbenennen oder verschieben - als EIN Commit, ohne sie herunterzuladen.
-    /// Verweise `](...)` in Textnotizen auf die Datei werden mit angepasst.
-    /// Ok(Anzahl angepasster Notizen).
+    /// Verweise auf die Datei in Markdown-Notizen werden mit angepasst, eine verschobene
+    /// Notiz nimmt ihre eigenen relativen Verweise mit. Ok(Anzahl angepasster Notizen).
     pub async fn move_file(&self, old: &str, new: &str, msg: &str) -> Result<usize, String> {
         let be = self.be().ok_or_else(|| GhError::Network.text())?;
         let entry = self.file(old).ok_or("Die Datei gibt es nicht mehr. Lade die Seite neu.")?;
         if old == new {
             return Ok(0);
         }
-        if self.path_exists(new) && old.to_lowercase() != new.to_lowercase() {
+        // Ziel belegt? Auch Gross-/Kleinschreibung (Windows) und gleichnamige Ordner
+        let (nl, nd) = (new.to_lowercase(), format!("{}/", new.to_lowercase()));
+        let taken = self.files.with_untracked(|f| {
+            f.iter().any(|e| {
+                let l = e.path.to_lowercase();
+                e.path != old && (l == nl || l.starts_with(&nd))
+            })
+        });
+        if taken {
             return Err("Eine Datei mit diesem Namen gibt es dort schon.".into());
         }
-        // Textnotizen, die auf die Datei zeigen koennten
+        let is_md = |p: &str| p.to_lowercase().ends_with(".md");
         let candidates: Vec<FileEntry> = self.files.with_untracked(|f| {
             f.iter()
-                .filter(|e| e.path != old && crate::ui::notes::is_note(&e.path) && e.size < 300_000)
-                .filter(|e| {
-                    let l = e.path.to_lowercase();
-                    l.ends_with(".md") || l.ends_with(".txt")
-                })
+                .filter(|e| e.path != old && crate::ui::notes::is_note(&e.path) && e.size < 300_000 && is_md(&e.path))
                 .cloned()
                 .collect()
         });
-        // Eine Textnotiz nimmt ihre eigenen relativen Verweise mit in den neuen Ordner
-        let lower = old.to_lowercase();
-        let own_text = (lower.ends_with(".md") || lower.ends_with(".txt")) && entry.size < 300_000;
         let mut moved = crate::fs::Change::Keep { path: new.to_string(), sha: entry.sha.clone() };
-        if own_text {
-            match be.read(old).await {
-                Ok(Some((bytes, sha))) if sha == entry.sha => {
-                    if let Some(t) = String::from_utf8(bytes).ok().and_then(|t| crate::md::rebase_links(&t, old, new)) {
-                        moved = crate::fs::Change::Put { path: new.to_string(), bytes: t.into_bytes() };
-                    }
-                }
-                Ok(_) => {
-                    spawn_local({
-                        let ctx = *self;
-                        async move { ctx.refresh().await }
-                    });
-                    return Err("Die Notiz wurde inzwischen woanders geändert. Die Liste ist neu geladen, versuch es noch einmal.".into());
-                }
-                Err(e) => return Err(e.text()),
+        if is_md(old) && entry.size < 300_000 {
+            let (own, failed) = self.read_many(vec![entry.clone()]).await;
+            if failed > 0 {
+                return Err("Die Notiz ließ sich nicht lesen. Es wurde nichts geändert, versuch es gleich noch einmal.".into());
+            }
+            if let Some(t) = own.into_iter().next().and_then(|(_, b)| String::from_utf8(b).ok()).and_then(|t| crate::md::rebase_links(&t, old, new)) {
+                moved = crate::fs::Change::Put { path: new.to_string(), bytes: t.into_bytes() };
             }
         }
         let mut changes = vec![moved, crate::fs::Change::Delete { path: old.to_string() }];
-        let mut expect = vec![(old.to_string(), entry.sha.clone())];
-        for (e, bytes) in self.read_many(candidates).await {
+        // die Datei muss noch so da sein, das Ziel frei
+        let mut expect = vec![(old.to_string(), Some(entry.sha.clone())), (new.to_string(), None)];
+        let (read, failed) = self.read_many(candidates).await;
+        if failed > 0 {
+            return Err(format!(
+                "{} ließ{} sich nicht prüfen. Es wurde nichts geändert, versuch es gleich noch einmal.",
+                if failed == 1 { "Eine Notiz".to_string() } else { format!("{} Notizen", failed) },
+                if failed == 1 { "" } else { "en" }
+            ));
+        }
+        for (e, bytes) in read {
             let Ok(text) = String::from_utf8(bytes) else { continue };
             let dir = e.path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
             if let Some(t) = crate::md::rewrite_links(&text, dir, old, new) {
                 changes.push(crate::fs::Change::Put { path: e.path.clone(), bytes: t.into_bytes() });
-                expect.push((e.path.clone(), e.sha.clone()));
+                expect.push((e.path.clone(), Some(e.sha.clone())));
             }
         }
         let n = changes.len() - 2;
         match be.commit(&changes, &expect, msg).await {
             Ok(()) => {
-                if let Ok(list) = be.list().await {
-                    self.files.set(list);
-                } else {
-                    self.files.update(|f| {
-                        if let Some(e) = f.iter_mut().find(|e| e.path == old) {
-                            e.path = new.to_string();
-                        }
-                    });
+                match be.list().await {
+                    Ok(list) => self.files.set(list),
+                    Err(_) => {
+                        self.files.update(|f| {
+                            if let Some(e) = f.iter_mut().find(|e| e.path == old) {
+                                e.path = new.to_string();
+                            }
+                        });
+                        // geaenderte Notizen haben neue shas: Liste spaeter neu laden
+                        spawn_local({
+                            let ctx = *self;
+                            async move { ctx.refresh().await }
+                        });
+                    }
                 }
                 Ok(n)
             }
@@ -963,7 +989,7 @@ impl Ctx {
                     let ctx = *self;
                     async move { ctx.refresh().await }
                 });
-                Err("Die Datei oder eine Notiz mit Verweis darauf wurde inzwischen woanders geändert. Die Liste ist neu geladen, versuch es noch einmal.".into())
+                Err("Die Datei, das Ziel oder eine Notiz mit Verweis darauf wurde inzwischen woanders geändert. Die Liste ist neu geladen, versuch es noch einmal.".into())
             }
             Err(e) => Err(e.text()),
         }
@@ -1023,4 +1049,30 @@ pub fn load_auth() -> Option<Auth> {
 
 pub fn save_auth(a: &Auth) {
     ls_set_json(AUTH_KEY, a);
+}
+
+// Zwischenspeicher fuer Notiztexte nach sha (Umbenennen/Verschieben liest sonst jedes Mal alle Notizen)
+thread_local! {
+    static BLOBS: std::cell::RefCell<(usize, std::collections::HashMap<String, Vec<u8>>)> = Default::default();
+}
+const BLOB_CACHE_MAX: usize = 16_000_000;
+
+fn blob_cache_get(sha: &str) -> Option<Vec<u8>> {
+    BLOBS.with(|c| c.borrow().1.get(sha).cloned())
+}
+
+fn blob_cache_put(sha: &str, bytes: &[u8]) {
+    if sha.is_empty() || bytes.len() > 300_000 {
+        return;
+    }
+    BLOBS.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.0 + bytes.len() > BLOB_CACHE_MAX {
+            c.1.clear();
+            c.0 = 0;
+        }
+        if c.1.insert(sha.to_string(), bytes.to_vec()).is_none() {
+            c.0 += bytes.len();
+        }
+    });
 }

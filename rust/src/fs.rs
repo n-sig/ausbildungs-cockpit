@@ -123,13 +123,20 @@ impl Backend {
     }
 
     /// Mehrere Aenderungen auf einmal (auf GitHub als ein Commit).
-    pub async fn commit(&self, changes: &[Change], expect: &[(String, String)], message: &str) -> GhResult<()> {
+    pub async fn commit(&self, changes: &[Change], expect: &[(String, Option<String>)], message: &str) -> GhResult<()> {
         match self {
             Backend::Gh { gh, branch } => gh.commit_changes(branch, changes, expect, message).await,
             Backend::Local => {
                 let res = with_local(|m| {
                     for (p, s) in expect {
-                        if m.get(p).map(|b| local_sha(b)).as_deref() != Some(s.as_str()) {
+                        let ok = match s {
+                            Some(s) => m.get(p).map(|b| local_sha(b)).as_deref() == Some(s.as_str()),
+                            None => {
+                                let dir = format!("{}/", p);
+                                !m.contains_key(p) && !m.keys().any(|k| k.starts_with(&dir))
+                            }
+                        };
+                        if !ok {
                             return Err(GhError::Conflict);
                         }
                     }

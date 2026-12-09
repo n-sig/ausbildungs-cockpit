@@ -61,18 +61,35 @@ const WEEKDAYS: [(&str, &str); 7] = [
 // Lesen
 // ---------------------------------------------------------------------------
 
+/// Kopf des letzten Prompt-Abschnitts: wer den ganzen Chat kopiert, hat davor den Prompt.
+const PROMPT_TAIL: &str = "MEINE STICHPUNKTE (haben Vorrang";
+
 /// Den relevanten Teil herausschneiden: den Codeblock mit der Woche, ab der Kennzeile.
 fn relevant(text: &str) -> String {
-    let t = text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " ");
+    let mut t = text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " ");
+    // ganzer Chat kopiert: den Prompt samt Beispiel weglassen, wenn danach eine Antwort kommt
+    if let Some(i) = t.rfind(PROMPT_TAIL) {
+        if t[i..].to_ascii_uppercase().contains(MARKER) {
+            t = t[i..].to_string();
+        }
+    }
     let mut body = t.clone();
     if t.contains("```") {
         let parts: Vec<&str> = t.split("```").collect();
-        // ungerade Teile liegen in Codebloecken; den letzten mit Woche nehmen
-        // (wer den ganzen Chat kopiert, hat vorne das Beispiel aus dem Prompt)
-        if let Some(block) = parts.iter().skip(1).step_by(2).rev().find(|b| {
-            let l = b.to_lowercase();
-            l.contains(&MARKER.to_lowercase()) || l.lines().any(|x| weekday_head(x).is_some())
-        }) {
+        // ungerade Teile liegen in Codebloecken
+        let blocks: Vec<&str> = parts.iter().skip(1).step_by(2).copied().collect();
+        let marker = |b: &&str| b.to_ascii_uppercase().contains(MARKER);
+        let days = |b: &&str| b.lines().any(|x| weekday_head(x).is_some());
+        let entries = |b: &&str| b.lines().any(|x| strip_bullet(x).is_some() || x.contains('|'));
+        // am liebsten der letzte Block mit Kennzeile, der nicht das Beispiel ist
+        let pick = blocks
+            .iter()
+            .rev()
+            .find(|b| marker(b) && !b.contains(EXAMPLE_TITLE))
+            .or_else(|| blocks.iter().rev().find(|b| marker(b)))
+            .or_else(|| blocks.iter().rev().find(|b| days(b) && entries(b)))
+            .or_else(|| blocks.iter().rev().find(|b| days(b)));
+        if let Some(block) = pick {
             // erste Zeile ist die Sprache (```text)
             body = match block.split_once('\n') {
                 Some((first, rest)) if !first.trim().contains(' ') && weekday_head(first).is_none() => rest.to_string(),
@@ -80,8 +97,8 @@ fn relevant(text: &str) -> String {
             };
         }
     }
-    let upper = body.to_uppercase();
-    if let Some(i) = upper.find(MARKER) {
+    // ASCII-Grossschreibung: die Byte-Positionen bleiben gleich
+    if let Some(i) = body.to_ascii_uppercase().find(MARKER) {
         let line_start = body[..i].rfind('\n').map(|p| p + 1).unwrap_or(0);
         body = body[line_start..].to_string();
     }
@@ -117,8 +134,9 @@ fn weekday_head(line: &str) -> Option<(usize, String)> {
     if strip_bullet(line).is_some() {
         return None;
     }
-    let c = clean(line).trim_start_matches(['[', '(']).to_string();
-    let l = c.to_lowercase();
+    // "| Montag | ... |" aus Tabellen; ASCII-Kleinschreibung, damit die Byte-Positionen stimmen
+    let c = clean(line).trim_start_matches(['[', '(', '|', ' ']).to_string();
+    let l = c.to_ascii_lowercase();
     for (i, (long, short)) in WEEKDAYS.iter().enumerate() {
         let rest = if let Some(r) = l.strip_prefix(long) {
             r
@@ -154,6 +172,9 @@ fn kind_in(s: &str) -> Option<DayKind> {
 /// "7,75" / "2.5" / "1:30" mit Einheit h, Std., Stunden oder min -> Stunden. Ohne Einheit: None.
 fn hours_with_unit(s: &str) -> Option<f64> {
     let t = s.trim().trim_matches(['(', ')', '[', ']', '*', ' ']).to_lowercase();
+    if let Some(v) = compound_hours(&t) {
+        return Some(v);
+    }
     let units: [(&str, f64); 8] = [
         ("stunden", 1.0),
         ("stunde", 1.0),
@@ -181,6 +202,32 @@ fn hours_with_unit(s: &str) -> Option<f64> {
     None
 }
 
+const H_UNITS: [&str; 5] = ["h", "std", "std.", "stunde", "stunden"];
+const M_UNITS: [&str; 3] = ["min", "min.", "minuten"];
+
+/// "2 h 30 min", "3 Std. 15 Min.", "2h30min" -> Stunden
+fn compound_hours(t: &str) -> Option<f64> {
+    let mut spaced = String::new();
+    let mut prev: Option<char> = None;
+    for ch in t.chars() {
+        if let Some(p) = prev {
+            if (p.is_ascii_digit() && ch.is_alphabetic()) || (p.is_alphabetic() && ch.is_ascii_digit()) {
+                spaced.push(' ');
+            }
+        }
+        spaced.push(ch);
+        prev = Some(ch);
+    }
+    let w: Vec<&str> = spaced.split_whitespace().collect();
+    if w.len() != 4 || !H_UNITS.contains(&w[1]) || !M_UNITS.contains(&w[3]) {
+        return None;
+    }
+    let h: f64 = w[0].replace(',', ".").parse().ok()?;
+    let m: f64 = w[2].parse().ok()?;
+    let v = h + m / 60.0;
+    (v > 0.0 && v <= 24.0 && m < 60.0).then_some((v * 100.0).round() / 100.0)
+}
+
 /// Eintragszeile zerlegen: (Text, Stunden). Erkennt "2,5 h | Text", "Text | 2,5 h",
 /// "2,5 h: Text", "Text (2,5 h)", "Text – 2,5 h".
 fn entry_line(line: &str) -> (String, Option<f64>) {
@@ -196,18 +243,43 @@ fn entry_line(line: &str) -> (String, Option<f64>) {
             return (text, h);
         }
         // "? h | Text": Platzhalter statt Stunden
-        if parts.len() >= 2 && parts[0].chars().count() <= 8 && (parts[0].contains('?') || parts[0].to_lowercase().ends_with('h')) {
+        if parts.len() >= 2 && parts[0].chars().count() <= 8 && parts[0].contains('?') {
             return (parts[1..].join(" – "), None);
         }
     }
+    // Zellen ohne Stunden: wie eine Zeile mit Gedankenstrichen weiterlesen
+    let joined;
+    let l = if l.contains('|') {
+        joined = l.split('|').map(str::trim).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" – ");
+        joined.as_str()
+    } else {
+        l
+    };
     // Stunden vorne: Zahl + Einheit, dann Trenner
     let n = l.chars().take_while(|c| c.is_ascii_digit() || matches!(c, ',' | '.' | ':' | '(' | '[')).count();
     if n > 0 {
         let rest = &l[l.char_indices().nth(n).map(|(i, _)| i).unwrap_or(l.len())..];
         let unit: String = rest.trim_start().chars().take_while(|c| c.is_alphabetic() || *c == '.').collect();
         let cand = format!("{}{}", &l[..l.len() - rest.len()], unit);
-        if let Some(h) = hours_with_unit(&cand) {
-            let after = rest.trim_start()[unit.len()..].trim_start_matches([')', ']', ' ', ':', '|', '-', '–', '—', ',']);
+        let after_unit = &rest.trim_start()[unit.len()..];
+        // "24h-Test" ist keine Stundenangabe
+        let bounded = after_unit.is_empty() || after_unit.starts_with(|c: char| c.is_whitespace() || matches!(c, ':' | '|' | ')' | ']' | ','));
+        if let Some(mut h) = hours_with_unit(&cand).filter(|_| bounded) {
+            let mut after = after_unit.trim_start_matches([')', ']', ' ', ':', '|', '-', '–', '—', ',']);
+            // "2 h 30 min Doku"
+            let n2 = after.chars().take_while(|c| c.is_ascii_digit()).count();
+            if n2 > 0 {
+                let r2 = after[n2..].trim_start();
+                let u2: String = r2.chars().take_while(|c| c.is_alphabetic() || *c == '.').collect();
+                let tail = &r2[u2.len()..];
+                if M_UNITS.contains(&u2.to_lowercase().as_str()) && (tail.is_empty() || tail.starts_with(|c: char| c.is_whitespace() || matches!(c, ':' | '|' | ')' | ']' | ','))) {
+                    let m: f64 = after[..n2].parse().unwrap_or(0.0);
+                    if m < 60.0 {
+                        h = ((h + m / 60.0) * 100.0).round() / 100.0;
+                        after = tail.trim_start_matches([')', ']', ' ', ':', '|', '-', '–', '—', ',']);
+                    }
+                }
+            }
             return (after.trim().to_string(), Some(h));
         }
     }
@@ -225,6 +297,13 @@ fn entry_line(line: &str) -> (String, Option<f64>) {
             if let Some(h) = hours_with_unit(b) {
                 return (a.trim().to_string(), Some(h));
             }
+        }
+    }
+    // "Doku 2 h 30 min"
+    let w: Vec<&str> = l.rsplitn(5, ' ').collect();
+    if w.len() == 5 {
+        if let Some(h) = compound_hours(&format!("{} {} {} {}", w[3], w[2], w[1], w[0]).to_lowercase()) {
+            return (w[4].trim().trim_end_matches([':', '-', '–', ',']).trim().to_string(), Some(h));
         }
     }
     // "Monitor getauscht 1 h"
@@ -307,6 +386,12 @@ fn sensitive(text: &str) -> Option<&'static str> {
     if ip {
         return Some("eine IP-Adresse");
     }
+    if l.contains("http://") || l.contains("https://") || l.contains("www.") {
+        return Some("einen Link");
+    }
+    if l.contains("\\\\") || l.split_whitespace().any(|w| w.len() > 3 && w.as_bytes()[1] == b':' && w.as_bytes()[2] == b'\\') {
+        return Some("einen Datei- oder Freigabepfad");
+    }
     if l.split_whitespace().any(|w| {
         let w = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '@' && c != '.');
         w.contains('@') && w.rsplit_once('@').map(|(a, d)| !a.is_empty() && d.contains('.')).unwrap_or(false)
@@ -325,6 +410,114 @@ fn short(s: &str) -> String {
     }
 }
 
+/// Quellenverweise wie "[1]" oder "[^2]" am Ende entfernen (Copilot haengt sie gern an).
+fn strip_citations(s: &str) -> String {
+    let mut t = s.trim_end().to_string();
+    loop {
+        let Some(open) = t.rfind('[') else { break };
+        let inner = &t[open + 1..];
+        let Some(inner) = inner.strip_suffix(']') else { break };
+        let inner = inner.trim_start_matches('^');
+        if inner.is_empty() || !inner.chars().all(|c| c.is_ascii_digit()) {
+            break;
+        }
+        t.truncate(open);
+        t = t.trim_end().to_string();
+    }
+    t
+}
+
+/// Ist das nur eine Tagesart ("Berufsschule", "(Urlaub)", "Schule – Lernfeld 3")?
+fn kind_only(c: &str) -> Option<DayKind> {
+    if c.split_whitespace().count() > 4 || entry_line(c).1.is_some() {
+        return None;
+    }
+    kind_in(c)
+}
+
+/// Datumsangaben (30.11.2026, 30.11.) aus einem Text entfernen.
+fn strip_dates(s: &str) -> String {
+    s.split_whitespace()
+        .filter(|w| {
+            let t = w.trim_matches(|c: char| !c.is_ascii_digit());
+            !(t.contains('.') && t.chars().all(|c| c.is_ascii_digit() || c == '.') && date_in_line(t, Some(2000)).is_some())
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Rest einer Tageszeile: (Tagesart, Text fuer einen Eintrag). Word-Tabellen bringen den
+/// ersten Eintrag in derselben Zeile mit ("Montag | Konten angelegt | 2,5 h"), knappe Antworten auch.
+fn split_head(rest: &str) -> (Option<DayKind>, String) {
+    let sep = |ch: char| ch.is_whitespace() || matches!(ch, ':' | '-' | '–' | '—' | ',' | '(' | ')' | '[' | ']' | '|');
+    if rest.contains('|') {
+        let mut kind = None;
+        let mut keep = vec![];
+        for cell in rest.split('|') {
+            let c = strip_dates(cell);
+            let c = c.trim_matches(sep).trim_end_matches('.');
+            if c.is_empty() {
+                continue;
+            }
+            if let Some(k) = kind_only(c) {
+                kind = kind.or(Some(k));
+                continue;
+            }
+            keep.push(c.to_string());
+        }
+        return (kind, keep.join(" | "));
+    }
+    let c = strip_dates(rest);
+    let c = c.trim_matches(sep);
+    (kind_in(c), c.to_string())
+}
+
+/// Tabellen-Trennzeile oder Kopfzeile ("|---|---|", "Tag | Tätigkeit | Stunden")?
+fn table_noise(c: &str) -> bool {
+    if !c.contains('|') && !c.starts_with("---") {
+        return false;
+    }
+    if c.chars().all(|ch| matches!(ch, '|' | '-' | ':' | ' ' | '–')) {
+        return true;
+    }
+    let heads = ["tag", "wochentag", "datum", "tätigkeit", "taetigkeit", "tätigkeiten", "beschreibung", "stunden", "std", "std.", "dauer", "h", "tagesart", "art", "zeit"];
+    c.split('|').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).all(|x| heads.contains(&x.as_str()))
+}
+
+/// Eine Eintragszeile fuer Tag `i` aufnehmen (gemeinsam fuer Aufzaehlungen und Tageszeilen).
+fn take_entry(p: &mut Parsed, i: usize, item: &str, open_days: &mut Vec<&'static str>, no_hours: &mut Vec<String>) {
+    let (text, hours) = entry_line(item);
+    let t = strip_citations(text.trim().trim_matches(['"', '„', '“']).trim());
+    let t = t.trim().to_string();
+    let lt = t.to_lowercase();
+    let day = p.days[i].get_or_insert_with(ImportDay::default);
+    // Platzhalter bei freien Tagen
+    if t.is_empty() || ["–", "-", "—", "keine einträge", "keine", "frei"].contains(&lt.as_str()) {
+        return;
+    }
+    // nur die Tagesart ("Urlaub", "Berufsschule")
+    if let Some(k) = DayKind::from_str(&lt).filter(|k| k.label().to_lowercase() == lt || lt == "berufsschule") {
+        day.kind = Some(k);
+        return;
+    }
+    // "OFFEN" als Platzhalter, aber nicht "Offene Tickets abgearbeitet"
+    if hours.is_none() && lt.strip_prefix("offen").map(|r| !r.starts_with(char::is_alphabetic)).unwrap_or(false) {
+        open_days.push(DAY_NAMES[i]);
+        return;
+    }
+    if hours.is_none() {
+        no_hours.push(format!("{}: „{}“", DAY_NAMES[i], short(&t)));
+    }
+    if let Some(what) = sensitive(&t) {
+        p.notes.push(format!("{} enthält vielleicht {}: „{}“. Gehört so nicht ins Berichtsheft.", DAY_NAMES[i], what, short(&t)));
+    }
+    if t.chars().count() > 200 {
+        p.notes.push(format!("{}: Ein Eintrag ist sehr lang ({} Zeichen). Kürzer ist besser lesbar.", DAY_NAMES[i], t.chars().count()));
+    }
+    let day = p.days[i].get_or_insert_with(ImportDay::default);
+    day.entries.push((t, hours.unwrap_or(0.0)));
+}
+
 /// Text lesen. Err = darin ist keine Woche zu erkennen.
 pub fn parse(text: &str) -> Result<Parsed, String> {
     let body = relevant(text);
@@ -336,15 +529,19 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
     let mut in_topic = false;
     let mut topic: Vec<String> = vec![];
     let mut no_hours = vec![];
-    let mut open_days: Vec<&str> = vec![];
+    let mut open_days: Vec<&'static str> = vec![];
     let mut saw_end = false;
-    let has_marker = body.to_uppercase().contains(MARKER);
+    let has_marker = body.to_ascii_uppercase().contains(MARKER);
     for raw in body.lines() {
         let c = clean(raw);
         let up = c.to_uppercase();
-        if up == "ENDE" || up.starts_with("ENDE ") || up.starts_with(&format!("{} ENDE", MARKER)) {
+        // Ende nur bei "ENDE" (gross), nicht bei "Ende der Woche ..."
+        if c.trim_end_matches(['.', ':', '!']) == "ENDE" || c.starts_with("ENDE ") || up.starts_with(&format!("{} ENDE", MARKER)) {
             saw_end = true;
             break;
+        }
+        if table_noise(&c) {
+            continue;
         }
         let before_days = p.day_count() == 0 && !in_topic;
         if up.starts_with(MARKER) || (before_days && (up.starts_with("KW") || up.starts_with("KALENDERWOCHE"))) {
@@ -365,7 +562,8 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
             let rest = c[k.len()..].trim_start_matches(|ch: char| ch == ':' || ch == '-' || ch == '–' || ch.is_whitespace());
             let rest = if rest.starts_with('(') { rest.split_once(')').map(|(_, r)| r).unwrap_or("") } else { rest };
             let title = rest.trim_start_matches([':', ' ', '-', '–']).trim();
-            if !title.is_empty() {
+            // "THEMA: OFFEN" heisst: kein Thema gefunden
+            if !title.is_empty() && !["offen", "?", "-", "–", "keins", "keines"].contains(&title.to_lowercase().as_str()) {
                 p.topic_title = Some(title.to_string());
             }
             in_topic = true;
@@ -373,25 +571,37 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
             continue;
         }
         if in_topic {
-            let t = raw.trim_end();
-            if p.topic_title.is_none() && topic.is_empty() {
-                if let Some(r) = clean(t).strip_prefix("Titel:") {
-                    p.topic_title = Some(r.trim().to_string());
+            // eine richtige Tageszeile beendet das Thema ("Thema: Subnetting" stand nur unter einem Tag)
+            let day_line = weekday_head(raw).map(|(_, r)| r.contains('|') || date_in_line(&r, Some(2000)).is_some()).unwrap_or(false);
+            if day_line {
+                in_topic = false;
+            } else {
+                let t = raw.trim_end();
+                // Belege und Fragen nach dem Thema gehoeren nicht mehr dazu
+                if !raw.starts_with([' ', '\t']) && (lc.starts_with("belege") || lc.starts_with("offene fragen") || lc.starts_with("quellen")) {
+                    saw_end = true;
+                    break;
+                }
+                if p.topic_title.is_none() && topic.is_empty() {
+                    if let Some(r) = clean(t).strip_prefix("Titel:") {
+                        p.topic_title = Some(r.trim().to_string());
+                        continue;
+                    }
+                }
+                if t.trim().is_empty() && topic.is_empty() {
                     continue;
                 }
-            }
-            if t.trim().is_empty() && topic.is_empty() {
+                topic.push(t.trim_start_matches('>').trim_start_matches(' ').replace("**", ""));
                 continue;
             }
-            topic.push(t.trim_start_matches('>').trim_start_matches(' ').replace("**", ""));
-            continue;
         }
         if let Some((i, rest)) = weekday_head(raw) {
             weekend = i >= 5;
             cur = if weekend { None } else { Some(i) };
             if let Some(i) = cur {
+                let (kind, content) = split_head(&rest);
                 let day = p.days[i].get_or_insert_with(ImportDay::default);
-                if let Some(k) = kind_in(&rest) {
+                if let Some(k) = kind {
                     day.kind = Some(k);
                 }
                 if first_date.is_none() {
@@ -400,6 +610,15 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                         first_date = Some((i, d));
                     }
                 }
+                if content.chars().any(char::is_alphabetic) {
+                    if rest.contains('|') || entry_line(&content).1.is_some() {
+                        take_entry(&mut p, i, &content, &mut open_days, &mut no_hours);
+                    } else if kind.is_none() {
+                        p.notes.push(format!("Text in der Zeile „{}“ nicht übernommen: „{}“", DAY_NAMES[i], short(&content)));
+                    }
+                }
+            } else if weekend && rest.contains('|') && split_head(&rest).1.chars().any(char::is_alphabetic) {
+                p.notes.push(format!("Einträge am Wochenende werden nicht übernommen: „{}“", short(&c)));
             }
             continue;
         }
@@ -413,36 +632,14 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
             continue;
         }
         let item = strip_bullet(raw).unwrap_or(raw);
-        let (text, hours) = entry_line(item);
-        let t = text.trim().trim_matches(['"', '„', '“']).trim().to_string();
-        let lt = t.to_lowercase();
-        let day = p.days[i].get_or_insert_with(ImportDay::default);
-        // Platzhalter bei freien Tagen
-        if t.is_empty() || ["–", "-", "—", "keine einträge", "keine", "frei"].contains(&lt.as_str()) {
-            continue;
-        }
-        if DayKind::from_str(&lt).map(|k| k.label().to_lowercase() == lt && k.is_absence()).unwrap_or(false) {
-            day.kind = DayKind::from_str(&lt).or(day.kind);
-            continue;
-        }
-        if lt.starts_with("offen") {
-            open_days.push(DAY_NAMES[i]);
-            continue;
-        }
-        if hours.is_none() {
-            no_hours.push(format!("{}: „{}“", DAY_NAMES[i], short(&t)));
-        }
-        if let Some(what) = sensitive(&t) {
-            p.notes.push(format!("{} enthält vielleicht {}: „{}“. Gehört so nicht ins Berichtsheft.", DAY_NAMES[i], what, short(&t)));
-        }
-        if t.chars().count() > 200 {
-            p.notes.push(format!("{}: Ein Eintrag ist sehr lang ({} Zeichen). Kürzer ist besser lesbar.", DAY_NAMES[i], t.chars().count()));
-        }
-        day.entries.push((t, hours.unwrap_or(0.0)));
+        take_entry(&mut p, i, item, &mut open_days, &mut no_hours);
     }
     // Thema: Leerzeilen am Ende weg, Absaetze behalten
     while topic.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
         topic.pop();
+    }
+    if topic.len() == 1 && ["offen", "?", "-", "–"].contains(&topic[0].trim().to_lowercase().as_str()) {
+        topic.clear();
     }
     if !topic.is_empty() {
         p.topic_text = Some(topic.join("\n"));
@@ -495,6 +692,13 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
         (None, Some(fd)) => Some(fd),
         (None, None) => None,
     };
+    // KW 53 gibt es nicht in jedem Jahr
+    if let Some((y, kw)) = p.week {
+        if kw > weeks_in_year(y) {
+            p.notes.push(format!("KW {} gibt es {} nicht.", kw, y));
+            p.week = from_date.filter(|w| *w != (y, kw));
+        }
+    }
     Ok(p)
 }
 
@@ -521,7 +725,7 @@ pub fn resolve_week(p: &Parsed, kw_hint: Option<u32>, fallback: (i32, u32)) -> (
 
 /// KW ohne Jahr aus dem Text (fuer resolve_week)
 pub fn kw_hint(text: &str) -> Option<u32> {
-    relevant(text).lines().find_map(|l| {
+    relevant(text).lines().take_while(|l| weekday_head(l).is_none()).find_map(|l| {
         let u = clean(l).to_uppercase();
         (u.starts_with(MARKER) || u.starts_with("KW") || u.starts_with("KALENDERWOCHE")).then(|| kw_in(&clean(l)).map(|k| k.1)).flatten()
     })
@@ -544,8 +748,9 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
         match mode {
             Mode::Ersetzen => {
                 if d.entries.is_empty() {
-                    // "Dienstag | Schule" ohne Eintraege: Themen traegt man selbst ein, die bleiben
-                    if let Some(k) = d.kind {
+                    // "Dienstag | Schule" ohne Eintraege: Themen traegt man selbst ein, die bleiben.
+                    // Ein blosses "Betrieb" (OFFEN) sagt nichts und aendert den Tag nicht.
+                    if let Some(k) = d.kind.filter(|k| *k != DayKind::Betrieb) {
                         day.kind = k;
                         if k.is_absence() {
                             day.entries.clear();
@@ -571,6 +776,7 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
             }
         }
     }
+    // Thema der Woche: Ergaenzen fuellt nur Leeres, Ersetzen ueberschreibt (die Vorschau fragt vorher)
     if let Some(t) = &p.topic_title {
         if mode == Mode::Ersetzen || w.topic_title.trim().is_empty() {
             w.topic_title = t.clone();
@@ -579,12 +785,24 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
     if let Some(t) = &p.topic_text {
         if mode == Mode::Ersetzen || w.topic_text.trim().is_empty() {
             w.topic_text = t.clone();
-        } else if !norm(&w.topic_text).contains(&norm(t)) {
-            w.topic_text = format!("{}\n\n{}", w.topic_text.trim_end(), t);
         }
     }
     w.status = Status::Entwurf;
     w
+}
+
+/// Wuerde "Ersetzen" ein vorhandenes, anderes Thema der Woche ueberschreiben?
+pub fn topic_replaced(week: &Week, p: &Parsed) -> bool {
+    let differs = |cur: &str, new: &Option<String>| new.as_ref().map(|n| !cur.trim().is_empty() && norm(cur) != norm(n)).unwrap_or(false);
+    differs(&week.topic_title, &p.topic_title) || differs(&week.topic_text, &p.topic_text)
+}
+
+/// Bringt der Import beim Ergaenzen nichts Neues? (Status und Zeitstempel zaehlen nicht)
+pub fn changes_nothing(before: &Week, after: &Week) -> bool {
+    let mut a = after.clone();
+    a.status = before.status;
+    a.updated = before.updated.clone();
+    &a == before
 }
 
 /// Tage, an denen "Ersetzen" vorhandene Eintraege wegnimmt (fuer die Rueckfrage).
@@ -601,6 +819,37 @@ pub fn replaced_days(week: &Week, p: &Parsed) -> Vec<usize> {
 // ---------------------------------------------------------------------------
 // Word-Dateien (.docx): Copilot legt zuverlaessig Word-Dokumente an
 // ---------------------------------------------------------------------------
+
+/// Textdatei lesen: UTF-8 (mit oder ohne BOM), UTF-16 mit BOM, sonst Windows-1252
+/// (so speichert der alte Windows-Editor).
+pub fn decode_text(b: &[u8]) -> String {
+    if let Some(r) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        return String::from_utf8_lossy(r).into_owned();
+    }
+    if b.len() >= 2 && (b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF])) {
+        let le = b[0] == 0xFF;
+        let u: Vec<u16> = b[2..]
+            .chunks_exact(2)
+            .map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
+            .collect();
+        return String::from_utf16_lossy(&u);
+    }
+    match std::str::from_utf8(b) {
+        Ok(s) => s.to_string(),
+        Err(_) => b.iter().map(|&c| cp1252(c)).collect(),
+    }
+}
+
+fn cp1252(c: u8) -> char {
+    const HI: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ',
+        '\u{9d}', 'ž', 'Ÿ',
+    ];
+    match c {
+        0x80..=0x9F => HI[(c - 0x80) as usize],
+        _ => c as char,
+    }
+}
 
 /// Text aus einer Word-Datei: Absaetze als Zeilen, Aufzaehlungen mit "- ",
 /// Tabellenzeilen mit " | " zwischen den Zellen.
@@ -779,6 +1028,8 @@ pub struct PromptInfo<'a> {
     pub targets: [f64; 5],
     /// Tagesarten, die im Cockpit schon feststehen (Schule, Urlaub ...)
     pub known: [Option<DayKind>; 5],
+    /// Tage, die schon Eintraege haben: Copilot laesst sie weg
+    pub filled: [bool; 5],
 }
 
 /// Platzhalter im Beispiel des Prompts: wer nur den Prompt einfuegt, bekommt einen Hinweis.
@@ -795,14 +1046,21 @@ pub fn copilot_prompt(i: &PromptInfo) -> String {
         .filter_map(|d| i.known[d].filter(|k| *k != DayKind::Betrieb).map(|k| format!("{} {}", DAY_NAMES[d], k.label())))
         .collect();
     let known = if known.is_empty() { String::new() } else { format!("\nSteht schon fest: {}.", known.join(", ")) };
+    let filled: Vec<&str> = (0..5).filter(|d| i.filled[*d]).map(|d| DAY_NAMES[d]).collect();
+    let filled = if filled.is_empty() { String::new() } else { format!("\nSchon eingetragen, bitte weglassen: {}.", filled.join(", ")) };
     let mut example = String::new();
-    for d in 0..5 {
+    let mut short_day = true;
+    for d in (0..5).filter(|d| !i.filled[*d]) {
         let kind = i.known[d].unwrap_or(DayKind::Betrieb);
         example.push_str(&format!("{} {} | {}\n", DAY_NAMES[d], date(d), kind.label()));
         let t = i.targets[d];
         if kind == DayKind::Betrieb && t > 0.0 {
             let a = ((t * 0.4) / 0.25).round() * 0.25;
-            if a > 0.0 && a < t {
+            if a > 0.0 && a < t && short_day {
+                // ein Tag unter Soll: Copilot soll nichts auffuellen
+                example.push_str(&format!("- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY));
+                short_day = false;
+            } else if a > 0.0 && a < t {
                 example.push_str(&format!("- {} h | {}\n- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY, fmt_h(t - a), EXAMPLE_ENTRY));
             } else {
                 example.push_str(&format!("- {} h | {}\n", fmt_h(t), EXAMPLE_ENTRY));
@@ -817,10 +1075,10 @@ ZEITRAUM
 KW {kw}/{year}: Montag {von} bis Freitag {bis}. Nur diese fünf Tage.
 
 ÜBER MICH
-Auszubildende/r {beruf}, {jahr}. Ausbildungsjahr. Sollzeit: {soll}.{known}
+Auszubildende/r {beruf}, {jahr}. Ausbildungsjahr. Sollzeit: {soll}.{known}{filled}
 
-SCHRITT 1: ZUGRIFF PRÜFEN
-Kannst du meinen Outlook-Kalender, meine E-Mails und Teams-Chats lesen? Wenn nicht: Sag das in einem Satz, frag mich nach Stichpunkten zu jedem Tag und gib sonst nichts aus.
+SCHRITT 1: QUELLEN
+Sag in einem Satz, welche dieser Quellen du lesen kannst: Kalender, E-Mails, Teams-Chats, Dateien. Arbeite mit allem, was du lesen kannst, und mit meinen Stichpunkten unten. Nur wenn du nichts davon lesen kannst und unten keine Stichpunkte stehen: Frag mich nach Stichpunkten zu jedem Tag und gib sonst nichts aus.
 
 SCHRITT 2: BELEGE SAMMELN
 Schau für jeden Tag nach: Termine und Besprechungen, E-Mails, die ich geschrieben oder bearbeitet habe, Teams-Chats, Besprechungsnotizen, Dateien, die ich bearbeitet habe. Eine Einladung allein beweist nicht, dass ich dabei war.
@@ -830,11 +1088,12 @@ SCHRITT 3: SCHREIBEN
 - Bist du unsicher (z. B. nur ein Termin ohne Notizen), häng „[prüfen]“ an den Eintrag.
 - Sachliche Stichpunkte mit Fachbegriffen: was, womit, mit welchem Ergebnis. Also „Notebook mit Intune bereitgestellt und übergeben“, nicht „IT-Support“.
 - Ein Eintrag = eine Tätigkeit, höchstens etwa 120 Zeichen.
-- Stunden in Viertelstunden (0,25 h). Die Summe eines Tages entspricht seiner Sollzeit.
+- Stunden in Viertelstunden (0,25 h), aus der Dauer von Terminen oder aus meinen Stichpunkten; geschätzte Stunden mit „[prüfen]“. Ein Tag hat höchstens seine Sollzeit. Reichen die Belege nicht, bleibt die Summe kleiner, den Rest trage ich selbst ein. Füll nichts auf.
 - Unterweisungen und Schulungen als eigener Eintrag, beginnend mit „Unterweisung:“ oder „Schulung:“.
 - Berufsschule: nur die Zeile mit der Tagesart, die Themen trage ich selbst ein. Urlaub, Krank, Feiertag: auch nur die Tagesart.
-- Keine Namen von Personen, Kunden oder Firmen (schreib „für die Buchhaltung“), keine E-Mail- oder IP-Adressen, Rechnernamen, Ticketnummern, Passwörter oder Lizenzschlüssel. Zitiere keine Mails oder Chats wörtlich.
-- THEMA: der wichtigste Arbeitsvorgang der Woche in 600 bis 1200 Zeichen, drei Absätze: Ausgangslage, Durchführung, Ergebnis und was ich gelernt habe.
+- Keine Namen von Personen, Kunden oder Firmen (schreib „für die Buchhaltung“), keine E-Mail- oder IP-Adressen, Rechnernamen, Ticketnummern, Telefonnummern, Links, Datei- oder Freigabepfade, Passwörter oder Lizenzschlüssel. Zitiere keine Mails oder Chats wörtlich, keine Quellenverweise wie [1] im Codeblock.
+- Schreib auf Deutsch, auch wenn Belege englisch sind.
+- THEMA: ein Arbeitsvorgang der Woche, den die Belege gut abdecken, bis 1200 Zeichen, Absätze Ausgangslage, Durchführung, Ergebnis. Was ich dabei gelernt habe, schreibe ich selbst. Gibt es keinen solchen Vorgang, schreib nur „THEMA:“ ohne Text darunter.
 
 AUSGABE
 Genau ein Codeblock in diesem Format, ohne Fettschrift. Das Beispiel zeigt nur das Format, übernimm keine Inhalte daraus:
@@ -851,8 +1110,8 @@ Ergebnis: …
 ENDE
 ```
 
-Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: alle fünf Tage da, Summen passen, letzte Zeile ENDE.
-Nach dem Codeblock: pro Tag kurz die Belege (Titel des Termins, Betreff der Mail) und deine offenen Fragen.
+Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: alle übrigen Tage da, kein Tag über der Sollzeit, letzte Zeile ENDE.
+Vor dem Codeblock: pro Tag kurz die Belege (Art und Datum, ohne Namen) und deine offenen Fragen. Nach ENDE nichts mehr.
 
 MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
 - ",
@@ -864,6 +1123,7 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         jahr = i.training_year.max(1),
         soll = soll.join(", "),
         known = known,
+        filled = filled,
         marker = MARKER,
         example = example,
         title = EXAMPLE_TITLE,
@@ -1004,7 +1264,12 @@ Offene Fragen:
         assert_eq!(e.days[2].kind, DayKind::Urlaub);
         assert_eq!(e.days[3].entries.len(), 1);
         assert_eq!(e.topic_title, "Arbeitsplätze für neue Mitarbeitende eingerichtet");
-        assert!(e.topic_text.starts_with("Schon da\n\nAusgangslage"));
+        assert_eq!(e.topic_text, "Schon da", "Ergänzen lässt ein vorhandenes Thema stehen");
+        assert!(topic_replaced(&w, &p), "Ersetzen fragt vorher");
+        assert!(!topic_replaced(&Week::empty(2026, 49, &T), &p));
+        // noch einmal dasselbe ergaenzen: nichts Neues
+        assert!(changes_nothing(&e, &apply(&e, &p, Mode::Ergaenzen, ids())));
+        assert!(!changes_nothing(&w, &e));
         let r = apply(&w, &p, Mode::Ersetzen, ids());
         assert_eq!(r.days[0].entries.len(), 2);
         assert_eq!(r.days[0].entries[0].text, "Benutzerkonten im Active Directory angelegt");
@@ -1020,6 +1285,11 @@ Offene Fragen:
         assert_eq!(r2.days[2].kind, DayKind::Urlaub);
         assert!(replaced_days(&s, &q).is_empty());
         assert!(r.topic_text.starts_with("Ausgangslage"));
+        // "Betrieb" mit OFFEN macht aus Urlaub keinen Betriebstag
+        let mut u = Week::empty(2026, 49, &T);
+        u.days[2].kind = DayKind::Urlaub;
+        let o = parse("KW 49/2026\nMittwoch 02.12.2026 | Betrieb\n- ? h | OFFEN").unwrap();
+        assert_eq!(apply(&u, &o, Mode::Ersetzen, ids()).days[2].kind, DayKind::Urlaub);
         // in Markdown und zurueck verlustfrei
         let meta = Meta { name: "", profession: "FISI", company: "", start: parse_start("2026-09-01") };
         let back = parse_markdown(&to_markdown(&r, &meta), 2026, 49, &T);
@@ -1032,14 +1302,20 @@ Offene Fragen:
     #[test]
     fn prompt_und_eigenes_format_passen_zusammen() {
         let known = [None, Some(DayKind::Schule), None, Some(DayKind::Feiertag), None];
-        let pr = copilot_prompt(&PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known });
+        let pr = copilot_prompt(&PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known, filled: [false; 5] });
         assert!(pr.contains("KW 49/2026") && pr.contains("Montag 30.11.2026") && pr.contains("Freitag 04.12.2026"));
         assert!(pr.contains("Mo 7,75 h") && pr.contains("Fr 6 h"));
         assert!(pr.contains("Steht schon fest: Dienstag Schule, Donnerstag Feiertag."));
-        assert!(pr.contains("Montag 30.11.2026 | Betrieb\n- 3 h | Tätigkeit\n- 4,75 h | Tätigkeit\n"), "{}", pr);
+        // ein Beispieltag bleibt unter Soll: Copilot soll nichts auffuellen
+        assert!(pr.contains("Montag 30.11.2026 | Betrieb\n- 3 h | Tätigkeit\n\nDienstag"), "{}", pr);
+        assert!(pr.contains("Mittwoch 02.12.2026 | Betrieb\n- 3 h | Tätigkeit\n- 4,75 h | Tätigkeit\n"), "{}", pr);
         assert!(pr.contains("Dienstag 01.12.2026 | Schule\n\nMittwoch"));
+        assert!(pr.contains("auf Deutsch") && !pr.contains("Schon eingetragen"));
+        let pf = copilot_prompt(&PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known, filled: [true, false, true, false, false] });
+        assert!(pf.contains("Schon eingetragen, bitte weglassen: Montag, Mittwoch."), "{}", pf);
+        assert!(!pf.contains("Montag 30.11.2026 |") && !pf.contains("Mittwoch 02.12.2026 |"), "{}", pf);
         // kurz genug fuer das Eingabefeld von Copilot
-        assert!(pr.chars().count() < 3800, "{} Zeichen", pr.chars().count());
+        assert!(pr.chars().count() < 3500, "{} Zeichen", pr.chars().count());
         // nur den Prompt eingefuegt: Hinweis statt Platzhaltern
         let e = parse(&pr).unwrap_err();
         assert!(e.contains("Beispiel aus dem Prompt"), "{}", e);
@@ -1048,6 +1324,14 @@ Offene Fragen:
         assert_eq!(p.week, Some((2026, 49)));
         assert_eq!(p.days[0].as_ref().unwrap().entries.len(), 2);
         assert!(!p.notes.iter().any(|n| n.contains("abgeschnitten")), "{:?}", p.notes);
+        // ganzer Chat ohne Codebloecke (so kopiert Teams manchmal)
+        let bare = |t: &str| t.replace("```text\n", "").replace("```\n", "").replace("```", "");
+        let p2 = parse(&format!("{}\n\n{}", bare(&pr), bare(SAMPLE))).unwrap();
+        assert_eq!(p2.days[0].as_ref().unwrap().entries.len(), 2);
+        assert_eq!(p2.topic_title.as_deref(), Some("Arbeitsplätze für neue Mitarbeitende eingerichtet"));
+        // Prompt im Codeblock, Antwort ohne
+        let p3 = parse(&format!("{}\n\n{}", pr, bare(SAMPLE))).unwrap();
+        assert_eq!(p3.days[0].as_ref().unwrap().entries.len(), 2);
         // abgeschnitten und [prüfen]
         let q = parse("COCKPIT-WOCHE KW 49/2026\nMontag | Betrieb\n- 2 h | Teambesprechung [prüfen]\n- 1 h | Doku").unwrap();
         assert!(q.notes.iter().any(|n| n.contains("abgeschnitten")), "{:?}", q.notes);
@@ -1129,5 +1413,83 @@ Offene Fragen:
         assert!(docx_text(b"PK kaputt").is_err());
         let stored = zip(&[("word/document.xml", xml.as_bytes(), false)]);
         assert_eq!(docx_text(&stored).unwrap(), t);
+    }
+
+    #[test]
+    fn textdateien() {
+        assert_eq!(decode_text("\u{feff}Montag".as_bytes()), "Montag");
+        assert_eq!(decode_text(b"Pr\xfcfung \x84ok\x93 \x80"), "Prüfung „ok“ €");
+        let le: Vec<u8> = [0xFF, 0xFE].into_iter().chain("Dienstag – ü".encode_utf16().flat_map(|u| u.to_le_bytes())).collect();
+        assert_eq!(decode_text(&le), "Dienstag – ü");
+        let be: Vec<u8> = [0xFE, 0xFF].into_iter().chain("Mi".encode_utf16().flat_map(|u| u.to_be_bytes())).collect();
+        assert_eq!(decode_text(&be), "Mi");
+    }
+
+    #[test]
+    fn stundenangaben() {
+        assert_eq!(entry_line("3 Std. 15 Min. | Server gepatcht"), ("Server gepatcht".into(), Some(3.25)));
+        assert_eq!(entry_line("Doku (2 h 30 min)"), ("Doku".into(), Some(2.5)));
+        assert_eq!(entry_line("2 h 30 min Doku"), ("Doku".into(), Some(2.5)));
+        assert_eq!(entry_line("Doku 2 h 30 min"), ("Doku".into(), Some(2.5)));
+        assert_eq!(entry_line("Doku – 2h30min"), ("Doku".into(), Some(2.5)));
+        assert_eq!(entry_line("24h-Test des Servers durchgeführt (1 h)"), ("24h-Test des Servers durchgeführt".into(), Some(1.0)));
+        assert_eq!(entry_line("Switch | 2 Ports gepatcht"), ("Switch – 2 Ports gepatcht".into(), None));
+        assert_eq!(entry_line("? h | OFFEN"), ("OFFEN".into(), None));
+        assert_eq!(entry_line("2,5h Doku"), ("Doku".into(), Some(2.5)));
+    }
+
+    #[test]
+    fn review_faelle() {
+        // "Offene Tickets" ist ein Eintrag, "OFFEN – keine Belege" nicht
+        let p = parse("KW 49/2026\nMontag | Betrieb\n- 3 h | Offene Tickets im Helpdesk abgearbeitet\n- OFFEN – keine Belege\nENDE").unwrap();
+        assert_eq!(p.days[0].as_ref().unwrap().entries, vec![("Offene Tickets im Helpdesk abgearbeitet".to_string(), 3.0)]);
+        assert!(p.notes.iter().any(|n| n.contains("nichts gefunden: Montag")), "{:?}", p.notes);
+        // "Ende der Woche" im Thema beendet nichts
+        let p = parse("COCKPIT-WOCHE KW 49/2026\nMontag | Betrieb\n- 1 h | x\nTHEMA: Rollout\nDurchführung: Image verteilt.\nEnde der Woche waren alle Geräte ausgerollt.\n\nErgebnis: fertig.\nENDE").unwrap();
+        let t = p.topic_text.unwrap();
+        assert!(t.contains("Ende der Woche") && t.ends_with("Ergebnis: fertig."), "{}", t);
+        assert!(!p.notes.iter().any(|n| n.contains("abgeschnitten")));
+        // Eintrag in der Tageszeile (Word-Tabelle, knappe Antwort)
+        let p = parse("KW 49/2026\nTag | Tätigkeit | Stunden\n|---|---|---|\nMontag | Benutzerkonten angelegt | 2,5 h\nMontag | Drucker eingerichtet | 5,25 h\n| Dienstag | Server gepatcht | 7,75 |\n**Freitag:** 6 h Patchday auf allen Clients\nENDE").unwrap();
+        assert_eq!(p.days[0].as_ref().unwrap().entries, vec![("Benutzerkonten angelegt".to_string(), 2.5), ("Drucker eingerichtet".to_string(), 5.25)]);
+        assert_eq!(p.days[1].as_ref().unwrap().entries, vec![("Server gepatcht".to_string(), 7.75)]);
+        assert_eq!(p.days[4].as_ref().unwrap().entries, vec![("Patchday auf allen Clients".to_string(), 6.0)]);
+        // Tagesart in der Tageszeile bleibt Tagesart
+        let p = parse("Montag 30.11.2026 | Betrieb\nDienstag, 01.12.2026 (Berufsschule)\nMittwoch 02.12.2026 – Urlaub\nDonnerstag | Betrieb | 8 h").unwrap();
+        assert_eq!(p.days[1].as_ref().unwrap().kind, Some(DayKind::Schule));
+        assert_eq!(p.days[2].as_ref().unwrap().kind, Some(DayKind::Urlaub));
+        assert!(p.days.iter().flatten().all(|d| d.entries.is_empty()), "{:?}", p.days);
+        // "Thema: ..." unter einem Schultag schluckt die folgenden Tage nicht
+        let p = parse("KW 49/2026\nDienstag 01.12.2026 | Schule\nThema: Subnetting\nMittwoch 02.12.2026 | Betrieb\n- 7,75 h | Patchen\nENDE").unwrap();
+        assert_eq!(p.days[2].as_ref().unwrap().entries.len(), 1);
+        assert!(p.topic_text.is_none(), "{:?}", p.topic_text);
+        // zweiter Codeblock mit Belegen: der Block mit der Kennzeile zaehlt
+        let p = parse("```\nCOCKPIT-WOCHE KW 49/2026\nMontag 30.11.2026 | Betrieb\n- 2 h | Rollout geplant\nENDE\n```\nBelege:\n```\nMontag: Termin Rollout-Planung\n```").unwrap();
+        assert_eq!(p.days[0].as_ref().unwrap().entries.len(), 1);
+        assert_eq!(p.week, Some((2026, 49)));
+        // Belege nach dem Thema gehoeren nicht dazu
+        let p = parse("COCKPIT-WOCHE KW 49/2026\nMontag | Betrieb\n- 1 h | x\nTHEMA: A\nText.\nBelege:\n- Montag: Termin").unwrap();
+        assert_eq!(p.topic_text.as_deref(), Some("Text."));
+        // THEMA: OFFEN und leeres THEMA heissen: kein Thema
+        let p = parse("KW 49/2026\nMontag | Betrieb\n- 1 h | x\nTHEMA: OFFEN\nENDE").unwrap();
+        assert_eq!((p.topic_title, p.topic_text), (None, None));
+        let p = parse("KW 49/2026\nMontag | Betrieb\n- 1 h | x\nTHEMA:\nENDE").unwrap();
+        assert_eq!((p.topic_title, p.topic_text), (None, None));
+        // KW 53 gibt es 2027 nicht
+        let p = parse("COCKPIT-WOCHE KW 53/2027\nMontag | Betrieb\n- 1 h | x").unwrap();
+        assert_eq!(p.week, None);
+        assert!(p.notes.iter().any(|n| n.contains("KW 53 gibt es 2027 nicht")), "{:?}", p.notes);
+        // KW-Hinweis nur aus dem Kopf, nicht aus dem Thema
+        assert_eq!(kw_hint("Montag | Betrieb\n- 1 h | x\nTHEMA: A\nKW 50 folgt Teil zwei."), None);
+        // Quellenverweise weg, Links und Pfade melden
+        let p = parse("Montag | Betrieb\n- 2 h | Server gepatcht [1][^2]\n- 1 h | Anleitung unter https://wiki.firma.de gelesen\n- 1 h | Freigabe \\\\fs01\\it angelegt").unwrap();
+        assert_eq!(p.days[0].as_ref().unwrap().entries[0].0, "Server gepatcht");
+        assert!(p.notes.iter().any(|n| n.contains("einen Link")), "{:?}", p.notes);
+        assert!(p.notes.iter().any(|n| n.contains("Freigabepfad")), "{:?}", p.notes);
+        // Zeichen, die beim Grossschreiben laenger oder kuerzer werden, bringen nichts zum Absturz
+        for t in ["ﬁ ﬁ ı İ COCKPIT-WOCHE KW 49/2026\nMontag | Betrieb\n- 1 h | x", "ﬁ ıı Montag | Betrieb\n- 1 h | x", "İİİ\nMontag\n- 1 h | x"] {
+            let _ = parse(t);
+            let _ = kw_hint(t);
+        }
     }
 }

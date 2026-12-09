@@ -96,7 +96,8 @@ fn date_in(name: &str) -> Option<(chrono::NaiveDate, String, usize, usize)> {
                 while j < b.len() && d(b[j]) && j - end <= 6 {
                     j += 1;
                 }
-                if j - end - 1 >= 4 {
+                // nur eine Uhrzeit, wenn danach _ . oder das Ende kommt (2026-12-09_2024 Netzplan bleibt Name)
+                if j - end - 1 >= 4 && (j == b.len() || b[j] == b'_' || b[j] == b'.') {
                     time = String::from_utf8_lossy(&b[end + 1..j]).to_string();
                     end = j;
                 }
@@ -119,10 +120,16 @@ pub struct NoteItem {
     sort: String,
 }
 
+/// Sieht das wie eine Dateiendung aus? 1-8 Buchstaben/Ziffern, mindestens ein Buchstabe
+/// (drawio, pcapng ja; "Kapitel 2.1" nein).
+pub fn is_ext(e: &str) -> bool {
+    (1..=8).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()) && e.chars().any(|c| c.is_ascii_alphabetic())
+}
+
 /// "name.ext" -> ("name", "ext")
 fn split_ext(name: &str) -> (&str, &str) {
     match name.rfind('.') {
-        Some(i) if i > 0 && name.len() - i <= 6 => (&name[..i], &name[i + 1..]),
+        Some(i) if i > 0 && is_ext(&name[i + 1..]) => (&name[..i], &name[i + 1..]),
         _ => (name, ""),
     }
 }
@@ -131,6 +138,10 @@ fn split_ext(name: &str) -> (&str, &str) {
 fn auto_label(stem: &str) -> Option<&'static str> {
     let l = stem.to_lowercase();
     let (word, _) = l.split_once('_')?;
+    // nur das Muster von Bot und Cockpit: Kennwort_Datum (Image_Backup_Strategie bleibt ein Name)
+    if !matches!(date_in(stem), Some((_, _, a, _)) if a == word.len() + 1) {
+        return None;
+    }
     match word {
         "img" | "image" | "photo" | "foto" => Some("Foto"),
         "voice" | "audio" => Some("Sprachnotiz"),
@@ -153,8 +164,10 @@ fn name_words(stem: &str) -> (Option<&'static str>, String) {
     let mut words: Vec<&str> = t.split_whitespace().collect();
     if label.is_some() && !words.is_empty() {
         words.remove(0);
-        // Pruefsumme vom Handy-Bot (img_..._7cff.jpg)
-        if words.last().map(|w| w.len() == 4 && w.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or(false) {
+        // Zufallsteil vom Handy-Bot (img_..._7cff.jpg): steht er allein, oder hat er einen Buchstaben a-f.
+        // Reine Ziffern hinter einem Namen (Zeugnis_2025) sind Teil des Namens.
+        let hex = |w: &str| w.len() == 4 && w.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c));
+        if words.last().map(|w| hex(w) && (words.len() == 1 || w.chars().any(|c| c.is_ascii_alphabetic()))).unwrap_or(false) {
             words.pop();
         }
     }
@@ -185,7 +198,12 @@ pub fn renamed(name: &str, input: &str) -> Result<String, String> {
             break;
         }
     }
-    let clean = clean.trim_end_matches([' ', '.']).trim_start_matches(['.', ' ', '-', '_']).to_string();
+    let mut clean = clean.trim_end_matches([' ', '.']).trim_start_matches(['.', ' ', '-', '_']).to_string();
+    // mitgetippte Endung nicht verdoppeln (Notiz.md -> Notiz.md, nicht Notiz.md.md)
+    let dot_ext = format!(".{}", ext);
+    if !ext.is_empty() && clean.len() > dot_ext.len() && clean.is_char_boundary(clean.len() - dot_ext.len()) && clean[clean.len() - dot_ext.len()..].eq_ignore_ascii_case(&dot_ext) {
+        clean = clean[..clean.len() - dot_ext.len()].trim_end_matches([' ', '.']).to_string();
+    }
     if clean.is_empty() {
         return Err("Gib einen Namen ein.".into());
     }
@@ -299,7 +317,7 @@ pub async fn upload_file(ctx: Ctx, file: web_sys::File, folder: &str, prefix: Op
     let bytes = file_bytes(&file).await?;
     let orig = file.name();
     let (stem, ext) = match orig.rsplit_once('.') {
-        Some((s, e)) if !s.is_empty() && e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()) => (s.to_string(), e.to_lowercase()),
+        Some((s, e)) if !s.is_empty() && is_ext(e) => (s.to_string(), e.to_lowercase()),
         _ => (orig.clone(), ext_from_mime(&file.type_())),
     };
     let name = match prefix {
@@ -698,6 +716,10 @@ fn NoteDetail(
         }
     };
     let move_to = move |target: String| {
+        if editing.get_untracked() || busy.get_untracked() {
+            ctx.toast("warn", "Speichere oder verwirf zuerst deine Änderungen an der Notiz.");
+            return;
+        }
         let p = path_sv.get_value();
         let n = p.rsplit('/').next().unwrap_or("").to_string();
         let np = ctx.free_path(&target, &n);
@@ -705,7 +727,10 @@ fn NoteDetail(
         spawn_local(async move {
             match ctx.move_file(&p, &np, &format!("Verschoben: {} → {}", n, target)).await {
                 Ok(k) => {
-                    selected.set(Some(np));
+                    // nur mitgehen, wenn die Notiz noch offen ist
+                    if selected.get_untracked().as_deref() == Some(p.as_str()) {
+                        selected.set(Some(np));
+                    }
                     ctx.toast("success", moved_toast(format!("Verschoben nach {}.", folder_label(&target)), k));
                 }
                 Err(m) => ctx.toast("error", m),
@@ -745,6 +770,9 @@ fn NoteDetail(
         let base = base.clone();
         let s = rn_suggestion.clone();
         move || {
+            if editing.get_untracked() {
+                return;
+            }
             let input = rename_to.get_untracked();
             if input.trim() == s.trim() || busy.get_untracked() {
                 renaming.set(false);
@@ -768,7 +796,9 @@ fn NoteDetail(
             spawn_local(async move {
                 match ctx.move_file(&p, &np, &msg).await {
                     Ok(k) => {
-                        selected.set(Some(np));
+                        if selected.get_untracked().as_deref() == Some(p.as_str()) {
+                            selected.set(Some(np));
+                        }
                         ctx.toast("success", moved_toast("Umbenannt.".to_string(), k));
                     }
                     Err(m) => {
@@ -872,7 +902,7 @@ fn NoteDetail(
                             <button class="btn small" title="Datei umbenennen" disabled=move || busy.get() on:click=move |_| start()>"Umbenennen"</button>
                         }
                     })}
-                    {move || (can_edit && !editing.get()).then(|| view! {
+                    {move || (can_edit && !editing.get() && !renaming.get()).then(|| view! {
                         <button class="btn small" on:click=move |_| {
                             draft.set(content.get_untracked().unwrap_or_default());
                             editing.set(true);
@@ -880,8 +910,13 @@ fn NoteDetail(
                     })}
                     {(kind == Kind::Image).then(|| view! { <button class="btn small" on:click=rel_link.clone()>"Link kopieren"</button> })}
                     <select class="btn small" title="In einen anderen Ordner verschieben"
+                        disabled=move || busy.get() || editing.get() || renaming.get()
                         on:change=move |ev| {
                             let v = event_target_value(&ev);
+                            // Auswahl wieder auf „Verschieben …“, auch wenn es nicht klappt
+                            if let Some(t) = ev.target() {
+                                let _ = js_sys::Reflect::set(&t, &"value".into(), &"".into());
+                            }
                             if !v.is_empty() { move_to(v); }
                         }>
                         <option value="" selected=true>"Verschieben …"</option>
@@ -1058,5 +1093,29 @@ mod tests {
         let n = renamed(bot, "Patchfeld beschriftet").unwrap();
         assert_eq!(title(&format!("04_Assets_Screenshots/{}", n)), "Patchfeld beschriftet");
         assert_eq!(rename_parts(&n).1, "Patchfeld beschriftet");
+    }
+
+    #[test]
+    fn umbenennen_randfaelle() {
+        // Jahreszahl hinter dem Namen bleibt, Zufallsteil mit Buchstaben faellt weg
+        assert_eq!(title("05_Transfer_Inbox/doc_2026-10-05_185154_Zeugnis_2025.pdf"), "Dokument: Zeugnis 2025");
+        assert_eq!(title("05_Transfer_Inbox/doc_2026-10-05_185154_Zeugnis_2025_a1b2.pdf"), "Dokument: Zeugnis 2025");
+        assert_eq!(title("05_Transfer_Inbox/img_2026-10-14_085335_1234.jpg"), "Foto");
+        assert_eq!(rename_parts("doc_2026-10-05_185154_Netzplan_2024.pdf").1, "Netzplan 2024");
+        // Kennwort nur mit Zeitstempel dahinter
+        assert_eq!(title("03_Betrieb_Notizen/Image_Backup_Strategie.md"), "Image Backup Strategie");
+        assert_eq!(rename_parts("Image_Backup_Strategie.md").1, "Image Backup Strategie");
+        // Ziffern am Namensanfang gehoeren nicht zur Uhrzeit
+        let n = renamed("2026-12-09_netzplan.png", "2024 Netzplan").unwrap();
+        assert_eq!(n, "2026-12-09_2024 Netzplan.png");
+        assert_eq!(rename_parts(&n), ("2026-12-09".into(), "2024 Netzplan".into(), "png".into()));
+        assert_eq!(rename_parts(&renamed("2026-12-09_x.png", "1000BASE-T Verkabelung").unwrap()).1, "1000BASE-T Verkabelung");
+        // lange Endungen bleiben, eine mitgetippte Endung wird nicht verdoppelt
+        assert_eq!(renamed("Netzplan.drawio", "Netzplan Etage 2").unwrap(), "Netzplan Etage 2.drawio");
+        assert_eq!(renamed("mitschnitt.pcapng", "Mitschnitt VLAN").unwrap(), "Mitschnitt VLAN.pcapng");
+        assert_eq!(renamed("2.0.2 Zahlensysteme.md", "Zahlensysteme.md").unwrap(), "Zahlensysteme.md");
+        assert_eq!(renamed("img_2026-10-14_085335_b38d.jpg", "Rack.JPG").unwrap(), "2026-10-14_085335_Rack.jpg");
+        assert_eq!(rename_parts("Kapitel 2.1"), ("".into(), "Kapitel 2.1".into(), "".into()));
+        assert_eq!(renamed("a.md", "Subnetting.MD").unwrap(), "Subnetting.md");
     }
 }
