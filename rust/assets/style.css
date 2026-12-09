@@ -142,7 +142,7 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .sq.missing { background: var(--bad-soft); color: var(--bad) !important; }
 .sq.future { background: var(--card2); }
 .sq.sel { outline: 2px solid var(--text); outline-offset: 1px; }
-.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .day { margin: 0; display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--line); }
 .day.kind-betrieb { border-top-color: var(--accent); } .day.kind-schule { border-top-color: #8b5cf6; }
 .day.kind-urlaub, .day.kind-feiertag { border-top-color: var(--ok); } .day.kind-krank { border-top-color: var(--warn); }
@@ -227,7 +227,7 @@ td .k, td .b, td .f { filter: saturate(1.2) brightness(.8); }
   background: var(--accent-soft); border-color: var(--accent); }
 .next-up h3 { font-size: 1.25rem; margin: 2px 0; }
 .tip { background: var(--card2); font-size: .92rem; }
-.units { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.units { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .unit { margin: 0; }
 .unit-head { display: flex; gap: 10px; align-items: flex-start; }
 .unit-no { font-size: .75rem; color: var(--muted); }
@@ -293,7 +293,7 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .flash-q { font-size: 1.25rem; font-weight: 700; text-align: center; padding: 20px 0; }
 .flash-a { background: var(--card2); border-radius: 10px; padding: 12px 16px; font-size: 1.02rem; }
 .flash-done { max-width: 640px; margin: 0 auto 14px; text-align: center; }
-.decks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.decks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .deck { margin: 0; }
 .own-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
 .own-list { list-style: none; padding: 0; margin: 10px 0 0; }
