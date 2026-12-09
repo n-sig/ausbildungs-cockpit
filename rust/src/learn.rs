@@ -160,7 +160,7 @@ struct Spick {
     sections: Vec<SpickSection>,
 }
 
-const UNIT_SRC: [&str; 10] = [
+const UNIT_SRC: [&str; 11] = [
     include_str!("../content/u01.json"),
     include_str!("../content/u02.json"),
     include_str!("../content/u03.json"),
@@ -171,6 +171,7 @@ const UNIT_SRC: [&str; 10] = [
     include_str!("../content/u08.json"),
     include_str!("../content/u09.json"),
     include_str!("../content/u10.json"),
+    include_str!("../content/u11.json"),
 ];
 
 pub fn units() -> &'static Vec<Unit> {
@@ -297,8 +298,8 @@ mod tests {
 
     #[test]
     fn content_parses() {
-        assert_eq!(units().len(), 10, "alle 10 Einheiten muessen sich parsen lassen");
-        assert_eq!(all_lessons().len(), 30);
+        assert_eq!(units().len(), UNIT_SRC.len(), "alle Einheiten muessen sich parsen lassen");
+        assert_eq!(all_lessons().len(), 3 * UNIT_SRC.len());
         assert!(decks().len() >= 4);
         assert!(spick().len() >= 10);
         for (_, l) in all_lessons() {

@@ -177,6 +177,22 @@
     {
      "q": "Was ist der Unterschied zwischen Struktogramm und PAP?",
      "a": "Das Struktogramm besteht aus ineinander geschachtelten Kästen ohne Pfeile. Der PAP nutzt Symbole mit Pfeilen. Beide beschreiben denselben Ablauf, unabhängig von der Sprache."
+    },
+    {
+     "q": "Wie sieht eine Verzweigung im englischen Pseudocode aus?",
+     "a": "```pseudo\nIF freier_speicher < 10 THEN\n    OUTPUT \"Speicher knapp\"\nELSIF freier_speicher < 50 THEN\n    OUTPUT \"Speicher mittel\"\nELSE\n    OUTPUT \"Speicher ausreichend\"\nEND IF\n```\n`ENDIF` ist erlaubt, `ELSE IF` bedeutet `ELSIF`."
+    },
+    {
+     "q": "Wie schreibt man Schleifen im englischen Pseudocode?",
+     "a": "`WHILE x < 5 DO ... END WHILE` (kopfgesteuert), `FOR i <- 1 TO 10 STEP 2 ... END FOR` (Endwert eingeschlossen, ohne `STEP` ist die Schrittweite 1) und `REPEAT ... UNTIL x >= 5` (fußgesteuert)."
+    },
+    {
+     "q": "Wann endet eine `REPEAT`-Schleife mit `UNTIL`?",
+     "a": "`UNTIL` ist eine Abbruchbedingung: Die Schleife läuft mindestens einmal und endet, sobald die Bedingung wahr ist. `REPEAT ... UNTIL x >= 5` läuft also weiter, solange `x < 5` gilt. Bei `WHILE` ist die Bedingung dagegen eine Weiterlaufbedingung."
+    },
+    {
+     "q": "Wie schreibt man Zuweisung und Vergleich im englischen Pseudocode?",
+     "a": "Zuweisung mit `x <- 5` (auch `x = 5` oder `x ← 5`). Vergleiche: `=` gleich, `<>` ungleich, `<`, `>`, `<=`, `>=`. In Bedingungen ist `=` ein Vergleich, in Python `==`. Logik: `AND`, `OR`, `NOT`."
     }
    ]
   },
@@ -309,6 +325,30 @@
     {
      "q": "Warum beginnt der Index eines Feldes bei 0?",
      "a": "Der Index gibt den Abstand zum Anfang an, das erste Element hat Abstand 0. Ein Feld mit 5 Elementen hat die Indizes 0 bis 4, also bis `LÄNGE - 1`."
+    },
+    {
+     "q": "Was ist der Unterschied zwischen Lastenheft und Pflichtenheft?",
+     "a": "Das Lastenheft schreibt der Auftraggeber: Es beschreibt, was das Programm leisten soll. Das Pflichtenheft schreibt der Auftragnehmer: Es beschreibt, wie und womit er die Anforderungen umsetzt."
+    },
+    {
+     "q": "Was besagt das EVA-Prinzip?",
+     "a": "Jedes Programm gliedert sich in Eingabe, Verarbeitung und Ausgabe. Beispiel Backup-Planung: Anzahl Clients und GB je Client einlesen, multiplizieren, Gesamtbedarf ausgeben."
+    },
+    {
+     "q": "Wie unterscheiden sich Syntax-, Laufzeit- und Semantikfehler?",
+     "a": "Syntaxfehler: Regelverstoß, das Programm startet nicht. Laufzeitfehler: Abbruch während der Ausführung, z. B. `ValueError` bei `int(\"abc\")`. Semantikfehler: läuft ohne Meldung, rechnet aber falsch."
+    },
+    {
+     "q": "Was unterscheidet Compiler und Interpreter?",
+     "a": "Ein Compiler übersetzt den gesamten Code vorab in eine ausführbare Datei. Ein Interpreter führt den Code direkt Anweisung für Anweisung aus, ohne eine ausführbare Datei zu erzeugen. Python wird interpretiert."
+    },
+    {
+     "q": "Was bedeutet Validierung von Eingaben?",
+     "a": "Eingaben auf Typ und Wertebereich prüfen, bevor das Programm damit rechnet. Beispiel: Ein Port ist eine ganze Zahl von 1 bis 65535. Bei ungültiger Eingabe fragt das Programm erneut."
+    },
+    {
+     "q": "Wie prüft man in Python, ob eine Eingabe eine gültige Zahl ist?",
+     "a": "Den Typ mit `isdigit()` oder `try` / `except ValueError` prüfen, den Wertebereich mit einem Vergleich wie `1 <= port <= 65535`. `input()` liefert immer Text."
     }
    ]
   }

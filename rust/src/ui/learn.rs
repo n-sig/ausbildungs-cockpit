@@ -403,7 +403,7 @@ fn StepView(step: &'static Step, on_solved: Callback<()>, skey: String) -> impl 
     match step {
         Step::Predict { lang, code, question, choices, answer, explain, stdin } => view! {
             <CodeBlock code=code.clone() lang=lang.clone()/>
-            {(!stdin.is_empty()).then(|| view! { <p class="muted small">{format!("Eingabe für input(): {}", stdin.join(", "))}</p> })}
+            {(!stdin.is_empty()).then(|| view! { <p class="muted small">{format!("{}: {}", if lang == "pseudo" { "Eingaben für INPUT" } else { "Eingabe für input()" }, stdin.join(", "))}</p> })}
             <div class="question md" inner_html=md(question)></div>
             <Choices choices=choices answer=*answer explain=explain on_solved=on_solved pre=true/>
         }

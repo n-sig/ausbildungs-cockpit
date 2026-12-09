@@ -22,7 +22,7 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 - Aus jeder Notiz mit einem Klick einen Eintrag fürs Berichtsheft machen.
 
 **Lernen**: Programmieren in kleinen Schritten, mit Python und dem Pseudocode aus der Abschlussprüfung Teil 1 (AP1)
-- Lernpfad mit 30 Lektionen in 10 Einheiten, von `print()` bis zu den typischen Prüfungsalgorithmen.
+- Lernpfad mit 33 Lektionen in 11 Einheiten, von `print()` bis zu den typischen Prüfungsalgorithmen. Pseudocode in deutscher und englischer Schreibweise.
 - Übungen zum Vorhersagen, Ordnen, Lücken füllen, Fehler finden und selbst schreiben. Dein Code läuft direkt im Browser und wird automatisch geprüft.
 - Fehlermeldungen werden auf Deutsch erklärt.
 - Karteikarten mit Wiederholung im richtigen Abstand, Spickzettel und eine Spielwiese zum Ausprobieren.

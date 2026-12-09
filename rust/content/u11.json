@@ -1,0 +1,366 @@
+{
+  "id": "u11",
+  "title": "Planung, PAP und englischer Pseudocode",
+  "icon": "",
+  "goal": "Du klärst Anforderungen mit Lasten- und Pflichtenheft, gliederst Programme nach dem EVA-Prinzip, liest englischen Pseudocode, kennst die Symbole des Programmablaufplans (DIN 66001) und prüfst Eingaben auf Typ und Wertebereich.",
+  "lessons": [
+    {
+      "id": "u11l1",
+      "title": "Vom Auftrag zum Programm",
+      "minutes": 12,
+      "intro": "Bevor jemand Code schreibt, muss klar sein, was das Programm leisten soll. Der Auftraggeber beschreibt das im **Lastenheft** (was er haben will). Der Auftragnehmer antwortet mit dem **Pflichtenheft** (wie er es umsetzt).\n\nJedes Programm lässt sich nach dem **EVA-Prinzip** gliedern: **E**ingabe (Daten kommen herein), **V**erarbeitung (das Programm rechnet oder entscheidet), **A**usgabe (das Ergebnis geht heraus).\n\nMan unterscheidet drei Fehlerarten. Ein **Syntaxfehler** verstößt gegen die Schreibregeln der Sprache, das Programm startet nicht (`SyntaxError`). Ein **Laufzeitfehler** bricht das laufende Programm ab, z. B. `ValueError` bei `int(\"abc\")`. Auch `NameError` und `TypeError` sind Laufzeitfehler. Bei einem **Semantikfehler** (logischer Fehler) stimmt die Bedeutung nicht: Das Programm läuft, rechnet aber falsch.\n\nPython wird **interpretiert**: Der Interpreter prüft beim Start den ganzen Code auf Syntaxfehler und führt ihn danach Anweisung für Anweisung aus, ohne eine ausführbare Datei zu erzeugen. Ein **Compiler** übersetzt den gesamten Quellcode vorab in Maschinencode (ausführbare Datei). Die läuft danach ohne Quellcode und ohne Compiler. Ein Python-Programm braucht dagegen bei jedem Start den Interpreter.",
+      "example": {
+        "lang": "python",
+        "code": "clients = int(input())\ngb_je_client = int(input())\ngesamt = clients * gb_je_client\nprint(\"Gesamtbedarf:\", gesamt, \"GB\")",
+        "stdin": [
+          "12",
+          "80"
+        ],
+        "output": "12\n80\nGesamtbedarf: 960 GB",
+        "note": "Eingabe: die beiden input()-Zeilen. Verarbeitung: die Multiplikation. Ausgabe: print."
+      },
+      "steps": [
+        {
+          "type": "predict",
+          "code": "clients = int(input())\ngb = int(input())\nprint(clients * gb)",
+          "stdin": [
+            "12",
+            "80"
+          ],
+          "question": "Was erscheint im Terminal, wenn 12 und 80 eingegeben werden? Die eingegebenen Werte stehen mit in der Ausgabe.",
+          "choices": [
+            "12\n80\n960",
+            "12\n80\n92",
+            "960",
+            "TypeError (Fehler)"
+          ],
+          "answer": 0,
+          "explain": "Eingabe sind zwei Zahlen, Verarbeitung ist 12 * 80, Ausgabe ist das Produkt 960. int() wandelt den Text aus input() in Zahlen um, deshalb funktioniert die Multiplikation."
+        },
+        {
+          "type": "quiz",
+          "question": "Ein Auftraggeber schreibt auf, dass die Verwaltung Benutzerkonten per Formular anlegen können soll. Wie heißt dieses Dokument?",
+          "choices": [
+            "Lastenheft",
+            "Pflichtenheft",
+            "Programmablaufplan",
+            "Schreibtischtest"
+          ],
+          "answer": 0,
+          "explain": "Das Lastenheft beschreibt, was der Auftraggeber will. Das Pflichtenheft kommt vom Auftragnehmer und beschreibt, wie und womit er die Anforderungen umsetzt."
+        },
+        {
+          "type": "quiz",
+          "question": "Ein Programm liest mit int(input()) eine Zahl ein. Nach der Eingabe von abc bricht es mit ValueError ab, obwohl der Code gültig ist. Zu welcher der drei Fehlerarten gehört das?",
+          "choices": [
+            "Laufzeitfehler",
+            "Syntaxfehler",
+            "Semantikfehler"
+          ],
+          "answer": 0,
+          "explain": "Das Programm startet und bricht während der Ausführung ab: Das ist ein Laufzeitfehler. Bei einem Syntaxfehler startet das Programm gar nicht, Python meldet einen SyntaxError mit Zeilennummer. Ein Semantikfehler läuft ohne Meldung durch und rechnet falsch."
+        },
+        {
+          "type": "bug",
+          "prompt": "Das Programm soll den Gesamtbedarf (960 GB) ausgeben, gibt aber 92 aus. In welcher Zeile steckt der Fehler?",
+          "code": "clients = 12\ngb_je_client = 80\ngesamt = clients + gb_je_client\nprint(gesamt)",
+          "line": 3,
+          "fix": "gesamt = clients * gb_je_client",
+          "output": "960",
+          "explain": "Die Verarbeitung addiert statt zu multiplizieren. Der Code ist gültig, deshalb meldet Python nichts. Semantikfehler findest du nur, indem du das Ergebnis mit dem erwarteten Wert vergleichst."
+        },
+        {
+          "type": "quiz",
+          "question": "Python-Code wird ohne eigene ausführbare Datei direkt ausgeführt. Wie heißt dieses Verfahren?",
+          "choices": [
+            "Interpretieren",
+            "Kompilieren",
+            "Debuggen"
+          ],
+          "answer": 0,
+          "explain": "Ein Interpreter führt den Code direkt aus. Ein Compiler erzeugt vorab eine ausführbare Datei, die danach ohne Quellcode läuft. Python gehört zu den interpretierten Sprachen."
+        },
+        {
+          "type": "write",
+          "prompt": "Schreibe ein EVA-Programm für die Backup-Planung. Lies die Anzahl der Clients und die GB je Client ein (jeweils mit input() und int()), speichere den Gesamtbedarf in der Variable gesamt und gib ihn im Format `Gesamtbedarf: <Zahl> GB` aus.",
+          "starter": "# Dein Code hier\n",
+          "solution": "clients = int(input())\ngb = int(input())\ngesamt = clients * gb\nprint(\"Gesamtbedarf:\", gesamt, \"GB\")\n",
+          "stdin": [
+            "10",
+            "50"
+          ],
+          "tests": [
+            {
+              "name": "gesamt ist 500",
+              "code": "assert gesamt == 500, 'gesamt sollte 10 * 50 = 500 sein, bei dir ist es ' + str(gesamt)"
+            },
+            {
+              "name": "Ausgabe 'Gesamtbedarf: 500 GB'",
+              "code": "assert 'Gesamtbedarf: 500 GB' in __out__, \"In deiner Ausgabe fehlt die Zeile 'Gesamtbedarf: 500 GB'.\""
+            }
+          ],
+          "hints": [
+            "Gliedere nach EVA: zwei Eingaben, eine Berechnung, eine Ausgabe.",
+            "input() liefert Text. Wandle beide Eingaben mit int() um, bevor du multiplizierst.",
+            "```python\nclients = int(input())\ngb = int(input())\ngesamt = ...\nprint(...)\n```"
+          ],
+          "explain": "Eingabe, Verarbeitung und Ausgabe stehen in dieser Reihenfolge im Code. print mit Komma setzt zwischen die Werte ein Leerzeichen, daher entsteht Gesamtbedarf: 500 GB."
+        }
+      ],
+      "merke": "Das Lastenheft sagt, was gebraucht wird, das Pflichtenheft, wie es umgesetzt wird. Jedes Programm besteht aus Eingabe, Verarbeitung und Ausgabe.",
+      "fehler": "Ein Semantikfehler erzeugt keine Fehlermeldung. Das Programm läuft, das Ergebnis stimmt aber nicht. Rechne ein Beispiel von Hand nach und vergleiche."
+    },
+    {
+      "id": "u11l2",
+      "title": "Englischer Pseudocode und PAP",
+      "minutes": 18,
+      "intro": "In der Berufsschule wird Pseudocode oft mit englischen Schlüsselwörtern geschrieben. Die deutsche Schreibweise daneben steht im Spickzettel „Pseudocode englisch und deutsch“. Englisch und Python im Vergleich:\n\n- Zuweisung: `x <- 5` (auch `x = 5`), `x = 5`\n- Ausgabe: `OUTPUT \"Port:\", port`, `print(\"Port:\", port)`\n- Eingabe: `OUTPUT \"Port:\"`, dann `INPUT port`, `port = int(input(\"Port:\"))`\n- Verzweigung: `IF ... THEN` / `ELSIF` / `ELSE` / `END IF` (auch `ENDIF`; `ELSE IF` = `ELSIF`), `if` / `elif` / `else`\n- Kopfgesteuert: `WHILE ... DO` / `END WHILE`, `while`\n- Fußgesteuert: `REPEAT` / `UNTIL`, `while` mit `break`\n- Zählschleife: `FOR i <- 1 TO 10` / `END FOR` (Endwert eingeschlossen; Schrittweite mit `STEP`, ohne Angabe 1), `range(1, 11)`\n- Funktion: `FUNCTION f(x)` / `RETURN` / `END FUNCTION`, `def` / `return`\n- Vergleich und Logik: `=` `<>` `AND` `OR` `NOT`, `==` `!=` `and` `or` `not`\n- Rechnen: `DIV` `MOD` `LEN(text)`, `//` `%` `len(text)`\n\nIn einer Bedingung ist `=` ein Vergleich, in Python `==`. Ein Komma hinter `OUTPUT` setzt in der Ausgabe ein Leerzeichen zwischen die Werte, `+` verkettet Texte ohne Leerzeichen.\n\nDer **Programmablaufplan** (PAP, DIN 66001) zeigt den Ablauf: Start und Ende als abgerundetes Rechteck (Oval), Ein- und Ausgabe als Parallelogramm, Verarbeitung als Rechteck, Verzweigung als Raute. Eine Schleife ist eine Raute mit Pfeil zurück.",
+      "example": {
+        "lang": "pseudo",
+        "code": "FOR i <- 1 TO 10 STEP 2\n    OUTPUT \"Port-Test\", i\nEND FOR",
+        "check_python": "for i in range(1, 11, 2):\n    print(\"Port-Test\", i)",
+        "output": "Port-Test 1\nPort-Test 3\nPort-Test 5\nPort-Test 7\nPort-Test 9",
+        "note": "Python-Entsprechung: for i in range(1, 11, 2). range hört vor dem Endwert auf, der Pseudocode schließt ihn ein. Mit STEP 2 wird die 10 hier nicht erreicht."
+      },
+      "steps": [
+        {
+          "type": "predict",
+          "lang": "pseudo",
+          "code": "port <- 3389\nIF port < 1024 THEN\n    OUTPUT \"Systemport\"\nELSIF port <= 49151 THEN\n    OUTPUT \"registriert\"\nELSE\n    OUTPUT \"dynamisch\"\nEND IF",
+          "check_python": "port = 3389\nif port < 1024:\n    print(\"Systemport\")\nelif port <= 49151:\n    print(\"registriert\")\nelse:\n    print(\"dynamisch\")",
+          "question": "Was gibt der Pseudocode aus?",
+          "choices": [
+            "registriert",
+            "Systemport",
+            "dynamisch",
+            "registriert\ndynamisch"
+          ],
+          "answer": 0,
+          "explain": "3389 ist nicht kleiner als 1024, daher gilt der erste Zweig nicht. Der ELSIF-Zweig trifft zu (3389 <= 49151). Danach wird der Rest der Verzweigung übersprungen, ELSE läuft also nicht mehr."
+        },
+        {
+          "type": "predict",
+          "lang": "pseudo",
+          "code": "summe <- 0\nFOR i <- 1 TO 10 STEP 3\n    summe <- summe + i\nEND FOR\nOUTPUT summe",
+          "check_python": "summe = 0\nfor i in range(1, 11, 3):\n    summe = summe + i\nprint(summe)",
+          "question": "Was gibt der Pseudocode aus?",
+          "choices": [
+            "22",
+            "12",
+            "18",
+            "55"
+          ],
+          "answer": 0,
+          "explain": "Die Laufvariable i nimmt die Werte 1, 4, 7 und 10 an, denn der Endwert 10 ist eingeschlossen. Summe: 1 + 4 + 7 + 10 = 22. Ohne die 10 käme 12 heraus."
+        },
+        {
+          "type": "parsons",
+          "lang": "pseudo",
+          "prompt": "Bringe die Zeilen in die richtige Reihenfolge, damit die drei Verbindungsversuche nummeriert ausgegeben werden.",
+          "lines": [
+            "versuche <- 0",
+            "WHILE versuche < 3 DO",
+            "    OUTPUT \"Versuch\", versuche + 1",
+            "    versuche <- versuche + 1",
+            "END WHILE"
+          ],
+          "check_python": "versuche = 0\nwhile versuche < 3:\n    print(\"Versuch\", versuche + 1)\n    versuche = versuche + 1",
+          "output": "Versuch 1\nVersuch 2\nVersuch 3",
+          "explain": "Der Zähler wird vor der Schleife auf 0 gesetzt. Im Rumpf wird zuerst ausgegeben und dann erhöht. Vertauschst du die beiden Rumpfzeilen, beginnt die Ausgabe bei Versuch 2."
+        },
+        {
+          "type": "fill",
+          "lang": "pseudo",
+          "prompt": "Ergänze die Zählschleife, damit `Client 1` bis `Client 3` ausgegeben werden.",
+          "code": "FOR i <- 1 ___ 3\n    OUTPUT \"Client\", i\nEND ___",
+          "answers": [
+            [
+              "TO"
+            ],
+            [
+              "FOR"
+            ]
+          ],
+          "check_python": "for i in range(1, 4):\n    print(\"Client\", i)",
+          "output": "Client 1\nClient 2\nClient 3",
+          "explain": "Zwischen Startwert und Endwert steht TO. Jede Zählschleife wird mit END FOR geschlossen, so wie WHILE mit END WHILE und IF mit END IF. Ohne STEP beträgt die Schrittweite 1."
+        },
+        {
+          "type": "bug",
+          "lang": "pseudo",
+          "prompt": "Der Pseudocode soll `Ping 1` bis `Ping 3` ausgeben, gibt aber nur zwei Zeilen aus. In welcher Zeile steckt der Fehler?",
+          "code": "zaehler <- 1\nWHILE zaehler < 3 DO\n    OUTPUT \"Ping\", zaehler\n    zaehler <- zaehler + 1\nEND WHILE",
+          "line": 2,
+          "fix": "WHILE zaehler <= 3 DO",
+          "check_python": "zaehler = 1\nwhile zaehler <= 3:\n    print(\"Ping\", zaehler)\n    zaehler = zaehler + 1",
+          "output": "Ping 1\nPing 2\nPing 3",
+          "explain": "Bei zaehler = 3 ist 3 < 3 falsch, die Schleife endet vor dem dritten Durchlauf. Mit <= bleibt der Wert 3 noch eingeschlossen. Solche Grenzfehler (Off-by-one, um eins daneben) prüfst du im Schreibtischtest am letzten Durchlauf."
+        },
+        {
+          "type": "quiz",
+          "question": "Welches Symbol steht im Programmablaufplan nach DIN 66001 für INPUT port?",
+          "choices": [
+            "Parallelogramm",
+            "Rechteck",
+            "Raute",
+            "Abgerundetes Rechteck (Oval)"
+          ],
+          "answer": 0,
+          "explain": "Das Parallelogramm steht für Ein- und Ausgabe. Das Rechteck steht für Verarbeitung, die Raute für eine Verzweigung mit zwei Ausgängen (ja und nein), das abgerundete Rechteck für Start und Ende."
+        },
+        {
+          "type": "write",
+          "prompt": "Übersetze den englischen Pseudocode nach Python. Er steht als Kommentar im Startcode. Die Ausgabe soll `Port 20`, `Port 22` und `Port 24` enthalten.",
+          "starter": "# FOR port <- 20 TO 25\n#     IF port MOD 2 = 0 THEN\n#         OUTPUT \"Port\", port\n#     END IF\n# END FOR\n",
+          "solution": "for port in range(20, 26):\n    if port % 2 == 0:\n        print(\"Port\", port)\n",
+          "tests": [
+            {
+              "name": "Gerade Ports von 20 bis 24",
+              "code": "zeilen = [z.strip() for z in __out__.splitlines() if z.strip()]\nassert zeilen == ['Port 20', 'Port 22', 'Port 24'], 'Erwartet sind die Zeilen Port 20, Port 22 und Port 24, bei dir erscheint: ' + str(zeilen)"
+            }
+          ],
+          "hints": [
+            "TO schließt den Endwert ein. range() hört dagegen vor dem Endwert auf.",
+            "MOD wird in Python zu %, und = in der Bedingung zu ==.",
+            "```python\nfor port in range(20, ___):\n    if ...:\n        print(...)\n```"
+          ],
+          "explain": "Die Zählschleife läuft von 20 bis 25, die 25 ist eingeschlossen, daher range(20, 26). port MOD 2 = 0 prüft, ob port gerade ist, in Python port % 2 == 0."
+        }
+      ],
+      "merke": "Englischer Pseudocode hat dieselbe Struktur wie der deutsche Pseudocode: IF mit END IF, WHILE mit END WHILE, FOR mit END FOR. Beim FOR ist der Endwert eingeschlossen.",
+      "fehler": "Ein Grenzfehler (Off-by-one) entsteht, wenn < statt <= (oder umgekehrt) geschrieben wird. Die Schleife läuft dann einmal zu oft oder einmal zu wenig. Prüfe den ersten und den letzten Durchlauf."
+    },
+    {
+      "id": "u11l3",
+      "title": "Eingaben prüfen",
+      "minutes": 15,
+      "intro": "`input()` liefert immer einen Text (`str`), auch wenn der Benutzer `443` tippt. Wer damit rechnet, ohne umzuwandeln, bekommt einen `TypeError` (`\"443\" + 1`) oder ein falsches Ergebnis (`\"443\" * 2` ergibt `443443`). Wer umwandelt, ohne zu prüfen, bekommt bei `abc` einen `ValueError`.\n\n**Validierung** bedeutet: Eingaben auf Typ und Wertebereich prüfen, bevor das Programm damit rechnet. Beispiele: Ein Port ist eine ganze Zahl von 1 bis 65535, eine Anzahl ist größer als 0, eine Ja/Nein-Antwort ist `j` oder `n`.\n\nDas Muster: so lange nachfragen, bis die Eingabe gültig ist.\n\n```pseudo\nOUTPUT \"Anzahl:\"\nINPUT anzahl\nWHILE anzahl <= 0 DO\n    OUTPUT \"Ungültig.\"\n    OUTPUT \"Anzahl:\"\n    INPUT anzahl\nEND WHILE\n```\n\nIn Python prüfst du den Typ mit `isdigit()` oder mit `try` / `except ValueError`, den Wertebereich mit einem Vergleich wie `1 <= port <= 65535`. Python erlaubt diese Kurzform für `port >= 1 and port <= 65535`.",
+      "example": {
+        "lang": "python",
+        "code": "eingabe = \"abc\"\nprint(eingabe.isdigit())\nprint(\"443\".isdigit())",
+        "output": "False\nTrue",
+        "note": "isdigit() prüft, ob ein Text nur aus Ziffern besteht. Negative Zahlen und Kommazahlen liefern False."
+      },
+      "steps": [
+        {
+          "type": "predict",
+          "code": "port = input()\nprint(port + 1)",
+          "stdin": [
+            "80"
+          ],
+          "question": "Was passiert, wenn 80 eingegeben wird?",
+          "choices": [
+            "81",
+            "801",
+            "TypeError (Fehler)",
+            "80 1"
+          ],
+          "answer": 2,
+          "expects_error": true,
+          "explain": "input() liefert den Text \"80\". Text und Zahl lassen sich mit + nicht verbinden, daher TypeError. Erst int(port) macht daraus eine Zahl."
+        },
+        {
+          "type": "quiz",
+          "question": "Ein Programm liest einen Port ein. Welche Prüfung reicht als Validierung vollständig aus?",
+          "choices": [
+            "Ist die Eingabe eine ganze Zahl, und liegt sie im Bereich 1 bis 65535?",
+            "Ist die Eingabe kürzer als 10 Zeichen?",
+            "Lässt sich die Eingabe mit int() umwandeln?",
+            "Ist die Eingabe ein Text?"
+          ],
+          "answer": 0,
+          "explain": "Validierung prüft Typ und Wertebereich. input() liefert immer einen Text, die Prüfung auf Text sagt also nichts. Die Umwandlung allein reicht nicht: 70000 ist eine ganze Zahl, als Port aber ungültig."
+        },
+        {
+          "type": "predict",
+          "lang": "pseudo",
+          "code": "REPEAT\n    OUTPUT \"Port:\"\n    INPUT port\nUNTIL port >= 1 AND port <= 65535\nOUTPUT \"Port\", port, \"gespeichert.\"",
+          "check_python": "while True:\n    print(\"Port:\")\n    port = int(input())\n    if port >= 1 and port <= 65535:\n        break\nprint(\"Port\", port, \"gespeichert.\")",
+          "stdin": [
+            "0",
+            "70000",
+            "443"
+          ],
+          "question": "Was erscheint im Terminal, wenn nacheinander 0, 70000 und 443 eingegeben werden? Die eingegebenen Werte stehen mit in der Ausgabe.",
+          "choices": [
+            "Port:\n0\nPort:\n70000\nPort:\n443\nPort 443 gespeichert.",
+            "Port:\n0\nPort 0 gespeichert.",
+            "Port:\n443\nPort 443 gespeichert.",
+            "Port:\n0\nPort:\n70000\nPort 70000 gespeichert."
+          ],
+          "answer": 0,
+          "explain": "REPEAT wiederholt, bis die UNTIL-Bedingung wahr ist, sie ist also das Gegenteil einer WHILE-Bedingung. 0 und 70000 liegen außerhalb von 1 bis 65535, die Schleife läuft weiter. Bei 443 ist die Bedingung wahr, die Schleife endet."
+        },
+        {
+          "type": "fill",
+          "prompt": "Ergänze die Prüfung: Der Port muss eine Zahl von 1 bis 65535 sein. Bei einer Eingabe ohne Zahl soll der passende Fehler abgefangen werden. Der Benutzer tippt 443.",
+          "code": "eingabe = input()\ntry:\n    port = int(eingabe)\n    if port >= 1 and port <= ___:\n        print(\"Gültig.\")\n    else:\n        print(\"Ungültig.\")\nexcept ___:\n    print(\"Ungültig.\")",
+          "answers": [
+            [
+              "65535"
+            ],
+            [
+              "ValueError"
+            ]
+          ],
+          "stdin": [
+            "443"
+          ],
+          "output": "443\nGültig.",
+          "explain": "Die Obergrenze für Ports ist 65535. int(\"abc\") löst einen ValueError aus. Der except-Block fängt ihn ab, das Programm läuft weiter."
+        },
+        {
+          "type": "parsons",
+          "prompt": "Bringe die Zeilen in die richtige Reihenfolge: Das Programm fragt so lange nach, bis die Anzahl größer als 0 ist. Der Benutzer tippt nacheinander 0, -1 und 5. Die Eingaben stehen mit in der Ausgabe.",
+          "lines": [
+            "anzahl = int(input())",
+            "while anzahl <= 0:",
+            "    print(\"Ungültig:\", anzahl)",
+            "    anzahl = int(input())",
+            "print(\"Anzahl:\", anzahl)"
+          ],
+          "stdin": [
+            "0",
+            "-1",
+            "5"
+          ],
+          "output": "0\nUngültig: 0\n-1\nUngültig: -1\n5\nAnzahl: 5",
+          "explain": "Die erste Eingabe steht vor der Schleife, damit die Bedingung einen Wert hat. Im Rumpf wird die ungültige Eingabe gemeldet und danach neu gelesen. Liest du zuerst und meldest dann, erscheint der falsche Wert in der Meldung."
+        },
+        {
+          "type": "write",
+          "prompt": "Lies in einer Schleife einen Port ein. Ist die Eingabe keine ganze Zahl oder liegt sie außerhalb von 1 bis 65535, gib `Ungültiger Port.` aus und frage erneut. Speichere den gültigen Wert in der Variable `port` und gib am Ende `Port <Wert> gespeichert.` aus, bei 443 also `Port 443 gespeichert.`",
+          "starter": "port = 0\n# Dein Code hier\n",
+          "solution": "port = 0\ngueltig = False\nwhile not gueltig:\n    eingabe = input(\"Port: \")\n    try:\n        port = int(eingabe)\n        if 1 <= port <= 65535:\n            gueltig = True\n        else:\n            print(\"Ungültiger Port.\")\n    except ValueError:\n        print(\"Ungültiger Port.\")\nprint(\"Port\", port, \"gespeichert.\")\n",
+          "stdin": [
+            "abc",
+            "70000",
+            "443"
+          ],
+          "tests": [
+            {
+              "name": "port ist 443",
+              "code": "assert port == 443, 'port sollte der erste gültige Wert 443 sein, bei dir ist es ' + str(port)"
+            },
+            {
+              "name": "Zweimal 'Ungültiger Port.'",
+              "code": "assert __out__.count('Ungültiger Port.') == 2, \"Für abc und 70000 muss jeweils 'Ungültiger Port.' erscheinen, insgesamt also zweimal.\""
+            },
+            {
+              "name": "Abschlussmeldung",
+              "code": "assert 'Port 443 gespeichert.' in __out__, \"In deiner Ausgabe fehlt die Zeile 'Port 443 gespeichert.'\""
+            }
+          ],
+          "hints": [
+            "Du brauchst eine Schleife, die so lange läuft, bis eine gültige Eingabe vorliegt. Das geht mit `while True` und `break` oder mit einer Variable `gueltig`.",
+            "Wandle die Eingabe in einem try-Block mit int() um und fange ValueError ab. Prüfe danach mit 1 <= port <= 65535 den Wertebereich.",
+            "```python\nwhile True:\n    try:\n        port = int(input())\n        ...\n    except ValueError:\n        ...\n```"
+          ],
+          "explain": "Zwei Prüfungen greifen nacheinander: try/except fängt Texte wie abc ab, der Vergleich fängt Zahlen außerhalb des Wertebereichs ab. Erst wenn beide bestanden sind, endet die Schleife."
+        }
+      ],
+      "merke": "Prüfe Eingaben auf Typ und Wertebereich, bevor du damit rechnest, und frage so lange nach, bis sie gültig sind.",
+      "fehler": "int(eingabe) auf einen Text wie abc löst `ValueError: invalid literal for int() with base 10: 'abc'` aus. Wandle die Eingabe in einem try-Block um und fange den ValueError mit except ab."
+    }
+  ]
+}

@@ -436,6 +436,95 @@
       ]
     },
     {
+      "title": "Pseudocode englisch und deutsch",
+      "rows": [
+        [
+          "Pseudocode englisch",
+          "Pseudocode deutsch",
+          "Python",
+          "Bedeutung"
+        ],
+        [
+          "x <- 5",
+          "x ← 5",
+          "x = 5",
+          "Zuweisung; englisch auch `x = 5`"
+        ],
+        [
+          "OUTPUT \"Port:\", port",
+          "AUSGABE \"Port:\", port",
+          "print(\"Port:\", port)",
+          "Ausgabe, das Komma setzt ein Leerzeichen"
+        ],
+        [
+          "OUTPUT \"Port:\" / INPUT port",
+          "AUSGABE \"Port:\" / EINGABE port",
+          "port = int(input(\"Port:\"))",
+          "Eingabe mit vorheriger Aufforderung"
+        ],
+        [
+          "IF … THEN / ELSIF … THEN / ELSE / END IF",
+          "WENN … DANN / SONST WENN … DANN / SONST / ENDE WENN",
+          "if / elif / else",
+          "Verzweigung; englisch auch `ENDIF`, `ELSE IF` = `ELSIF`"
+        ],
+        [
+          "WHILE x < 5 DO … END WHILE",
+          "SOLANGE x < 5 TUE … ENDE SOLANGE",
+          "while x < 5:",
+          "Kopfgesteuerte Schleife"
+        ],
+        [
+          "FOR i <- 1 TO 10 … END FOR",
+          "FÜR i VON 1 BIS 10 TUE … ENDE FÜR",
+          "for i in range(1, 11):",
+          "Zählschleife, 10 eingeschlossen"
+        ],
+        [
+          "FOR i <- 1 TO 10 STEP 2",
+          "(Schrittweite nicht in der Hausnotation)",
+          "for i in range(1, 11, 2):",
+          "Schrittweite 2: 1, 3, 5, 7, 9"
+        ],
+        [
+          "REPEAT … UNTIL x >= 5",
+          "WIEDERHOLE … BIS x >= 5",
+          "while True: … if x >= 5: break",
+          "Abbruchbedingung, läuft mindestens einmal"
+        ],
+        [
+          "FUNCTION f(a) / RETURN a * 2 / END FUNCTION",
+          "FUNKTION f(a) / RÜCKGABE a * 2 / ENDE FUNKTION",
+          "def f(a): / return a * 2",
+          "Funktion mit Rückgabewert"
+        ],
+        [
+          "=   <>",
+          "=   ≠",
+          "==   !=",
+          "gleich / ungleich"
+        ],
+        [
+          "AND   OR   NOT",
+          "UND   ODER   NICHT",
+          "and   or   not",
+          "Logische Verknüpfung"
+        ],
+        [
+          "17 DIV 5   17 MOD 5",
+          "17 DIV 5   17 MOD 5",
+          "17 // 5   17 % 5",
+          "Ganzzahldivision = 3, Rest = 2"
+        ],
+        [
+          "LEN(text)",
+          "LÄNGE(text)",
+          "len(text)",
+          "Länge eines Textes"
+        ]
+      ]
+    },
+    {
       "title": "Häufige Fehlermeldungen",
       "rows": [
         [
@@ -556,7 +645,7 @@
     },
     {
       "title": "Vor der Prüfung (AP1)",
-      "text": "- Lies die Aufgabe zweimal und markiere, was gegeben ist und was gesucht wird.\n- Pseudocode in dieser Schreibweise: `←` für Zuweisung, `=` für Vergleich, `FÜR i VON 1 BIS 10` zählt die 10 mit.\n- Index von Feldern beginnt bei 0, falls die Aufgabe nichts anderes sagt.\n- `DIV` und `MOD` kommen oft vor: Uhrzeiten, Teilbarkeit, Umrechnungen.\n- Wenn du nicht weiter weißt, mache einen Schreibtischtest mit kleinen Zahlen. Das liefert oft Teilpunkte.\n- Rechne am Ende nach: Passt das Ergebnis zur Größenordnung?"
+      "text": "- Lies die Aufgabe zweimal und markiere, was gegeben ist und was gesucht wird.\n- Pseudocode gibt es deutsch (`←`, `WENN`, `FÜR i VON 1 BIS 10`) und englisch (`<-`, `IF`, `FOR i <- 1 TO 10`). Ist in der Aufgabe Pseudocode vorgegeben, übernimm dessen Schreibweise. In Bedingungen ist `=` ein Vergleich, die Endwerte von `BIS` und `TO` zählen mit.\n- Index von Feldern beginnt bei 0, falls die Aufgabe nichts anderes sagt.\n- `DIV` und `MOD` kommen oft vor: Uhrzeiten, Teilbarkeit, Umrechnungen.\n- Wenn du nicht weiter weißt, mache einen Schreibtischtest mit kleinen Zahlen. Das liefert oft Teilpunkte.\n- Rechne am Ende nach: Passt das Ergebnis zur Größenordnung?"
     }
   ]
 }
