@@ -326,6 +326,39 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .keys li { margin: 4px 0; }
 .release-notes summary { cursor: pointer; font-weight: 600; }
 
+/* Woche aus Copilot importieren */
+.modal.imp { max-width: 760px; }
+.imp h3 { margin: 0 0 6px; font-size: 1rem; }
+.imp p { margin: 0 0 8px; }
+.imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.imp-more { margin-top: 8px; }
+.imp-more summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+.imp-more ul { margin: 6px 0 0; padding-left: 18px; }
+.imp-more li { margin: 4px 0; }
+.imp-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; margin: 6px 0 0; padding: 10px 12px;
+  background: var(--card2); border: 1px solid var(--line); border-radius: 10px; font-family: var(--mono); font-size: .78rem; }
+.imp-text { display: block; width: 100%; box-sizing: border-box; min-height: 150px; margin-bottom: 8px; resize: vertical;
+  font-family: var(--mono); font-size: .82rem; }
+.imp-text.dragging { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.imp-err { color: var(--bad); font-weight: 600; }
+.imp-week { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px;
+  padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); }
+.imp-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.imp-table th, .imp-table td { border-top: 1px solid var(--line); padding: 8px 0; vertical-align: top; text-align: left; }
+.imp-table th { width: 1%; white-space: nowrap; padding-right: 14px; }
+.imp-table th small { display: block; color: var(--muted); font-weight: 400; }
+.imp-table ul { list-style: none; margin: 0; padding: 0; }
+.imp-table li { display: flex; gap: 10px; padding: 2px 0; }
+.imp-h { flex: none; min-width: 58px; text-align: right; font-family: var(--mono); font-size: .85rem; color: var(--muted); }
+.imp-kind { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); font-size: .78rem; font-weight: 700; }
+.imp-warn { margin-top: 4px; color: var(--warn); font-size: .85rem; font-weight: 600; }
+.imp-topic { margin-bottom: 10px; }
+.imp-topic-text { white-space: pre-wrap; max-height: 170px; overflow: auto; margin-top: 4px; color: var(--muted); }
+.imp-notes { margin: 0 0 10px; padding: 8px 12px 8px 28px; border-radius: 10px; background: var(--warn-soft); font-size: .88rem; }
+.imp-notes li { margin: 3px 0; }
+.imp-sign { padding: 8px 12px; border-radius: 10px; background: var(--info-soft); }
+.imp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+
 /* Handy / schmale Fenster */
 @media (max-width: 760px) {
   header.top { flex-wrap: wrap; padding: 6px 10px; }

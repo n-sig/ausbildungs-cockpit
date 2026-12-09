@@ -1,5 +1,6 @@
 //! Oberflaeche (Leptos). Drei flache Bereiche: Berichtsheft, Notizen, Lernen.
 
+pub mod import;
 pub mod learn;
 pub mod notes;
 pub mod settings;

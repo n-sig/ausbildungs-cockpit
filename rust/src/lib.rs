@@ -4,6 +4,7 @@
 pub mod demo;
 pub mod fs;
 pub mod gh;
+pub mod import;
 pub mod learn;
 pub mod md;
 pub mod migrate;

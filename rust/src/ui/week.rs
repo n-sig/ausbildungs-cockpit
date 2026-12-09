@@ -27,6 +27,9 @@ pub fn WeekView() -> impl IntoView {
         ctx.select_week(y, k);
     };
     let is_current = move || ctx.sel.get() == iso_today_key();
+    // Import aus Copilot: Text bleibt erhalten, wenn man das Fenster schliesst
+    let imp_open = RwSignal::new(false);
+    let imp_text = RwSignal::new(String::new());
 
     let info = move || {
         let (y, k) = ctx.sel.get();
@@ -89,6 +92,8 @@ pub fn WeekView() -> impl IntoView {
                         </button>
                     }
                 })}
+                <button class="btn small" on:click=move |_| imp_open.set(true)
+                    title="Woche aus einer Antwort von Copilot oder aus einer Datei übernehmen">"Importieren"</button>
                 <button class="btn small" on:click=copy_week title="Ganze Woche als Text kopieren">"Kopieren"</button>
                 <button class="btn small" on:click=print title="Als Ausbildungsnachweis drucken oder als PDF speichern">"Drucken"</button>
             </div>
@@ -99,6 +104,9 @@ pub fn WeekView() -> impl IntoView {
             view! { <WeekBody key=k/> }
         }}
         <PrintSheet/>
+        <Show when=move || imp_open.get()>
+            <super::import::ImportDialog open=imp_open text=imp_text/>
+        </Show>
         <datalist id="recent-entries">
             {move || recent_texts(ctx).into_iter().map(|t| view! { <option value=t></option> }).collect_view()}
         </datalist>
