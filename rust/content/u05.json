@@ -1,0 +1,316 @@
+{
+ "id": "u05",
+ "title": "Schleifen",
+ "icon": "🔁",
+ "goal": "Du wiederholst Anweisungen mit while und for, baust Summen und Zähler auf, brichst mit break ab und liest SOLANGE, FÜR und WIEDERHOLE im Pseudocode.",
+ "lessons": [
+  {
+   "id": "u05l1",
+   "title": "while: solange die Bedingung stimmt",
+   "minutes": 12,
+   "intro": "Wenn ein Server nicht antwortet, pingt man ihn oft mehrmals. Genau dafür gibt es **Schleifen**: Der Computer wiederholt Anweisungen, ohne dass du sie mehrmals hinschreiben musst. Stell dir vor, du drehst Runden auf einer Laufbahn.\n\nDie **while-Schleife** (\"solange\") prüft vor jeder Runde eine Bedingung. Ist sie wahr, läuft die Runde. Ist sie falsch, ist Schluss. Du brauchst drei Dinge:\n\n- einen **Zähler** vor der Schleife: `i = 1`\n- eine **Bedingung**: `while i <= 3:`\n- eine **Veränderung** im Block: `i = i + 1`\n\nAlles, was eingerückt unter `while` steht, heißt **Block** und wird wiederholt. Vergisst du die Veränderung, wird die Bedingung nie falsch. Das ist eine **Endlosschleife**.\n\nIm Pseudocode heißt das:\n\n```pseudo\nSOLANGE i <= 3 TUE\n    ...\nENDE SOLANGE\n```",
+   "example": {
+    "lang": "python",
+    "code": "i = 1\nwhile i <= 3:\n    print(\"Runde\", i)\n    i = i + 1\nprint(\"Fertig\")",
+    "output": "Runde 1\nRunde 2\nRunde 3\nFertig",
+    "note": "Der Block läuft dreimal. Sobald i den Wert 4 hat, ist 4 <= 3 falsch und die Schleife endet. Das letzte print steht nicht mehr eingerückt, also läuft es nur einmal."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "n = 1\nwhile n <= 3:\n    print(n * 2)\n    n = n + 1",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "2\n4\n6",
+      "1\n2\n3",
+      "2\n4\n6\n8"
+     ],
+     "answer": 0,
+     "explain": "n ist nacheinander 1, 2 und 3. Ausgegeben wird jedes Mal n * 2, also 2, 4, 6. Bei n = 4 ist die Bedingung n <= 3 falsch, die Schleife endet vorher."
+    },
+    {
+     "type": "predict",
+     "code": "n = 3\nwhile n > 0:\n    print(n)\n    n = n - 1\nprint(\"Start\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "3\n2\n1\nStart",
+      "3\n2\n1\n0\nStart",
+      "1\n2\n3\nStart"
+     ],
+     "answer": 0,
+     "explain": "Die Schleife zählt rückwärts: 3, 2, 1. Bei n = 0 ist n > 0 falsch, also wird die 0 nicht mehr ausgegeben. Danach läuft \"Start\" einmal, weil es nicht eingerückt ist."
+    },
+    {
+     "type": "quiz",
+     "question": "Welches Programm bleibt in einer Endlosschleife hängen?",
+     "choices": [
+      "i = 1\nwhile i <= 3:\n    print(i)",
+      "i = 1\nwhile i <= 3:\n    print(i)\n    i = i + 1",
+      "i = 5\nwhile i < 3:\n    print(i)"
+     ],
+     "answer": 0,
+     "explain": "Beim ersten Programm ändert sich i nie. 1 <= 3 bleibt für immer wahr. Das zweite zählt hoch und endet. Das dritte startet mit einer falschen Bedingung (5 < 3), der Block läuft kein einziges Mal. Das ist auch keine Endlosschleife."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit 10, 20 und 30 ausgegeben werden.",
+     "lines": [
+      "zahl = 1",
+      "while zahl <= 3:",
+      "    print(zahl * 10)",
+      "    zahl = zahl + 1"
+     ],
+     "distractors": [],
+     "output": "10\n20\n30",
+     "explain": "Erst den Zähler anlegen, dann die Schleife mit Bedingung. Im Block wird zuerst ausgegeben und danach hochgezählt. Würdest du zuerst hochzählen, kämen 20, 30, 40 heraus."
+    },
+    {
+     "type": "fill",
+     "lang": "pseudo",
+     "prompt": "Ergänze die SOLANGE-Schleife, damit dreimal \"Runde\" mit der Rundennummer ausgegeben wird.",
+     "code": "zaehler ← 1\nSOLANGE zaehler <= ___ TUE\n    AUSGABE \"Runde\", zaehler\n    zaehler ← ___\nENDE SOLANGE",
+     "answers": [
+      [
+       "3"
+      ],
+      [
+       "zaehler + 1",
+       "zaehler+1"
+      ]
+     ],
+     "output": "Runde 1\nRunde 2\nRunde 3",
+     "check_python": "zaehler = 1\nwhile zaehler <= 3:\n    print(\"Runde\", zaehler)\n    zaehler = zaehler + 1",
+     "explain": "Die Bedingung legt fest, wie lange die Schleife läuft: bis zaehler 3 erreicht hat. Der Pfeil ← entspricht dem einfachen = in Python. Ohne zaehler ← zaehler + 1 würde die Schleife nie enden."
+    },
+    {
+     "type": "write",
+     "prompt": "Dein Skript pingt einen Server viermal. Schreibe eine while-Schleife, die \"Ping-Versuch 1\" bis \"Ping-Versuch 4\" ausgibt (jeweils in einer eigenen Zeile). Der Zähler versuch startet bei 1. Die Schleife läuft, solange versuch <= 4 gilt.",
+     "starter": "versuch = 1\n# Dein Code hier\n",
+     "solution": "versuch = 1\nwhile versuch <= 4:\n    print(\"Ping-Versuch\", versuch)\n    versuch = versuch + 1\n",
+     "tests": [
+      {
+       "name": "Gibt vier Zeilen Ping-Versuch 1 bis 4 aus",
+       "code": "zeilen = __out__.strip().split('\\n')\nassert zeilen == ['Ping-Versuch 1', 'Ping-Versuch 2', 'Ping-Versuch 3', 'Ping-Versuch 4'], 'Erwartet: Ping-Versuch 1 bis Ping-Versuch 4, je eine Zeile. Bei dir kam: ' + repr(__out__)"
+      },
+      {
+       "name": "Der Zähler hat am Ende den Wert 5",
+       "code": "assert versuch == 5, 'Zähle versuch in der Schleife mit versuch = versuch + 1 hoch. Am Ende muss versuch 5 sein.'"
+      }
+     ],
+     "hints": [
+      "Du brauchst drei Dinge: eine Zeile while mit Bedingung, einen eingerückten Block mit print und eine Zeile, die versuch erhöht.",
+      "Die erste Zeile lautet while versuch <= 4: und danach kommt der eingerückte Block (4 Leerzeichen).",
+      "Im Block: print(\"Ping-Versuch\", versuch) und danach versuch = versuch + 1. Beide Zeilen müssen gleich weit eingerückt sein."
+     ],
+     "explain": "print mit Komma setzt automatisch ein Leerzeichen zwischen Text und Zahl. Die Zeile versuch = versuch + 1 sorgt dafür, dass die Schleife nach dem vierten Durchlauf endet."
+    }
+   ],
+   "merke": "Eine while-Schleife läuft, solange ihre Bedingung wahr ist, und braucht im Block eine Zeile, die die Bedingung irgendwann falsch macht.",
+   "fehler": "Zähler vergessen hochzuzählen: Das Programm gibt endlos dieselbe Zeile aus oder hängt scheinbar. Stoppe es und prüfe, ob sich die Variable aus der Bedingung im Block verändert."
+  },
+  {
+   "id": "u05l2",
+   "title": "for und range: Zählschleife",
+   "minutes": 14,
+   "intro": "Wenn du schon vorher weißt, wie oft etwas wiederholt wird, ist die **for-Schleife** bequemer als while. Du musst nicht selbst zählen: Python zählt für dich.\n\n```python\nfor i in range(3):\n    print(i)\n```\n\n`range(3)` liefert die Zahlen 0, 1, 2. Die Zählung beginnt bei 0, und das Ende ist **nicht dabei**.\n\nDu kannst `range` auf drei Arten nutzen:\n\n- `range(5)`: 0 bis 4\n- `range(2, 5)`: von 2 bis 4 (Start, Ende; das Ende ist **ausgeschlossen**, also nicht dabei)\n- `range(0, 10, 3)`: 0, 3, 6, 9 (Start, Ende, **Schritt**)\n\nEine **Summe** baust du so: erst `summe = 0`, dann in jeder Runde etwas addieren.\n\nAchtung im Pseudocode: `FÜR i VON 1 BIS 5` zählt **einschließlich** der 5. In Python schreibst du dafür `range(1, 6)`.",
+   "example": {
+    "lang": "python",
+    "code": "for i in range(1, 4):\n    print(\"Zeile\", i)",
+    "output": "Zeile 1\nZeile 2\nZeile 3",
+    "note": "range(1, 4) beginnt bei 1 und hört vor der 4 auf. Die Variable i bekommt in jeder Runde automatisch den nächsten Wert."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "for i in range(2, 5):\n    print(i)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "2\n3\n4",
+      "2\n3\n4\n5",
+      "3\n4\n5"
+     ],
+     "answer": 0,
+     "explain": "range(2, 5) beginnt bei 2 und hört vor der 5 auf. Die Endzahl ist nie dabei. Die Zahl 5 wird also nicht ausgegeben."
+    },
+    {
+     "type": "predict",
+     "code": "for i in range(0, 10, 3):\n    print(i)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "0\n3\n6\n9",
+      "3\n6\n9",
+      "0\n3\n6\n9\n12"
+     ],
+     "answer": 0,
+     "explain": "Die dritte Zahl ist der Schritt: Es geht immer um 3 weiter. Gestartet wird beim ersten Wert, also bei 0. Das Ende 10 ist wieder nicht dabei, und 12 liegt dahinter."
+    },
+    {
+     "type": "predict",
+     "code": "summe = 0\nfor zahl in range(1, 4):\n    summe = summe + zahl\nprint(summe)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "6",
+      "10",
+      "3"
+     ],
+     "answer": 0,
+     "explain": "Die Summe wächst: 0+1 = 1, dann 1+2 = 3, dann 3+3 = 6. Die 4 gehört nicht mehr zu range(1, 4). Das print steht nicht eingerückt und läuft erst nach der Schleife, deshalb kommt nur das Endergebnis."
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "summe ← 0\nFÜR i VON 1 BIS 5 TUE\n    summe ← summe + i\nENDE FÜR\nAUSGABE summe",
+     "check_python": "summe = 0\nfor i in range(1, 6):\n    summe = summe + i\nprint(summe)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "15",
+      "10",
+      "5"
+     ],
+     "answer": 0,
+     "explain": "Im Pseudocode ist BIS inklusive: i läuft von 1 bis 5, die 5 ist dabei. Es wird also 1+2+3+4+5 = 15 gerechnet. Das ist anders als bei range in Python."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll \"Server 1\" bis \"Server 5\" ausgeben, hört aber zu früh auf. In welcher Zeile steckt der Fehler?",
+     "code": "for nr in range(1, 5):\n    print(\"Server\", nr)",
+     "line": 1,
+     "fix": "for nr in range(1, 6):",
+     "output": "Server 1\nServer 2\nServer 3\nServer 4\nServer 5",
+     "explain": "Das Ende von range ist nicht dabei. Wer bis 5 zählen will, muss range(1, 6) schreiben. Dieser Fehler heißt Off-by-one (um eins daneben) und ist sehr häufig."
+    },
+    {
+     "type": "write",
+     "prompt": "Berechne die Summe aller geraden Zahlen von 2 bis 20 (also 2 + 4 + 6 + ... + 20). Nutze eine for-Schleife mit range, die in 2er-Schritten zählt, und addiere in der Variable summe. Gib die Summe am Ende mit print aus.",
+     "starter": "summe = 0\n# Dein Code hier\n",
+     "solution": "summe = 0\nfor zahl in range(2, 21, 2):\n    summe = summe + zahl\nprint(summe)\n",
+     "tests": [
+      {
+       "name": "summe hat den Wert 110",
+       "code": "assert summe == 110, 'summe sollte 110 sein, ist aber ' + str(summe) + '. Denk daran: Das Ende von range ist nicht dabei.'"
+      },
+      {
+       "name": "Die Summe wird ausgegeben",
+       "code": "assert '110' in __out__, 'Gib die Summe mit print(summe) nach der Schleife aus.'"
+      }
+     ],
+     "hints": [
+      "Du brauchst range mit drei Zahlen: Start, Ende und Schritt. Der Start ist 2 und der Schritt ist 2.",
+      "Die 20 soll noch dabei sein. Weil das Ende nicht dabei ist, muss die Endzahl in range größer sein als 20.",
+      "for zahl in range(2, 21, 2): und im Block summe = summe + zahl. Das print kommt danach, ohne Einrückung."
+     ],
+     "explain": "range(2, 21, 2) liefert 2, 4, 6, ..., 20. Mit Start, Ende und Schritt brauchst du keine if-Abfrage für gerade Zahlen. Das print steht nach der Schleife, weil du nur das Endergebnis willst."
+    }
+   ],
+   "merke": "range(start, ende, schritt) zählt vom Start bis kurz vor dem Ende. In Python ist das Ende nie dabei, im Pseudocode ist BIS dagegen inklusive.",
+   "fehler": "Off-by-one: range(1, 5) ergibt 1 bis 4, nicht 1 bis 5. Du erkennst den Fehler daran, dass der letzte Wert fehlt. Prüfe die Endzahl und zähle eins dazu."
+  },
+  {
+   "id": "u05l3",
+   "title": "break, Zähler und WIEDERHOLE BIS",
+   "minutes": 14,
+   "intro": "Manchmal willst du eine Schleife früher beenden, zum Beispiel sobald du in einem Log den ersten Fehler gefunden hast. Dafür gibt es `break`: Es bricht die Schleife sofort ab, und das Programm macht danach weiter.\n\n```python\nwhile True:\n    print(\"Runde\")\n    break\n```\n\n`while True` hat eine Bedingung, die nie falsch wird. Die Schleife endet nur durch `break`, meist innerhalb eines `if`.\n\nAußerdem baust du mit Schleifen oft **Zähler** auf: `anzahl = 0` vor der Schleife, dann `anzahl = anzahl + 1`, wenn etwas passt.\n\nIm Pseudocode gibt es noch die **fußgesteuerte** Schleife (geprüft wird am Fuß, also am Ende):\n\n```pseudo\nWIEDERHOLE\n    ...\nBIS bedingung\n```\n\nSie läuft immer mindestens einmal, weil die Bedingung erst am Ende geprüft wird. Sie endet, sobald die Bedingung **wahr** ist.",
+   "example": {
+    "lang": "python",
+    "code": "for zahl in range(1, 10):\n    if zahl == 3:\n        break\n    print(zahl)\nprint(\"Danach\")",
+    "output": "1\n2\nDanach",
+    "note": "Bei zahl = 3 wird break ausgeführt. Die Schleife endet sofort, die 3 wird nicht mehr ausgegeben. Das Programm läuft nach der Schleife weiter."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "for zahl in range(1, 10):\n    if zahl == 4:\n        break\n    print(zahl)\nprint(\"Ende\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "1\n2\n3\nEnde",
+      "1\n2\n3\n4\nEnde",
+      "1\n2\n3"
+     ],
+     "answer": 0,
+     "explain": "Bei zahl = 4 greift break, bevor das print an der Reihe ist. Die 4 wird also nicht ausgegeben. break beendet nur die Schleife, nicht das ganze Programm, deshalb steht am Ende noch \"Ende\"."
+    },
+    {
+     "type": "predict",
+     "code": "zaehler = 0\nfor port in range(20, 26):\n    if port % 2 == 0:\n        zaehler = zaehler + 1\nprint(zaehler)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "3",
+      "6",
+      "24"
+     ],
+     "answer": 0,
+     "explain": "port läuft von 20 bis 25. Gerade sind 20, 22 und 24, das sind 3 Stück. Der Zähler wird nur erhöht, wenn die if-Bedingung stimmt. Er zählt also Treffer und nicht alle Runden."
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "zahl ← 10\nWIEDERHOLE\n    AUSGABE zahl\n    zahl ← zahl + 1\nBIS zahl > 3",
+     "check_python": "zahl = 10\nwhile True:\n    print(zahl)\n    zahl = zahl + 1\n    if zahl > 3:\n        break",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "10",
+      "Es wird nichts ausgegeben",
+      "Eine Endlosschleife entsteht"
+     ],
+     "answer": 0,
+     "explain": "WIEDERHOLE prüft erst am Ende. Der Block läuft deshalb einmal: Ausgabe 10, dann zahl = 11. Jetzt ist 11 > 3 wahr, und BIS beendet die Schleife. Bei BIS hört man auf, sobald die Bedingung wahr ist, bei SOLANGE macht man weiter."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit 1, 2 und 3 ausgegeben werden und die Schleife dann mit break endet.",
+     "lines": [
+      "zahl = 1",
+      "while True:",
+      "    print(zahl)",
+      "    if zahl >= 3:",
+      "        break",
+      "    zahl = zahl + 1"
+     ],
+     "distractors": [],
+     "output": "1\n2\n3",
+     "explain": "Bei while True muss das break im Block stehen, sonst läuft die Schleife ewig. Erst wird ausgegeben, dann geprüft, ob Schluss ist. Erst wenn das nicht der Fall ist, wird weitergezählt."
+    },
+    {
+     "type": "fill",
+     "prompt": "Das Programm soll die erste Zahl von 1 bis 99 finden, die durch 5 und durch 7 teilbar ist, und danach sofort aufhören. Welches Schlüsselwort fehlt?",
+     "code": "for zahl in range(1, 100):\n    if zahl % 5 == 0 and zahl % 7 == 0:\n        print(zahl)\n        ___",
+     "answers": [
+      [
+       "break"
+      ]
+     ],
+     "output": "35",
+     "explain": "Ohne break würde die Schleife auch noch 70 finden und ausgeben. Mit break endet sie beim ersten Treffer. Das spart bei langen Schleifen auch Zeit."
+    },
+    {
+     "type": "write",
+     "prompt": "Eine Festplatte hat 100 GB Platz. Jeden Tag kommen 8 GB neue Backups dazu. Schreibe eine Schleife mit while True, die jeden Tag belegt um 8 erhöht und tage um 1. Sobald belegt mindestens 100 erreicht, beendest du die Schleife mit break. Gib danach mit print die Anzahl der Tage aus.",
+     "starter": "belegt = 0\ntage = 0\n# Dein Code hier\n",
+     "solution": "belegt = 0\ntage = 0\nwhile True:\n    belegt = belegt + 8\n    tage = tage + 1\n    if belegt >= 100:\n        break\nprint(tage)\n",
+     "tests": [
+      {
+       "name": "tage hat den Wert 13",
+       "code": "assert tage == 13, 'tage sollte 13 sein, ist aber ' + str(tage) + '. Erhöhe in jeder Runde belegt um 8 und tage um 1.'"
+      },
+      {
+       "name": "belegt ist am Ende 104",
+       "code": "assert belegt == 104, 'belegt sollte am Ende 104 sein (13 mal 8), ist aber ' + str(belegt) + '.'"
+      },
+      {
+       "name": "Die Anzahl der Tage wird ausgegeben",
+       "code": "assert '13' in __out__, 'Gib die Tage nach der Schleife mit print(tage) aus.'"
+      }
+     ],
+     "hints": [
+      "Schreibe zuerst while True: und rechne im Block. Mit break beendest du die Schleife später selbst.",
+      "Im Block erhöhst du belegt um 8 und tage um 1. Danach prüfst du mit if, ob belegt >= 100 ist. Wenn ja, kommt break.",
+      "while True: / belegt = belegt + 8 / tage = tage + 1 / if belegt >= 100: / break (eingerückt unter if). Das print(tage) steht danach ganz links."
+     ],
+     "explain": "Nach 12 Tagen sind es 96 GB, das reicht noch nicht. Nach dem 13. Tag sind es 104 GB, die Platte ist voll. Wichtig ist die Reihenfolge: erst hinzufügen, dann prüfen, dann abbrechen."
+    }
+   ],
+   "merke": "break beendet die Schleife sofort. Für Treffer zählst du mit einem Zähler, der vor der Schleife bei 0 startet und im if hochgezählt wird.",
+   "fehler": "break steht nicht innerhalb eines if und wird deshalb in der ersten Runde ausgeführt: Die Schleife läuft nur einmal. Oder das break fehlt bei while True: Das Programm läuft endlos."
+  }
+ ]
+}

@@ -1,0 +1,562 @@
+{
+  "sections": [
+    {
+      "title": "Ausgabe, Eingabe, Zuweisung",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "print(\"Hallo\", name)",
+          "AUSGABE \"Hallo\", name",
+          "Etwas auf dem Bildschirm ausgeben"
+        ],
+        [
+          "alter = int(input())",
+          "EINGABE alter",
+          "Wert einlesen. input() liefert in Python immer Text, darum int() oder float() davor"
+        ],
+        [
+          "summe = 0",
+          "summe ← 0",
+          "Zuweisung: Der Wert wird in die Variable gelegt"
+        ],
+        [
+          "summe = summe + 5",
+          "summe ← summe + 5",
+          "Rechte Seite zuerst ausrechnen, dann speichern. Kein mathematisches Gleichheitszeichen!"
+        ],
+        [
+          "# Kommentar",
+          "// Kommentar",
+          "Wird vom Rechner ignoriert, hilft dir beim Lesen"
+        ],
+        [
+          "f\"Hallo {name}\"",
+          "\"Hallo \", name",
+          "Text mit eingebautem Wert (f-String)"
+        ]
+      ]
+    },
+    {
+      "title": "Rechnen",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "+  -  *",
+          "+  -  *",
+          "Plus, Minus, Mal"
+        ],
+        [
+          "/",
+          "/",
+          "Normale Division, Ergebnis ist in Python immer float: 7 / 2 ist 3.5"
+        ],
+        [
+          "//",
+          "DIV",
+          "Ganzzahlige Division: 7 // 2 ist 3"
+        ],
+        [
+          "%",
+          "MOD",
+          "Rest der Division: 7 % 2 ist 1"
+        ],
+        [
+          "**",
+          "(nicht in der Hausnotation)",
+          "Hochzahl: 2 ** 3 ist 8"
+        ],
+        [
+          "zahl % 2 == 0",
+          "zahl MOD 2 = 0",
+          "Test auf gerade Zahl"
+        ],
+        [
+          "Punkt vor Strich",
+          "Punkt vor Strich",
+          "2 + 3 * 4 ist 14. Mit Klammern (2 + 3) * 4 ist es 20"
+        ]
+      ]
+    },
+    {
+      "title": "Vergleiche und Logik",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "==",
+          "=",
+          "Ist gleich? (Vergleich, ergibt True oder False)"
+        ],
+        [
+          "!=",
+          "≠",
+          "Ist ungleich?"
+        ],
+        [
+          "<  >  <=  >=",
+          "<  >  <=  >=",
+          "Kleiner, größer, kleiner gleich, größer gleich"
+        ],
+        [
+          "and",
+          "UND",
+          "Beides muss stimmen"
+        ],
+        [
+          "or",
+          "ODER",
+          "Mindestens eins muss stimmen"
+        ],
+        [
+          "not",
+          "NICHT",
+          "Dreht True und False um"
+        ],
+        [
+          "True / False",
+          "(wahr / falsch)",
+          "Die beiden Wahrheitswerte (Datentyp bool). Die Schreibweise im Pseudocode ist nicht festgelegt"
+        ]
+      ]
+    },
+    {
+      "title": "Verzweigung",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "if alter >= 18:",
+          "WENN alter >= 18 DANN",
+          "Block wird nur ausgeführt, wenn die Bedingung stimmt"
+        ],
+        [
+          "elif punkte >= 50:",
+          "SONST WENN punkte >= 50 DANN",
+          "Weitere Bedingung, wird nur geprüft, wenn die vorherigen nicht gestimmt haben"
+        ],
+        [
+          "else:",
+          "SONST",
+          "Alles, was übrig bleibt"
+        ],
+        [
+          "(Einrückung endet)",
+          "ENDE WENN",
+          "In Python gibt es kein Ende-Wort: Die Einrückung zeigt das Ende des Blocks"
+        ]
+      ]
+    },
+    {
+      "title": "Schleifen",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "while i <= 10:",
+          "SOLANGE i <= 10 TUE",
+          "Kopfgesteuert: Bedingung wird vor jedem Durchlauf geprüft, vielleicht läuft sie nie"
+        ],
+        [
+          "for i in range(1, 11):",
+          "FÜR i VON 1 BIS 10 TUE",
+          "Zählschleife. Achtung: In Python ist das Ende exklusiv (11), im Pseudocode ist BIS inklusive (10)"
+        ],
+        [
+          "for i in range(5):",
+          "FÜR i VON 0 BIS 4 TUE",
+          "range(5) zählt 0, 1, 2, 3, 4 (fünf Durchläufe)"
+        ],
+        [
+          "range(0, 10, 2)",
+          "(Schrittweite nicht in der Hausnotation)",
+          "Start, Ende (exklusiv), Schrittweite: 0, 2, 4, 6, 8"
+        ],
+        [
+          "while True:\n    ...\n    if bedingung:\n        break",
+          "WIEDERHOLE ... BIS bedingung",
+          "Fußgesteuert: läuft mindestens einmal. In Python baut man es mit break nach. Die Schleife endet, wenn die Bedingung wahr wird"
+        ],
+        [
+          "break",
+          "(Abbruch der Schleife)",
+          "Springt sofort aus der Schleife heraus"
+        ]
+      ]
+    },
+    {
+      "title": "Listen (Felder / Arrays)",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "zahlen = [4, 8, 15]",
+          "zahlen ← [4, 8, 15]",
+          "Liste anlegen"
+        ],
+        [
+          "zahlen[0]",
+          "zahlen[0]",
+          "Erstes Element. Der Index beginnt bei 0!"
+        ],
+        [
+          "zahlen[-1]",
+          "(nicht üblich)",
+          "Letztes Element (nur Python)"
+        ],
+        [
+          "len(zahlen)",
+          "LÄNGE(zahlen)",
+          "Anzahl der Elemente. Der letzte gültige Index ist LÄNGE(zahlen) - 1"
+        ],
+        [
+          "zahlen.append(42)",
+          "(Element anhängen)",
+          "Hängt hinten ein Element an"
+        ],
+        [
+          "for z in zahlen:",
+          "(FÜR über den Index, siehe nächste Zeile)",
+          "Über alle Elemente laufen. Im Pseudocode läufst du meist über den Index"
+        ],
+        [
+          "for i in range(len(zahlen)):",
+          "FÜR i VON 0 BIS LÄNGE(zahlen) - 1 TUE",
+          "Über die Indizes laufen"
+        ],
+        [
+          "if 8 in zahlen:",
+          "(Suche per Schleife)",
+          "Prüft, ob ein Wert in der Liste steckt"
+        ]
+      ]
+    },
+    {
+      "title": "Funktionen",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "def verdoppeln(zahl):",
+          "FUNKTION verdoppeln(zahl)",
+          "Funktion mit einem Parameter definieren"
+        ],
+        [
+          "    return zahl * 2",
+          "    RÜCKGABE zahl * 2",
+          "Gibt einen Wert an den Aufrufer zurück"
+        ],
+        [
+          "(Einrückung endet)",
+          "ENDE FUNKTION",
+          "Ende der Funktion"
+        ],
+        [
+          "ergebnis = verdoppeln(5)",
+          "ergebnis ← verdoppeln(5)",
+          "Funktion aufrufen und das Ergebnis speichern"
+        ],
+        [
+          "def gruss(name=\"Welt\"):",
+          "(Standardwert)",
+          "Wird kein Argument übergeben, gilt der Standardwert"
+        ],
+        [
+          "return  vs.  print",
+          "RÜCKGABE  vs.  AUSGABE",
+          "return gibt einen Wert zurück, den man weiterverwenden kann. print zeigt ihn nur an"
+        ]
+      ]
+    },
+    {
+      "title": "Datentypen und Umwandeln",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "int",
+          "Ganzzahl",
+          "42, -7, 0"
+        ],
+        [
+          "float",
+          "Kommazahl",
+          "3.14 (in Python mit Punkt, nicht Komma)"
+        ],
+        [
+          "str",
+          "Text / Zeichenkette",
+          "\"Hallo\" oder 'Hallo'"
+        ],
+        [
+          "bool",
+          "Wahrheitswert",
+          "True oder False"
+        ],
+        [
+          "list",
+          "Feld / Array",
+          "[1, 2, 3]"
+        ],
+        [
+          "dict",
+          "(Wörterbuch)",
+          "{\"name\": \"Ben\", \"alter\": 17}: Wert über einen Schlüssel finden"
+        ],
+        [
+          "type(x)",
+          "(Typ abfragen)",
+          "Zeigt den Datentyp von x"
+        ],
+        [
+          "int(\"42\")  str(42)  float(\"1.5\")",
+          "(Umwandlung)",
+          "Text zu Zahl und zurück. int(\"abc\") gibt einen ValueError"
+        ],
+        [
+          "\"5\" + \"3\"  →  \"53\"",
+          "(Text verbinden)",
+          "Texte werden aneinandergehängt, nicht gerechnet. 5 + 3 ist dagegen 8"
+        ]
+      ]
+    },
+    {
+      "title": "Texte (Strings)",
+      "rows": [
+        [
+          "Python",
+          "Pseudocode",
+          "Bedeutung"
+        ],
+        [
+          "text.upper()   text.lower()",
+          "-",
+          "In Groß- bzw. Kleinbuchstaben umwandeln"
+        ],
+        [
+          "text.strip()",
+          "-",
+          "Leerzeichen am Anfang und Ende entfernen"
+        ],
+        [
+          "\"10.0.0.1\".split(\".\")",
+          "-",
+          "Text an einem Trennzeichen zerlegen: ['10', '0', '0', '1']"
+        ],
+        [
+          "text.replace(\"a\", \"b\")",
+          "-",
+          "Ersetzt alle a durch b (Original bleibt unverändert, es entsteht ein neuer Text)"
+        ],
+        [
+          "text.startswith(\"ERROR\")",
+          "-",
+          "Beginnt der Text mit ...? Ergebnis ist True oder False"
+        ],
+        [
+          "text[0:3]",
+          "-",
+          "Ausschnitt (Slicing): Zeichen 0, 1, 2. Das Ende ist exklusiv"
+        ],
+        [
+          "len(text)",
+          "LÄNGE(text)",
+          "Anzahl der Zeichen"
+        ],
+        [
+          "\"a\" in text",
+          "-",
+          "Kommt der Teiltext vor?"
+        ]
+      ]
+    },
+    {
+      "title": "Wörterbücher (dict)",
+      "rows": [
+        [
+          "Python",
+          "Beispiel",
+          "Bedeutung"
+        ],
+        [
+          "d = {\"ssh\": 22}",
+          "ports = {\"ssh\": 22, \"http\": 80}",
+          "Wörterbuch anlegen: Schlüssel und Wert"
+        ],
+        [
+          "d[\"ssh\"]",
+          "ports[\"ssh\"]  ergibt 22",
+          "Wert über den Schlüssel lesen. Gibt es den Schlüssel nicht: KeyError"
+        ],
+        [
+          "d[\"dns\"] = 53",
+          "ports[\"dns\"] = 53",
+          "Neuen Eintrag anlegen oder alten ändern"
+        ],
+        [
+          "\"ssh\" in d",
+          "True",
+          "Prüft, ob es den Schlüssel gibt (nicht den Wert)"
+        ],
+        [
+          "for k in d:",
+          "for k in ports:",
+          "Läuft über die Schlüssel. Mit d.items() bekommst du Schlüssel und Wert"
+        ],
+        [
+          "d[w] = d.get(w, 0) + 1",
+          "Zählen",
+          "Zählt, wie oft etwas vorkommt, ohne KeyError beim ersten Mal"
+        ]
+      ]
+    },
+    {
+      "title": "Häufige Fehlermeldungen",
+      "rows": [
+        [
+          "Meldung",
+          "Bedeutung",
+          "Lösung"
+        ],
+        [
+          "SyntaxError: unterminated string literal",
+          "Ein Text hat vorne ein Anführungszeichen, aber hinten keins",
+          "Anführungszeichen schließen: print(\"Hallo\")"
+        ],
+        [
+          "SyntaxError: expected ':'",
+          "Hinter if, for, while, def, else fehlt der Doppelpunkt",
+          "Doppelpunkt am Zeilenende ergänzen"
+        ],
+        [
+          "SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='?",
+          "Du hast in einer Bedingung = (Zuweisung) statt == (Vergleich) geschrieben",
+          "if x == 3: statt if x = 3:"
+        ],
+        [
+          "SyntaxError: invalid syntax. Perhaps you forgot a comma?",
+          "Zwischen zwei Werten fehlt ein Komma oder ein Operator",
+          "Die Zeile prüfen: print(\"a\", 3)"
+        ],
+        [
+          "NameError: name 'x' is not defined",
+          "Python kennt den Namen x nicht: Tippfehler, falsche Groß-/Kleinschreibung oder Variable noch nicht angelegt",
+          "Schreibweise prüfen, Variable vor der Benutzung zuweisen"
+        ],
+        [
+          "IndentationError: expected an indented block after 'if' statement on line 1",
+          "Nach dem Doppelpunkt fehlt die eingerückte Zeile",
+          "Folgezeile mit 4 Leerzeichen einrücken"
+        ],
+        [
+          "IndentationError: unexpected indent",
+          "Eine Zeile ist eingerückt, obwohl kein Block davor steht",
+          "Einrückung entfernen"
+        ],
+        [
+          "IndentationError: unindent does not match any outer indentation level",
+          "Die Einrückung passt zu keiner früheren Zeile (zum Beispiel 2 statt 4 Leerzeichen)",
+          "Immer gleich viele Leerzeichen pro Ebene nehmen"
+        ],
+        [
+          "TypeError: can only concatenate str (not \"int\") to str",
+          "Du willst Text und Zahl mit + verbinden",
+          "Zahl mit str() umwandeln oder f-String benutzen"
+        ],
+        [
+          "TypeError: object of type 'int' has no len()",
+          "len() wurde auf eine Zahl angewendet. len() braucht Text oder Liste",
+          "Mit str(zahl) in Text umwandeln oder die richtige Variable nehmen"
+        ],
+        [
+          "TypeError: f() missing 1 required positional argument: 'a'",
+          "Beim Funktionsaufruf fehlt ein Argument",
+          "Alle Parameter beim Aufruf angeben"
+        ],
+        [
+          "ValueError: invalid literal for int() with base 10: 'abc'",
+          "int() bekommt Text, der keine ganze Zahl ist (auch '3.5' oder leerer Text)",
+          "Eingabe vorher prüfen oder try/except benutzen"
+        ],
+        [
+          "IndexError: list index out of range",
+          "Du greifst auf einen Index zu, den es nicht gibt. Bei 3 Elementen ist 2 der letzte",
+          "Index prüfen: letzter Index = len(liste) - 1"
+        ],
+        [
+          "KeyError: 'dns'",
+          "Der Schlüssel steht nicht im Wörterbuch",
+          "Mit \"dns\" in d vorher prüfen oder d.get(\"dns\") benutzen"
+        ],
+        [
+          "ZeroDivisionError: division by zero",
+          "Du teilst durch 0 (auch bei // und %)",
+          "Vorher prüfen: if teiler != 0:"
+        ],
+        [
+          "AttributeError: 'list' object has no attribute 'add'",
+          "Diese Methode gibt es für den Datentyp nicht",
+          "Richtigen Methodennamen nachschlagen: Listen haben append"
+        ],
+        [
+          "Programm läuft ewig, nichts passiert",
+          "Endlosschleife: Die Bedingung wird nie falsch",
+          "Wird die Variable in der Schleife verändert? Notfalls mit Stopp-Knopf abbrechen"
+        ]
+      ]
+    },
+    {
+      "title": "Fehlermeldung lesen in 4 Schritten",
+      "text": "Eine Fehlermeldung ist kein Urteil über dich, sondern ein Hinweis, wo du suchen sollst.\n\n- **1. Von unten lesen.** Die letzte Zeile nennt den Fehlertyp und die Ursache, zum Beispiel `NameError: name 'x' is not defined`.\n- **2. Zeilennummer finden.** Darüber steht `line 3`. Dort (oder direkt davor) steckt der Fehler.\n- **3. Fehlertyp verstehen.** Das Wort vor dem Doppelpunkt sagt dir die Fehlerart: SyntaxError = Schreibfehler, NameError = unbekannter Name, TypeError = falscher Datentyp.\n- **4. Eine Sache ändern, neu starten.** Nie mehrere Dinge gleichzeitig ändern, sonst weißt du nicht, was geholfen hat.\n\nBei SyntaxError zeigt Python oft mit `^` auf die Stelle. Der Fehler kann auch in der Zeile davor liegen, zum Beispiel bei einer vergessenen Klammer."
+    },
+    {
+      "title": "Debugging-Strategie",
+      "text": "Wenn das Programm etwas anderes tut als gedacht:\n\n- **print-Debugging:** Gib zwischendurch Variablen aus, zum Beispiel `print(\"summe:\", summe)`. So siehst du, wo der Wert vom Plan abweicht.\n- **Schreibtischtest:** Nimm Zettel und Stift. Schreibe die Variablen als Tabelle auf und führe das Programm Zeile für Zeile von Hand aus. Genau das wird in der Prüfung verlangt.\n- **Gummiente:** Erkläre den Code einer Gummiente, einer anderen Person oder dir selbst laut, Zeile für Zeile. Beim Erklären fällt der Fehler oft von selbst auf.\n- **Verkleinern:** Lösche alles, was nicht zum Fehler gehört, bis nur noch ein kleines Beispiel übrig ist.\n- **Klassische Verdächtige:** `=` statt `==`, Doppelpunkt vergessen, Einrückung, Index um 1 daneben, `range` Ende exklusiv, `input()` liefert Text."
+    },
+    {
+      "title": "Schreibtischtest (Prüfung AP1)",
+      "text": "So gehst du vor:\n\n- Lege eine Tabelle an: eine Spalte pro Variable, dazu eine Spalte für die Ausgabe.\n- Arbeite Zeile für Zeile, genau wie der Rechner. Nicht schlau abkürzen.\n- Trage bei jeder Zuweisung den **neuen** Wert ein. Der alte Wert wird überschrieben.\n- Bei Schleifen: Prüfe die Bedingung **vor** jedem Durchlauf (SOLANGE) bzw. **nach** jedem Durchlauf (WIEDERHOLE BIS).\n- Achte auf die Grenzen: Ist `BIS` inklusive? Ist die Bedingung `<` oder `<=`?\n\nBeispiel:\n\n```pseudo\ni ← 1\nsumme ← 0\nSOLANGE i <= 3 TUE\n    summe ← summe + i\n    i ← i + 1\nENDE SOLANGE\nAUSGABE summe\n```\n\nDie Tabelle dazu (Werte nach jedem Durchlauf):\n\n```\nDurchlauf | summe | i\nStart     | 0     | 1\n1         | 1     | 2\n2         | 3     | 3\n3         | 6     | 4\n```\n\nBei i = 4 ist die Bedingung `i <= 3` falsch, die Schleife endet. Ausgabe: 6."
+    },
+    {
+      "title": "Typische Algorithmen",
+      "text": "- **Summe:** Mit `summe = 0` starten, in der Schleife `summe = summe + wert`.\n- **Zähler:** Mit `anzahl = 0` starten, bei jedem Treffer `anzahl = anzahl + 1`.\n- **Durchschnitt:** Summe geteilt durch Anzahl der Werte (`len(liste)`). Vorher prüfen, dass die Liste nicht leer ist.\n- **Maximum:** Erstes Element als `maximum` merken, dann jedes weitere vergleichen. Ist es größer, wird es das neue Maximum. Für das Minimum dreht sich das Vergleichszeichen um.\n- **Lineare Suche:** Elemente der Reihe nach prüfen, beim Treffer abbrechen. Im schlimmsten Fall müssen alle Elemente geprüft werden.\n- **Bubble Sort:** Immer zwei benachbarte Elemente vergleichen und tauschen, wenn sie in der falschen Reihenfolge stehen. Nach dem ersten Durchlauf steht das größte Element ganz hinten. Es sind höchstens n - 1 Durchläufe nötig."
+    },
+    {
+      "title": "Struktogramm und Programmablaufplan (in Worten)",
+      "text": "- **Anweisung (Sequenz):** ein einfaches Rechteck. Im PAP ein Rechteck, im Struktogramm ein Kasten, der unter den vorigen gesetzt wird.\n- **Start und Ende (nur PAP):** abgerundetes Oval.\n- **Verzweigung:** im PAP eine Raute mit zwei Ausgängen (Ja und Nein). Im Struktogramm ein Kasten mit Bedingung oben und zwei Spalten darunter (Ja links, Nein rechts).\n- **Schleife:** im PAP ein Rückwärtspfeil zur Raute. Im Struktogramm ein Rahmen, der die wiederholten Anweisungen umschließt, mit der Bedingung oben (kopfgesteuert) oder unten (fußgesteuert).\n- **Ein- und Ausgabe (PAP):** Parallelogramm.\n- **Unterprogramm (PAP):** Rechteck mit doppelten Seitenstrichen."
+    },
+    {
+      "title": "Lerntipps, wenn Programmieren schwerfällt",
+      "text": "Programmieren ist eine Fertigkeit wie Fahrradfahren. Du lernst sie durch Machen, nicht durch Zuschauen. Schwierigkeiten am Anfang sind normal.\n\n- **Täglich 15 Minuten** schlagen einmal 2 Stunden pro Woche. Das Gehirn festigt Wissen im Schlaf.\n- **Abtippen statt kopieren.** Beim Tippen merkst du, was jede Zeile tut. Tippfehler gehören dazu und sind Übung im Fehlerlesen.\n- **Erst vorhersagen, dann ausführen.** Überlege vor dem Start, was herauskommen soll. Stimmt es nicht, hast du gerade etwas gelernt.\n- **Fehlermeldung von unten lesen.** Letzte Zeile = was ist falsch, Zeilennummer = wo.\n- **Laut erklären.** Kannst du einer anderen Person erklären, was eine Schleife tut? Dann hast du sie verstanden.\n- **Kleine Schritte.** Baue ein Programm in kleinen Teilen. Nach jedem Teil testen, dann erst weiter.\n- **Pausen machen.** Nach 25 Minuten 5 Minuten Pause. Bei festgefahrenen Fehlern hilft ein Spaziergang oft mehr als noch eine Stunde Starren.\n- **Nicht vergleichen.** Andere wirken schneller, weil du nur ihr Ergebnis siehst, nicht ihre Fehlversuche.\n- **Fragen ist erlaubt.** Frag deine Ausbilder, Mitschüler oder suche im Internet. Zeige dabei immer die komplette Fehlermeldung."
+    },
+    {
+      "title": "Vor der Prüfung (AP1)",
+      "text": "- Lies die Aufgabe zweimal und markiere, was gegeben ist und was gesucht wird.\n- Pseudocode in dieser Schreibweise: `←` für Zuweisung, `=` für Vergleich, `FÜR i VON 1 BIS 10` zählt die 10 mit.\n- Index von Feldern beginnt bei 0, falls die Aufgabe nichts anderes sagt.\n- `DIV` und `MOD` kommen oft vor: Uhrzeiten, Teilbarkeit, Umrechnungen.\n- Wenn du nicht weiter weißt, mache einen Schreibtischtest mit kleinen Zahlen. Das liefert oft Teilpunkte.\n- Rechne am Ende nach: Passt das Ergebnis zur Größenordnung?"
+    }
+  ]
+}

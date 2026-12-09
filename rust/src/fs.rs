@@ -1,0 +1,140 @@
+//! Dateiablage: entweder das eigene GitHub-Repository oder - in der Demo -
+//! ein kleiner Speicher im Browser. Der Rest der App kennt nur `Backend`.
+
+use crate::gh::{Gh, GhError, GhResult};
+use crate::util::{b64_decode, b64_encode, hash_str, ls_get_json, ls_set_json};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileEntry {
+    pub path: String,
+    pub sha: String,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Backend {
+    Gh { gh: Gh, branch: String },
+    Local,
+}
+
+const DEMO_KEY: &str = "cockpit2_demo_files";
+
+thread_local! {
+    static LOCAL: RefCell<Option<BTreeMap<String, Vec<u8>>>> = const { RefCell::new(None) };
+}
+
+fn with_local<R>(f: impl FnOnce(&mut BTreeMap<String, Vec<u8>>) -> R) -> R {
+    LOCAL.with(|cell| {
+        let mut opt = cell.borrow_mut();
+        if opt.is_none() {
+            let stored: BTreeMap<String, String> = ls_get_json(DEMO_KEY).unwrap_or_default();
+            let map = stored.into_iter().filter_map(|(k, v)| b64_decode(&v).map(|b| (k, b))).collect();
+            *opt = Some(map);
+        }
+        f(opt.as_mut().unwrap())
+    })
+}
+
+fn persist_local() {
+    with_local(|m| {
+        let stored: BTreeMap<String, String> = m.iter().map(|(k, v)| (k.clone(), b64_encode(v))).collect();
+        if !ls_set_json(DEMO_KEY, &stored) {
+            crate::util::window()
+                .alert_with_message("Der Demo-Speicher im Browser ist voll. Große Bilder werden nur bis zum Neuladen gehalten.")
+                .ok();
+        }
+    })
+}
+
+fn local_sha(b: &[u8]) -> String {
+    hash_str(&b64_encode(b))
+}
+
+/// Demo-Speicher mit Beispieldateien fuellen, falls leer.
+pub fn seed_local(files: Vec<(String, Vec<u8>)>, force: bool) {
+    with_local(|m| {
+        if force {
+            m.clear();
+        }
+        if m.is_empty() {
+            for (p, b) in files {
+                m.insert(p, b);
+            }
+        }
+    });
+    persist_local();
+}
+
+impl Backend {
+    pub fn is_demo(&self) -> bool {
+        matches!(self, Backend::Local)
+    }
+
+    pub async fn list(&self) -> GhResult<Vec<FileEntry>> {
+        match self {
+            Backend::Gh { gh, branch } => Ok(gh
+                .tree(branch)
+                .await?
+                .into_iter()
+                .map(|t| FileEntry { path: t.path, sha: t.sha, size: t.size })
+                .collect()),
+            Backend::Local => Ok(with_local(|m| {
+                m.iter().map(|(p, b)| FileEntry { path: p.clone(), sha: local_sha(b), size: b.len() as u64 }).collect()
+            })),
+        }
+    }
+
+    pub async fn read(&self, path: &str) -> GhResult<Option<(Vec<u8>, String)>> {
+        match self {
+            Backend::Gh { gh, .. } => gh.read(path).await,
+            Backend::Local => Ok(with_local(|m| m.get(path).map(|b| (b.clone(), local_sha(b))))),
+        }
+    }
+
+    /// Inhalt ueber die sha aus der Dateiliste (schneller, auch fuer grosse Dateien).
+    pub async fn read_entry(&self, e: &FileEntry) -> GhResult<Vec<u8>> {
+        match self {
+            Backend::Gh { gh, .. } => gh.blob(&e.sha).await,
+            Backend::Local => with_local(|m| m.get(&e.path).cloned()).ok_or(GhError::NotFound),
+        }
+    }
+
+    pub async fn write(&self, path: &str, bytes: &[u8], sha: Option<&str>, message: &str) -> GhResult<String> {
+        match self {
+            Backend::Gh { gh, .. } => gh.write(path, bytes, sha, message).await,
+            Backend::Local => {
+                let res = with_local(|m| {
+                    let cur = m.get(path).map(|b| local_sha(b));
+                    if cur.as_deref() != sha {
+                        return Err(GhError::Conflict);
+                    }
+                    m.insert(path.to_string(), bytes.to_vec());
+                    Ok(local_sha(bytes))
+                });
+                if res.is_ok() {
+                    persist_local();
+                }
+                res
+            }
+        }
+    }
+
+    pub async fn delete(&self, path: &str, sha: &str, message: &str) -> GhResult<()> {
+        match self {
+            Backend::Gh { gh, .. } => gh.delete(path, sha, message).await,
+            Backend::Local => {
+                let res = with_local(|m| {
+                    if m.get(path).map(|b| local_sha(b)).as_deref() != Some(sha) {
+                        return Err(GhError::Conflict);
+                    }
+                    m.remove(path);
+                    Ok(())
+                });
+                persist_local();
+                res
+            }
+        }
+    }
+}

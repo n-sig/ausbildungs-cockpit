@@ -1,0 +1,925 @@
+//! Zentraler Zustand der App und alles, was Daten laedt und speichert.
+//!
+//! Prinzip: Das Repository ist die Wahrheit. Jede Woche ist eine Datei, jede
+//! Notiz ist eine Datei. Im Browser liegen nur Token/Repository und noch nicht
+//! hochgeladene Aenderungen (damit beim Offline-Arbeiten nichts verloren geht).
+
+use crate::fs::{Backend, FileEntry};
+use crate::gh::{Gh, GhError};
+use crate::learn::Progress;
+use crate::util::*;
+use crate::week::*;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const AUTH_KEY: &str = "cockpit2_auth";
+pub const PENDING_KEY: &str = "cockpit2_pending";
+pub const THEME_KEY: &str = "cockpit2_theme";
+pub const SHARED_PATH: &str = "01_Berichtsheft/.cockpit.json";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Auth {
+    pub repo: String,
+    pub token: String,
+}
+
+fn def_prof() -> String {
+    "Fachinformatiker/-in für Systemintegration".into()
+}
+fn def_start() -> String {
+    // Beginn des aktuellen Ausbildungsjahres als sinnvolle Vorgabe
+    let t = today();
+    let y = if chrono::Datelike::month(&t) >= 8 { chrono::Datelike::year(&t) } else { chrono::Datelike::year(&t) - 1 };
+    format!("{}-09-01", y)
+}
+fn def_targets() -> [f64; 5] {
+    [8.0, 8.0, 8.0, 8.0, 8.0]
+}
+
+/// Liegt als `01_Berichtsheft/.cockpit.json` im Repository: gilt fuer alle Geraete.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shared {
+    #[serde(default)]
+    pub app: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "def_prof")]
+    pub profession: String,
+    #[serde(default)]
+    pub company: String,
+    #[serde(default = "def_start")]
+    pub start: String,
+    #[serde(default = "def_targets")]
+    pub targets: [f64; 5],
+    /// Woche -> "fertig" (fuer die Uebersicht, ohne jede Datei zu laden)
+    #[serde(default)]
+    pub weeks: BTreeMap<String, String>,
+    #[serde(default)]
+    pub learn: Progress,
+    #[serde(default)]
+    pub updated: String,
+}
+
+impl Default for Shared {
+    fn default() -> Self {
+        Shared {
+            app: "Ausbildungs-Cockpit".into(),
+            name: String::new(),
+            profession: def_prof(),
+            company: String::new(),
+            start: def_start(),
+            targets: def_targets(),
+            weeks: BTreeMap::new(),
+            learn: Progress::default(),
+            updated: String::new(),
+        }
+    }
+}
+
+impl Shared {
+    pub fn start_date(&self) -> chrono::NaiveDate {
+        parse_start(&self.start)
+    }
+    /// Dreiwege-Zusammenfuehrung: `base` ist der zuletzt geladene Stand im Repo.
+    /// Was hier seitdem geaendert wurde, gewinnt; alles andere kommt aus `theirs`.
+    pub fn merge3(base: &Shared, mine: &Shared, theirs: &Shared) -> Shared {
+        let mut out = theirs.clone();
+        if mine.name != base.name {
+            out.name = mine.name.clone();
+        }
+        if mine.profession != base.profession {
+            out.profession = mine.profession.clone();
+        }
+        if mine.company != base.company {
+            out.company = mine.company.clone();
+        }
+        if mine.start != base.start {
+            out.start = mine.start.clone();
+        }
+        if mine.targets != base.targets {
+            out.targets = mine.targets;
+        }
+        // "fertig"-Liste: lokal gesetzte und lokal entfernte Wochen anwenden
+        for (k, v) in &mine.weeks {
+            if base.weeks.get(k) != Some(v) {
+                out.weeks.insert(k.clone(), v.clone());
+            }
+        }
+        for k in base.weeks.keys() {
+            if !mine.weeks.contains_key(k) {
+                out.weeks.remove(k);
+            }
+        }
+        let mut learn = mine.learn.clone();
+        learn.merge_from(&theirs.learn);
+        out.learn = learn;
+        if out.app.is_empty() {
+            out.app = "Ausbildungs-Cockpit".into();
+        }
+        out.updated = now_iso();
+        out
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Woche,
+    Notizen,
+    Lernen,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Phase {
+    Boot,
+    Setup(String),
+    /// Beim Start keine Verbindung: Token bleibt, es wird nachgefragt
+    Offline,
+    Ready,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SyncState {
+    Ok,
+    Saving,
+    Pending,
+    Offline,
+    Error(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slot {
+    pub week: Week,
+    pub path: String,
+    pub sha: Option<String>,
+    pub dirty: bool,
+    pub loaded: bool,
+    pub rev: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Toast {
+    pub id: u32,
+    pub text: String,
+    pub kind: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct PendingWeek {
+    week: Week,
+    path: String,
+    sha: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Ctx {
+    pub phase: RwSignal<Phase>,
+    pub tab: RwSignal<Tab>,
+    pub demo: RwSignal<bool>,
+    pub repo: RwSignal<String>,
+    pub shared: RwSignal<Shared>,
+    pub shared_sha: RwSignal<Option<String>>,
+    pub shared_dirty: RwSignal<bool>,
+    pub files: RwSignal<Vec<FileEntry>>,
+    pub files_loaded: RwSignal<bool>,
+    pub weeks: RwSignal<BTreeMap<String, Slot>>,
+    pub sel: RwSignal<(i32, u32)>,
+    pub sync: RwSignal<SyncState>,
+    pub toasts: RwSignal<Vec<Toast>>,
+    pub settings_open: RwSignal<bool>,
+    pub update_tag: RwSignal<Option<String>>,
+    pub backend: StoredValue<Option<Backend>>,
+    saving: StoredValue<bool>,
+    save_timer: StoredValue<Option<TimeoutHandle>>,
+    shared_timer: StoredValue<Option<TimeoutHandle>>,
+    /// Zuletzt aus dem Repo gelesener/geschriebener Stand von .cockpit.json
+    /// (None = unbekannt, z. B. Lesefehler beim Start)
+    shared_base: StoredValue<Option<Shared>>,
+    toast_seq: StoredValue<u32>,
+}
+
+pub fn ctx() -> Ctx {
+    expect_context::<Ctx>()
+}
+
+impl Ctx {
+    pub fn new() -> Ctx {
+        let (y, kw) = iso_today_key();
+        Ctx {
+            phase: RwSignal::new(Phase::Boot),
+            tab: RwSignal::new(Tab::Woche),
+            demo: RwSignal::new(false),
+            repo: RwSignal::new(String::new()),
+            shared: RwSignal::new(Shared::default()),
+            shared_sha: RwSignal::new(None),
+            shared_dirty: RwSignal::new(false),
+            files: RwSignal::new(vec![]),
+            files_loaded: RwSignal::new(false),
+            weeks: RwSignal::new(BTreeMap::new()),
+            sel: RwSignal::new((y, kw)),
+            sync: RwSignal::new(SyncState::Ok),
+            toasts: RwSignal::new(vec![]),
+            settings_open: RwSignal::new(false),
+            update_tag: RwSignal::new(None),
+            backend: StoredValue::new(None),
+            saving: StoredValue::new(false),
+            save_timer: StoredValue::new(None),
+            shared_timer: StoredValue::new(None),
+            shared_base: StoredValue::new(None),
+            toast_seq: StoredValue::new(0),
+        }
+    }
+
+    pub fn be(&self) -> Option<Backend> {
+        self.backend.get_value()
+    }
+
+    // -----------------------------------------------------------------------
+    // Meldungen
+    // -----------------------------------------------------------------------
+
+    pub fn toast(&self, kind: &'static str, text: impl Into<String>) {
+        let id = self.toast_seq.get_value() + 1;
+        self.toast_seq.set_value(id);
+        let text = text.into();
+        self.toasts.update(|t| {
+            t.push(Toast { id, text, kind });
+            if t.len() > 4 {
+                t.remove(0);
+            }
+        });
+        let toasts = self.toasts;
+        set_timeout(
+            move || toasts.update(|t| t.retain(|x| x.id != id)),
+            Duration::from_millis(if kind == "error" { 9000 } else { 4500 }),
+        );
+    }
+
+    pub fn report(&self, e: &GhError) {
+        match e {
+            GhError::Network => self.sync.set(SyncState::Offline),
+            GhError::Auth => {
+                self.sync.set(SyncState::Error(e.text()));
+                self.toast("error", e.text());
+            }
+            _ => self.toast("error", e.text()),
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Start
+    // -----------------------------------------------------------------------
+
+    pub fn boot(&self) {
+        let ctx = *self;
+        let href = String::from(crate::util::window().location().href().unwrap_or_default());
+        let host = String::from(crate::util::window().location().hostname().unwrap_or_default());
+        if href.contains("?demo") || href.contains("&demo") || host.ends_with("github.io") {
+            ctx.start_demo(false);
+            return;
+        }
+        match load_auth() {
+            Some(a) => spawn_local(async move { ctx.connect(a, false).await }),
+            None => ctx.phase.set(Phase::Setup(String::new())),
+        }
+    }
+
+    /// Nach einem Start ohne Verbindung erneut verbinden.
+    pub fn retry_connect(&self) {
+        let ctx = *self;
+        if let Some(a) = load_auth() {
+            ctx.phase.set(Phase::Boot);
+            spawn_local(async move { ctx.connect(a, false).await });
+        } else {
+            ctx.phase.set(Phase::Setup(String::new()));
+        }
+    }
+
+    pub fn start_demo(&self, reset: bool) {
+        crate::fs::seed_local(crate::demo::files(), reset);
+        self.demo.set(true);
+        self.repo.set("demo/ausbildung".into());
+        self.backend.set_value(Some(Backend::Local));
+        self.weeks.set(BTreeMap::new());
+        let ctx = *self;
+        spawn_local(async move {
+            ctx.load_all().await;
+            ctx.phase.set(Phase::Ready);
+        });
+    }
+
+    /// Mit Repository verbinden. `fresh`: aus dem Einrichtungsdialog.
+    pub async fn connect(&self, auth: Auth, fresh: bool) {
+        if self.repo.get_untracked() != auth.repo {
+            self.reset_repo_state();
+        }
+        let gh = Gh { token: auth.token.clone(), repo: auth.repo.clone() };
+        match gh.repo_info().await {
+            Ok(info) => {
+                if !info.can_push {
+                    self.phase.set(Phase::Setup(
+                        "Dein Token kann das Repository lesen, aber nicht schreiben. Stell beim Token „Contents: Read and write“ ein.".into(),
+                    ));
+                    return;
+                }
+                if fresh && !info.private {
+                    self.toast("warn", "Achtung: Dein Repository ist öffentlich. Für dein Berichtsheft besser auf „Private“ stellen.");
+                }
+                save_auth(&auth);
+                self.repo.set(auth.repo.clone());
+                self.backend.set_value(Some(Backend::Gh { gh, branch: info.default_branch }));
+                self.load_all().await;
+                self.phase.set(Phase::Ready);
+                crate::update::quiet_check(*self);
+            }
+            Err(GhError::Network) if !fresh => self.phase.set(Phase::Offline),
+            Err(GhError::Network) => {
+                self.phase.set(Phase::Setup("Keine Verbindung zu GitHub. Prüf dein Internet und versuch es nochmal.".into()));
+            }
+            Err(e) => self.phase.set(Phase::Setup(e.text())),
+        }
+    }
+
+    /// Dateiliste, gemeinsame Einstellungen, Migration aus v1, aktuelle Woche.
+    pub async fn load_all(&self) {
+        let Some(be) = self.be() else { return };
+        // ungespeicherte Wochen vom letzten Mal zuerst zurueckholen
+        self.restore_pending();
+        match be.list().await {
+            Ok(list) => {
+                self.files.set(list);
+                self.files_loaded.set(true);
+            }
+            Err(e) => {
+                self.report(&e);
+                return;
+            }
+        }
+        // gemeinsame Einstellungen
+        let shared_ok = match be.read(SHARED_PATH).await {
+            Ok(Some((bytes, sha))) => {
+                self.shared_sha.set(Some(sha));
+                match serde_json::from_slice::<Shared>(&bytes) {
+                    Ok(s) => {
+                        self.shared.set(s.clone());
+                        self.shared_base.set_value(Some(s));
+                        true
+                    }
+                    Err(_) => false,
+                }
+            }
+            Ok(None) => {
+                self.shared_sha.set(None);
+                self.shared.set(Shared::default());
+                self.shared_base.set_value(Some(Shared::default()));
+                true
+            }
+            Err(e) => {
+                self.report(&e);
+                false
+            }
+        };
+        // Migration nur, wenn sicher ist, ob es schon Einstellungen gibt
+        if !be.is_demo() && shared_ok {
+            crate::migrate::run(*self).await;
+        }
+        let (y, kw) = self.sel.get_untracked();
+        self.ensure_week(y, kw).await;
+        let (py, pk) = prev_week(y, kw);
+        self.ensure_week(py, pk).await;
+        if self.weeks.with_untracked(|m| m.values().any(|s| s.dirty)) {
+            self.schedule_save(10);
+        }
+    }
+
+    /// Dateiliste neu holen (Aktualisieren-Knopf, Rueckkehr ins Fenster).
+    pub async fn refresh(&self) {
+        let Some(be) = self.be() else { return };
+        match be.list().await {
+            Ok(list) => {
+                self.files.set(list);
+                if self.sync.get_untracked() == SyncState::Offline {
+                    self.sync.set(SyncState::Ok);
+                    self.schedule_save(10);
+                }
+            }
+            Err(e) => {
+                self.report(&e);
+                return;
+            }
+        }
+        // Einstellungen/Lernstand von anderen Geraeten
+        let remote_shared = self.files.with_untracked(|f| f.iter().find(|e| e.path == SHARED_PATH).map(|e| e.sha.clone()));
+        if remote_shared.is_some() && remote_shared != self.shared_sha.get_untracked() && !self.shared_dirty.get_untracked() {
+            if let Ok(Some((bytes, sha))) = be.read(SHARED_PATH).await {
+                if let Ok(s) = serde_json::from_slice::<Shared>(&bytes) {
+                    if !self.shared_dirty.get_untracked() {
+                        self.shared.set(s.clone());
+                        self.shared_base.set_value(Some(s));
+                        self.shared_sha.set(Some(sha));
+                    }
+                }
+            }
+        }
+        // geaenderte Wochen neu laden (andere Geraete), eigene Aenderungen behalten
+        let index = self.week_index();
+        let loaded: Vec<(String, Option<String>, bool)> =
+            self.weeks.with_untracked(|m| m.iter().map(|(k, s)| (k.clone(), s.sha.clone(), s.dirty)).collect());
+        for (key, sha, dirty) in loaded {
+            if dirty {
+                continue;
+            }
+            if let Some((_, remote_sha)) = index.get(&key) {
+                if Some(remote_sha) != sha.as_ref() {
+                    if let Some((y, kw)) = split_key(&key) {
+                        self.load_week(y, kw).await;
+                    }
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Wochen
+    // -----------------------------------------------------------------------
+
+    pub fn start_date(&self) -> chrono::NaiveDate {
+        self.shared.with_untracked(|s| s.start_date())
+    }
+
+    /// Woche -> (Pfad, sha) aus der Dateiliste
+    pub fn week_index(&self) -> BTreeMap<String, (String, String)> {
+        let start = self.start_date();
+        self.files.with_untracked(|files| {
+            let mut m = BTreeMap::new();
+            for f in files {
+                if let Some((y, kw)) = parse_week_path(&f.path, start) {
+                    // bei Dubletten gewinnt die Datei mit Jahr im Namen
+                    let key = week_key(y, kw);
+                    let has_year = f.path.contains(&format!("_{}.md", y));
+                    if has_year || !m.contains_key(&key) {
+                        m.insert(key, (f.path.clone(), f.sha.clone()));
+                    }
+                }
+            }
+            m
+        })
+    }
+
+    pub async fn ensure_week(&self, y: i32, kw: u32) {
+        let key = week_key(y, kw);
+        if self.weeks.with_untracked(|m| m.get(&key).map(|s| s.loaded).unwrap_or(false)) {
+            return;
+        }
+        self.load_week(y, kw).await;
+    }
+
+    async fn load_week(&self, y: i32, kw: u32) {
+        let Some(be) = self.be() else { return };
+        let key = week_key(y, kw);
+        let targets = self.shared.with_untracked(|s| s.targets);
+        let start = self.start_date();
+        let index = self.week_index();
+        let (path, sha) = match index.get(&key) {
+            Some((p, s)) => (p.clone(), Some(s.clone())),
+            None => (week_path(start, y, kw), None),
+        };
+        let mut week = Week::empty(y, kw, &targets);
+        let mut real_sha = None;
+        if sha.is_some() {
+            match be.read(&path).await {
+                Ok(Some((bytes, s))) => {
+                    week = parse_markdown(&String::from_utf8_lossy(&bytes), y, kw, &targets);
+                    real_sha = Some(s);
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    self.report(&e);
+                    return;
+                }
+            }
+        }
+        self.weeks.update(|m| {
+            let entry = m.entry(key.clone()).or_insert(Slot {
+                week: week.clone(),
+                path: path.clone(),
+                sha: real_sha.clone(),
+                dirty: false,
+                loaded: true,
+                rev: 0,
+            });
+            if entry.dirty {
+                // lokale Aenderungen (z. B. offline) mit dem neuen Stand vereinen
+                entry.week = merge(&entry.week, &week);
+            } else {
+                entry.week = week;
+            }
+            entry.path = path;
+            entry.sha = real_sha;
+            entry.loaded = true;
+        });
+    }
+
+    pub fn select_week(&self, y: i32, kw: u32) {
+        self.sel.set((y, kw));
+        let ctx = *self;
+        spawn_local(async move { ctx.ensure_week(y, kw).await });
+    }
+
+    /// Aenderung an einer Woche: sofort sichtbar, nach kurzer Pause gespeichert.
+    pub fn edit_week(&self, key: &str, f: impl FnOnce(&mut Week)) {
+        let mut changed_status = None;
+        self.weeks.update(|m| {
+            if let Some(s) = m.get_mut(key) {
+                let before = s.week.status;
+                f(&mut s.week);
+                s.week.updated = now_iso();
+                s.dirty = true;
+                s.rev += 1;
+                if s.week.status != before {
+                    changed_status = Some(s.week.status);
+                }
+            }
+        });
+        if let Some(st) = changed_status {
+            let k = key.to_string();
+            self.edit_shared(|s| {
+                if st == Status::Fertig {
+                    s.weeks.insert(k, "fertig".into());
+                } else {
+                    s.weeks.remove(&k);
+                }
+            });
+        }
+        self.persist_pending();
+        self.sync.set(SyncState::Pending);
+        self.schedule_save(1500);
+    }
+
+    fn persist_pending(&self) {
+        let pending: BTreeMap<String, PendingWeek> = self.weeks.with_untracked(|m| {
+            m.iter()
+                .filter(|(_, s)| s.dirty)
+                .map(|(k, s)| (k.clone(), PendingWeek { week: s.week.clone(), path: s.path.clone(), sha: s.sha.clone() }))
+                .collect()
+        });
+        let key = format!("{}:{}", PENDING_KEY, self.repo.get_untracked());
+        if pending.is_empty() {
+            ls_remove(&key);
+        } else {
+            ls_set_json(&key, &pending);
+        }
+    }
+
+    fn restore_pending(&self) {
+        let key = format!("{}:{}", PENDING_KEY, self.repo.get_untracked());
+        let pending: BTreeMap<String, PendingWeek> = ls_get_json(&key).unwrap_or_default();
+        if pending.is_empty() {
+            return;
+        }
+        self.weeks.update(|m| {
+            for (k, p) in pending {
+                m.insert(k, Slot { week: p.week, path: p.path, sha: p.sha, dirty: true, loaded: false, rev: 1 });
+            }
+        });
+        self.sync.set(SyncState::Pending);
+    }
+
+    pub fn schedule_save(&self, ms: u64) {
+        if let Some(h) = self.save_timer.get_value() {
+            h.clear();
+        }
+        let ctx = *self;
+        let h = set_timeout_with_handle(move || spawn_local(async move { ctx.flush().await }), Duration::from_millis(ms)).ok();
+        self.save_timer.set_value(h);
+    }
+
+    /// Alle geaenderten Wochen hochladen. Laeuft nie doppelt.
+    pub async fn flush(&self) {
+        if self.saving.get_value() {
+            self.schedule_save(800);
+            return;
+        }
+        let Some(be) = self.be() else { return };
+        self.saving.set_value(true);
+        self.sync.set(SyncState::Saving);
+        let start = self.start_date();
+        let (name, prof, comp) = self.shared.with_untracked(|s| (s.name.clone(), s.profession.clone(), s.company.clone()));
+        let dirty: Vec<(String, Slot)> =
+            self.weeks.with_untracked(|m| m.iter().filter(|(_, s)| s.dirty).map(|(k, s)| (k.clone(), s.clone())).collect());
+        let mut failed: Option<GhError> = None;
+        for (key, slot) in dirty {
+            let meta = Meta { name: &name, profession: &prof, company: &comp, start };
+            let mut week = slot.week.clone();
+            let mut sha = slot.sha.clone();
+            if !slot.loaded {
+                // aus dem Offline-Speicher: erst mit dem aktuellen Stand abgleichen
+                if let Ok(Some((bytes, s))) = be.read(&slot.path).await {
+                    let targets = self.shared.with_untracked(|s| s.targets);
+                    let remote = parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets);
+                    if Some(&s) != sha.as_ref() {
+                        week = merge(&week, &remote);
+                    }
+                    sha = Some(s);
+                } else {
+                    sha = None;
+                }
+            }
+            let msg = format!("Berichtsheft KW {} ({})", week.kw, week.year);
+            let mut result = be.write(&slot.path, to_markdown(&week, &meta).as_bytes(), sha.as_deref(), &msg).await;
+            if result == Err(GhError::Conflict) {
+                // Anderes Geraet war schneller: zusammenfuehren und erneut schreiben
+                let targets = self.shared.with_untracked(|s| s.targets);
+                match be.read(&slot.path).await {
+                    Ok(Some((bytes, s))) => {
+                        let remote = parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets);
+                        week = merge(&week, &remote);
+                        let meta = Meta { name: &name, profession: &prof, company: &comp, start };
+                        result = be.write(&slot.path, to_markdown(&week, &meta).as_bytes(), Some(&s), &msg).await;
+                        if result.is_ok() {
+                            self.toast("info", format!("KW {} wurde auch auf einem anderen Gerät geändert – beides zusammengeführt.", week.kw));
+                        }
+                    }
+                    Ok(None) => {
+                        result = be.write(&slot.path, to_markdown(&week, &meta).as_bytes(), None, &msg).await;
+                    }
+                    Err(e) => result = Err(e),
+                }
+            }
+            match result {
+                Ok(new_sha) => {
+                    let path = slot.path.clone();
+                    self.weeks.update(|m| {
+                        if let Some(s) = m.get_mut(&key) {
+                            if s.rev == slot.rev {
+                                s.dirty = false;
+                                s.week = week.clone();
+                            } else {
+                                // waehrend des Speicherns weiter bearbeitet: nur neue Eintraege
+                                // vom anderen Geraet dazunehmen, eigene Loeschungen bleiben
+                                s.week = add_new_entries(&s.week, &slot.week, &week);
+                            }
+                            s.sha = Some(new_sha.clone());
+                            s.loaded = true;
+                        }
+                    });
+                    self.files.update(|f| upsert_file(f, &path, &new_sha));
+                }
+                Err(e) => {
+                    failed = Some(e);
+                    break;
+                }
+            }
+        }
+        self.persist_pending();
+        self.saving.set_value(false);
+        match failed {
+            None => {
+                let still = self.weeks.with_untracked(|m| m.values().any(|s| s.dirty));
+                self.sync.set(if still { SyncState::Pending } else { SyncState::Ok });
+                if still {
+                    self.schedule_save(1200);
+                }
+            }
+            Some(GhError::Network) => {
+                self.sync.set(SyncState::Offline);
+                self.schedule_save(20_000);
+            }
+            Some(GhError::RateLimit) => {
+                self.sync.set(SyncState::Error(GhError::RateLimit.text()));
+                self.schedule_save(60_000);
+            }
+            Some(e) => {
+                self.sync.set(SyncState::Error(e.text()));
+                self.toast("error", format!("Speichern fehlgeschlagen: {}", e.text()));
+            }
+        }
+        if self.shared_dirty.get_untracked() {
+            self.save_shared().await;
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Gemeinsame Einstellungen + Lernstand
+    // -----------------------------------------------------------------------
+
+    pub fn edit_shared(&self, f: impl FnOnce(&mut Shared)) {
+        self.shared.update(|s| {
+            f(s);
+            s.updated = now_iso();
+            if s.app.is_empty() {
+                s.app = "Ausbildungs-Cockpit".into();
+            }
+        });
+        self.shared_dirty.set(true);
+        self.schedule_shared_save(4000);
+    }
+
+    pub async fn save_shared(&self) {
+        let Some(be) = self.be() else { return };
+        if !self.shared_dirty.get_untracked() {
+            return;
+        }
+        self.shared_dirty.set(false);
+        let msg = "Cockpit: Einstellungen und Lernstand";
+        let mut sha = self.shared_sha.get_untracked();
+        // Stand im Repo unbekannt (Lesefehler beim Start): erst holen und zusammenfuehren
+        let mut need_merge = self.shared_base.with_value(|b| b.is_none());
+        let mut res: Result<String, GhError> = Err(GhError::Conflict);
+        for _ in 0..3 {
+            if need_merge {
+                match be.read(SHARED_PATH).await {
+                    Ok(Some((bytes, remote_sha))) => {
+                        if let Ok(remote) = serde_json::from_slice::<Shared>(&bytes) {
+                            let base = self.shared_base.get_value().unwrap_or_default();
+                            let merged = Shared::merge3(&base, &self.shared.get_untracked(), &remote);
+                            self.shared.set(merged);
+                        }
+                        sha = Some(remote_sha);
+                    }
+                    Ok(None) => sha = None,
+                    Err(e) => {
+                        res = Err(e);
+                        break;
+                    }
+                }
+            }
+            let data = self.shared.get_untracked();
+            let body = serde_json::to_vec_pretty(&data).unwrap_or_default();
+            res = be.write(SHARED_PATH, &body, sha.as_deref(), msg).await;
+            match &res {
+                Ok(_) => {
+                    self.shared_base.set_value(Some(data));
+                    break;
+                }
+                Err(GhError::Conflict) => need_merge = true,
+                Err(_) => break,
+            }
+        }
+        match res {
+            Ok(sha) => {
+                self.shared_sha.set(Some(sha.clone()));
+                self.files.update(|f| upsert_file(f, SHARED_PATH, &sha));
+            }
+            Err(e) => {
+                self.shared_dirty.set(true);
+                if e == GhError::Network {
+                    self.schedule_shared_save(20_000);
+                } else {
+                    self.toast("error", format!("Einstellungen nicht gespeichert: {}", e.text()));
+                }
+            }
+        }
+    }
+
+    fn schedule_shared_save(&self, ms: u64) {
+        if let Some(h) = self.shared_timer.get_value() {
+            h.clear();
+        }
+        let ctx = *self;
+        let h = set_timeout_with_handle(move || spawn_local(async move { ctx.save_shared().await }), Duration::from_millis(ms)).ok();
+        self.shared_timer.set_value(h);
+    }
+
+    /// Lernaktivitaet fuer heute vermerken (Serie).
+    pub fn mark_learned_today(&self) {
+        let d = iso_date(today());
+        if !self.shared.with_untracked(|s| s.learn.days.contains(&d)) {
+            self.edit_shared(|s| {
+                s.learn.days.insert(d);
+            });
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Dateien (Notizen, Bilder, Uploads)
+    // -----------------------------------------------------------------------
+
+    pub fn file(&self, path: &str) -> Option<FileEntry> {
+        self.files.with_untracked(|f| f.iter().find(|e| e.path == path).cloned())
+    }
+
+    pub fn path_exists(&self, path: &str) -> bool {
+        let l = path.to_lowercase();
+        self.files.with_untracked(|f| f.iter().any(|e| e.path.to_lowercase() == l))
+    }
+
+    /// Freien Dateinamen finden (name.ext, name-2.ext, ...)
+    pub fn free_path(&self, folder: &str, name: &str) -> String {
+        let (stem, ext) = match name.rfind('.') {
+            Some(i) if i > 0 => (&name[..i], &name[i..]),
+            _ => (name, ""),
+        };
+        let mut p = format!("{}/{}", folder, name);
+        let mut n = 2;
+        while self.path_exists(&p) {
+            p = format!("{}/{}-{}{}", folder, stem, n, ext);
+            n += 1;
+        }
+        p
+    }
+
+    pub async fn write_file(&self, path: &str, bytes: &[u8], msg: &str) -> Result<String, GhError> {
+        let be = self.be().ok_or(GhError::Network)?;
+        let sha = self.file(path).map(|f| f.sha);
+        let r = be.write(path, bytes, sha.as_deref(), msg).await;
+        match &r {
+            Ok(new_sha) => {
+                let size = bytes.len() as u64;
+                self.files.update(|f| {
+                    upsert_file(f, path, new_sha);
+                    if let Some(e) = f.iter_mut().find(|e| e.path == path) {
+                        e.size = size;
+                    }
+                });
+            }
+            Err(e) => self.report(e),
+        }
+        r
+    }
+
+    pub async fn delete_file(&self, path: &str, msg: &str) -> bool {
+        let Some(be) = self.be() else { return false };
+        let Some(f) = self.file(path) else { return false };
+        match be.delete(path, &f.sha, msg).await {
+            Ok(()) => {
+                self.files.update(|list| list.retain(|e| e.path != path));
+                true
+            }
+            Err(e) => {
+                self.report(&e);
+                false
+            }
+        }
+    }
+
+    pub async fn read_file(&self, path: &str) -> Option<Vec<u8>> {
+        let be = self.be()?;
+        let entry = self.file(path)?;
+        match be.read_entry(&entry).await {
+            Ok(b) => Some(b),
+            Err(e) => {
+                self.report(&e);
+                None
+            }
+        }
+    }
+
+    pub fn logout(&self) {
+        ls_remove(AUTH_KEY);
+        self.backend.set_value(None);
+        self.reset_repo_state();
+        self.phase.set(Phase::Setup(String::new()));
+    }
+
+    /// Alles vergessen, was zum bisherigen Repository gehoert (nicht den Offline-Speicher).
+    fn reset_repo_state(&self) {
+        for t in [self.save_timer, self.shared_timer] {
+            if let Some(h) = t.get_value() {
+                h.clear();
+            }
+            t.set_value(None);
+        }
+        self.weeks.set(BTreeMap::new());
+        self.files.set(vec![]);
+        self.files_loaded.set(false);
+        self.shared.set(Shared::default());
+        self.shared_sha.set(None);
+        self.shared_dirty.set(false);
+        self.shared_base.set_value(None);
+        self.sync.set(SyncState::Ok);
+    }
+}
+
+pub fn split_key(key: &str) -> Option<(i32, u32)> {
+    let (a, b) = key.split_once('_')?;
+    Some((a.parse().ok()?, b.parse().ok()?))
+}
+
+fn upsert_file(list: &mut Vec<FileEntry>, path: &str, sha: &str) {
+    if let Some(e) = list.iter_mut().find(|e| e.path == path) {
+        e.sha = sha.to_string();
+    } else {
+        list.push(FileEntry { path: path.to_string(), sha: sha.to_string(), size: 0 });
+    }
+}
+
+/// Zugangsdaten: zuerst v2, sonst aus Version 1 (gleicher Browser, gleicher Port).
+pub fn load_auth() -> Option<Auth> {
+    if let Some(a) = ls_get_json::<Auth>(AUTH_KEY) {
+        if crate::gh::valid_repo(&a.repo) && crate::gh::valid_token(&a.token) {
+            return Some(a);
+        }
+    }
+    let v1: serde_json::Value = ls_get_json("cockpit_cfg_v5")?;
+    let token = v1.get("token")?.as_str()?.trim().to_string();
+    let repo = v1.get("repo")?.as_str()?.trim().to_string();
+    (crate::gh::valid_repo(&repo) && crate::gh::valid_token(&token)).then_some(Auth { repo, token })
+}
+
+pub fn save_auth(a: &Auth) {
+    ls_set_json(AUTH_KEY, a);
+}

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Ausbildungs-Cockpit __VERSION__ - Berichtsheft, Notizen, Programmieren lernen.
+  Geschrieben in Rust, laeuft als WebAssembly (cockpit_bg.wasm).
+  Quellcode: Ordner rust/ in https://github.com/n-sig/ausbildungs-cockpit
+
+  Content-Security-Policy: Skripte nur aus dieser Seite (per Hash), Netzwerk
+  nur zur GitHub-API. Der Token kann also nirgendwo anders hin.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' '__SCRIPT_HASH__'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https://api.github.com; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Ausbildungs-Cockpit</title>
+<link rel="icon" href="app.ico">
+<style>
+__STYLE__
+</style>
+</head>
+<body>
+<div id="loading" class="boot"><div class="spinner"></div><p>Cockpit startet …</p>
+<noscript><p>Bitte JavaScript einschalten – das Cockpit läuft im Browser.</p></noscript></div>
+<script type="module">
+__SCRIPT__
+</script>
+</body>
+</html>

@@ -1,0 +1,836 @@
+//! Notizen: alles aus 02_ bis 05_ (und eigenen Ordnern). Inbox vom Handy-Bot,
+//! Mitschriften aus Betrieb und Schule, Bilder. Jede Notiz ist eine Datei.
+
+use crate::state::*;
+use crate::ui::widgets::{clipboard_image, file_bytes, repo_blob_url, Markdown};
+use crate::util::*;
+use crate::week::{week_key, DAY_NAMES};
+use chrono::Datelike;
+use leptos::html;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+pub const INBOX: &str = "05_Transfer_Inbox";
+pub const ASSETS: &str = "04_Assets_Screenshots";
+const MAX_UPLOAD: f64 = 25.0 * 1024.0 * 1024.0;
+
+/// (Ordner, Name, Icon)
+pub const FOLDERS: [(&str, &str, &str); 4] = [
+    (INBOX, "Inbox", "📥"),
+    ("03_Betrieb_Notizen", "Betrieb", "🏢"),
+    ("02_Berufsschule", "Schule", "🏫"),
+    (ASSETS, "Bilder", "🖼"),
+];
+/// Ordner im Hauptverzeichnis, die keine Notizen enthalten
+const SKIP_TOP: [&str; 9] = ["01_Berichtsheft", "rust", "src", "docs", "demo", "target", "node_modules", "dist", "assets"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Text,
+    Image,
+    Audio,
+    Pdf,
+    Other,
+}
+
+pub fn kind_of(path: &str) -> Kind {
+    let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
+    match ext.as_str() {
+        "md" | "txt" | "csv" | "log" | "json" | "py" | "yml" | "yaml" | "ini" | "conf" | "cfg" | "sh" | "ps1" | "bat" | "xml" => Kind::Text,
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" => Kind::Image,
+        "ogg" | "oga" | "opus" | "mp3" | "m4a" | "wav" | "webm" => Kind::Audio,
+        "pdf" => Kind::Pdf,
+        _ => Kind::Other,
+    }
+}
+
+fn kind_icon(k: Kind) -> &'static str {
+    match k {
+        Kind::Text => "📝",
+        Kind::Image => "🖼",
+        Kind::Audio => "🎙",
+        Kind::Pdf => "📄",
+        Kind::Other => "📎",
+    }
+}
+
+fn editable(path: &str) -> bool {
+    let l = path.to_lowercase();
+    l.ends_with(".md") || l.ends_with(".txt")
+}
+
+pub fn is_note(path: &str) -> bool {
+    let Some((top, rest)) = path.split_once('/') else { return false };
+    if top.starts_with('.') || SKIP_TOP.iter().any(|s| s.eq_ignore_ascii_case(top)) {
+        return false;
+    }
+    if rest.split('/').any(|p| p.starts_with('.') || p.is_empty()) {
+        return false;
+    }
+    true
+}
+
+pub fn folder_label(top: &str) -> String {
+    FOLDERS.iter().find(|f| f.0 == top).map(|f| format!("{} {}", f.2, f.1)).unwrap_or_else(|| format!("📁 {}", top))
+}
+
+/// Datum (und Uhrzeit) aus dem Dateinamen, z. B. 2026-03-01_0930_titel.md
+fn date_in(name: &str) -> Option<(chrono::NaiveDate, String, usize, usize)> {
+    let b = name.as_bytes();
+    if b.len() < 10 {
+        return None;
+    }
+    let d = |c: u8| c.is_ascii_digit();
+    for i in 0..=b.len() - 10 {
+        let w = &b[i..i + 10];
+        if d(w[0]) && d(w[1]) && d(w[2]) && d(w[3]) && w[4] == b'-' && d(w[5]) && d(w[6]) && w[7] == b'-' && d(w[8]) && d(w[9]) {
+            let s = std::str::from_utf8(w).ok()?;
+            let date = parse_iso_date(s)?;
+            let mut end = i + 10;
+            let mut time = String::new();
+            if end < b.len() && (b[end] == b'_' || b[end] == b'-' || b[end] == b'T') {
+                let mut j = end + 1;
+                while j < b.len() && d(b[j]) && j - end <= 6 {
+                    j += 1;
+                }
+                if j - end - 1 >= 4 {
+                    time = String::from_utf8_lossy(&b[end + 1..j]).to_string();
+                    end = j;
+                }
+            }
+            return Some((date, format!("{} {:0<6}", s, time), i, end));
+        }
+    }
+    None
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NoteItem {
+    pub path: String,
+    pub sha: String,
+    pub size: u64,
+    pub kind: Kind,
+    pub top: String,
+    pub title: String,
+    pub date: Option<chrono::NaiveDate>,
+    sort: String,
+}
+
+impl NoteItem {
+    fn from(e: &crate::fs::FileEntry) -> NoteItem {
+        let top = e.path.split('/').next().unwrap_or("").to_string();
+        let name = e.path.rsplit('/').next().unwrap_or("");
+        let stem = match name.rfind('.') {
+            Some(i) if i > 0 => &name[..i],
+            _ => name,
+        };
+        let (date, sort, title) = match date_in(stem) {
+            Some((d, s, a, b)) => {
+                let t = format!("{} {}", &stem[..a], &stem[b..]);
+                (Some(d), s, t)
+            }
+            None => (None, String::new(), stem.to_string()),
+        };
+        let mut words: Vec<String> = title.replace(['_', '-'], " ").split_whitespace().map(String::from).collect();
+        // Dateinamen vom Handy-Bot (img_..._7cff.jpg) lesbar machen
+        if words.len() > 1 && words.last().map(|w| w.len() == 4 && w.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or(false) {
+            words.pop();
+        }
+        if let Some(first) = words.first().map(|w| w.to_lowercase()) {
+            let label = match first.as_str() {
+                "img" | "image" | "photo" | "foto" => Some("Foto"),
+                "voice" | "audio" => Some("Sprachnotiz"),
+                "note" | "text" => Some("Notiz"),
+                "doc" | "file" | "datei" => Some("Dokument"),
+                "screenshot" => Some("Screenshot"),
+                _ => None,
+            };
+            if let Some(l) = label {
+                words[0] = if words.len() > 1 { format!("{}:", l) } else { l.to_string() };
+            }
+        }
+        let mut title = words.join(" ");
+        if title.is_empty() {
+            title = match kind_of(&e.path) {
+                Kind::Image => "Bild".into(),
+                Kind::Audio => "Sprachnotiz".into(),
+                _ => "Notiz".into(),
+            };
+        }
+        NoteItem { path: e.path.clone(), sha: e.sha.clone(), size: e.size, kind: kind_of(&e.path), top, title, date, sort }
+    }
+}
+
+fn fmt_size(b: u64) -> String {
+    if b == 0 {
+        String::new()
+    } else if b < 1024 {
+        format!("{} B", b)
+    } else if b < 1024 * 1024 {
+        format!("{} KB", b / 1024)
+    } else {
+        format!("{:.1} MB", b as f64 / 1048576.0).replace('.', ",")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Von aussen eine Notiz oeffnen (z. B. nach Strg+V)
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    static OPEN: RefCell<Option<RwSignal<Option<String>>>> = const { RefCell::new(None) };
+    static PENDING_OPEN: RefCell<Option<String>> = const { RefCell::new(None) };
+    static UNSAVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Wird gerade eine Notiz bearbeitet, die noch nicht gespeichert ist?
+pub fn has_unsaved() -> bool {
+    UNSAVED.with(|u| u.get())
+}
+
+/// Vor dem Wechsel zu einer anderen Notiz: ungespeicherte Aenderungen verwerfen?
+fn may_leave() -> bool {
+    !has_unsaved() || confirm("Deine Änderungen an der Notiz sind noch nicht gespeichert. Trotzdem wechseln und die Änderungen verwerfen?")
+}
+
+fn select(sig: RwSignal<Option<String>>, path: Option<String>) {
+    if sig.get_untracked() != path && may_leave() {
+        UNSAVED.with(|u| u.set(false));
+        sig.set(path);
+    }
+}
+
+pub fn open_path(path: String) {
+    let sig = OPEN.with(|o| *o.borrow());
+    match sig {
+        Some(s) => select(s, Some(path)),
+        None => PENDING_OPEN.with(|p| *p.borrow_mut() = Some(path)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hochladen
+// ---------------------------------------------------------------------------
+
+fn ext_from_mime(m: &str) -> String {
+    match m {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "application/pdf" => "pdf",
+        "text/plain" => "txt",
+        "text/markdown" => "md",
+        _ => "bin",
+    }
+    .into()
+}
+
+/// Datei hochladen. `prefix` gesetzt (z. B. "screenshot") => Name aus Zeitstempel.
+pub async fn upload_file(ctx: Ctx, file: web_sys::File, folder: &str, prefix: Option<&str>) -> Option<String> {
+    if file.size() > MAX_UPLOAD {
+        ctx.toast("error", format!("„{}“ ist zu groß (höchstens 25 MB).", file.name()));
+        return None;
+    }
+    let bytes = file_bytes(&file).await?;
+    let orig = file.name();
+    let (stem, ext) = match orig.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() && e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric()) => (s.to_string(), e.to_lowercase()),
+        _ => (orig.clone(), ext_from_mime(&file.type_())),
+    };
+    let name = match prefix {
+        Some(p) => format!("{}_{}.{}", p, file_stamp(), ext),
+        None => format!("{}_{}.{}", &file_stamp()[..10], slug(&stem), ext),
+    };
+    let path = ctx.free_path(folder, &name);
+    match ctx.write_file(&path, &bytes, &format!("Upload: {}", name)).await {
+        Ok(_) => Some(path),
+        Err(crate::gh::GhError::Network) => {
+            ctx.toast("error", "Keine Verbindung zu GitHub – Upload fehlgeschlagen.");
+            None
+        }
+        Err(_) => None,
+    }
+}
+
+fn upload_list(ctx: Ctx, files: web_sys::FileList, text_folder: String, after: impl Fn(String) + 'static) {
+    let mut list = vec![];
+    for i in 0..files.length() {
+        if let Some(f) = files.get(i) {
+            list.push(f);
+        }
+    }
+    if list.is_empty() {
+        return;
+    }
+    spawn_local(async move {
+        let mut last = None;
+        let mut n = 0;
+        for f in list {
+            let folder = if f.type_().starts_with("image/") { ASSETS.to_string() } else { text_folder.clone() };
+            if let Some(p) = upload_file(ctx, f, &folder, None).await {
+                n += 1;
+                last = Some(p);
+            }
+        }
+        if n > 0 {
+            ctx.toast("success", if n == 1 { "Datei hochgeladen.".to_string() } else { format!("{} Dateien hochgeladen.", n) });
+        }
+        if let Some(p) = last {
+            after(p);
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Ansicht
+// ---------------------------------------------------------------------------
+
+#[component]
+pub fn NotesView() -> impl IntoView {
+    let ctx = ctx();
+    let filter = RwSignal::new("all".to_string());
+    let query = RwSignal::new(String::new());
+    let selected = RwSignal::new(None::<String>);
+    let edit_new = RwSignal::new(false);
+    let texts: RwSignal<HashMap<String, (String, String)>> = RwSignal::new(HashMap::new());
+    let creating = RwSignal::new(false);
+    let indexing = RwSignal::new(false);
+    OPEN.with(|o| *o.borrow_mut() = Some(selected));
+    if let Some(p) = PENDING_OPEN.with(|p| p.borrow_mut().take()) {
+        selected.set(Some(p));
+    }
+
+    let items = Memo::new(move |_| {
+        ctx.files.with(|f| {
+            let mut v: Vec<NoteItem> = f.iter().filter(|e| is_note(&e.path)).map(NoteItem::from).collect();
+            v.sort_by(|a, b| b.sort.cmp(&a.sort).then_with(|| a.path.cmp(&b.path)));
+            v
+        })
+    });
+    let extra_tops = Memo::new(move |_| {
+        let mut t: Vec<String> = items.with(|v| v.iter().map(|i| i.top.clone()).filter(|t| !FOLDERS.iter().any(|f| f.0 == t)).collect());
+        t.sort();
+        t.dedup();
+        t
+    });
+    let inbox_count = Memo::new(move |_| items.with(|v| v.iter().filter(|i| i.top == INBOX).count()));
+
+    let shown = Memo::new(move |_| {
+        let f = filter.get();
+        let q = query.get().trim().to_lowercase();
+        let t = texts.get();
+        items.with(|v| {
+            v.iter()
+                .filter(|i| match f.as_str() {
+                    "all" => true,
+                    "images" => i.kind == Kind::Image,
+                    top => i.top == top,
+                })
+                .filter(|i| {
+                    q.is_empty()
+                        || i.path.to_lowercase().contains(&q)
+                        || i.title.to_lowercase().contains(&q)
+                        || t.get(&i.path).map(|(_, txt)| txt.to_lowercase().contains(&q)).unwrap_or(false)
+                })
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
+
+    // Volltextsuche: Textnotizen bei Bedarf einmal laden
+    Effect::new(move |_| {
+        if query.get().trim().chars().count() < 3 || indexing.get_untracked() {
+            return;
+        }
+        let todo: Vec<NoteItem> = items.with_untracked(|v| {
+            texts.with_untracked(|t| {
+                v.iter()
+                    .filter(|i| i.kind == Kind::Text && i.size < 300_000 && t.get(&i.path).map(|(s, _)| s != &i.sha).unwrap_or(true))
+                    .take(300)
+                    .cloned()
+                    .collect()
+            })
+        });
+        if todo.is_empty() {
+            return;
+        }
+        indexing.set(true);
+        spawn_local(async move {
+            for i in todo {
+                if let Some(b) = ctx.read_file(&i.path).await {
+                    let txt = String::from_utf8_lossy(&b).to_string();
+                    let _ = texts.try_update(|t| t.insert(i.path.clone(), (i.sha.clone(), txt)));
+                }
+            }
+            let _ = indexing.try_set(false);
+        });
+    });
+
+    // Neue Notiz
+    let new_title = RwSignal::new(String::new());
+    let new_folder = RwSignal::new("03_Betrieb_Notizen".to_string());
+    let create = move || {
+        let title = new_title.get_untracked().trim().to_string();
+        if title.is_empty() {
+            ctx.toast("warn", "Gib der Notiz einen Titel.");
+            return;
+        }
+        let folder = new_folder.get_untracked();
+        let name = format!("{}_{}.md", &file_stamp()[..15], slug(&title));
+        let path = ctx.free_path(&folder, &name);
+        let body = format!("# {}\n\n", title);
+        spawn_local(async move {
+            if ctx.write_file(&path, body.as_bytes(), &format!("Neue Notiz: {}", title)).await.is_ok() {
+                new_title.set(String::new());
+                creating.set(false);
+                edit_new.set(true);
+                select(selected, Some(path));
+            }
+        });
+    };
+
+    let file_input = NodeRef::<html::Input>::new();
+    let text_folder = move || {
+        let f = filter.get_untracked();
+        if f == "all" || f == "images" || f == ASSETS {
+            INBOX.to_string()
+        } else {
+            f
+        }
+    };
+    let on_files = move |files: web_sys::FileList| {
+        upload_list(ctx, files, text_folder(), move |p| select(selected, Some(p)));
+    };
+    let drag = RwSignal::new(false);
+
+    let chip = move |key: String, label: String| {
+        let k = key.clone();
+        view! {
+            <button class="chip" class:active=move || filter.get() == k on:click=move |_| filter.set(key.clone())>{label}</button>
+        }
+    };
+
+    view! {
+        <div
+            class="notes"
+            class:dragging=move || drag.get()
+            on:dragover=move |ev: web_sys::DragEvent| { ev.prevent_default(); drag.set(true); }
+            on:dragleave=move |_| drag.set(false)
+            on:drop=move |ev: web_sys::DragEvent| {
+                ev.prevent_default();
+                drag.set(false);
+                if let Some(files) = ev.data_transfer().and_then(|d| d.files()) {
+                    on_files(files);
+                }
+            }
+        >
+            <aside class="notes-list card">
+                <div class="notes-tools">
+                    <input class="search" type="search" placeholder="Suchen …"
+                        prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev))/>
+                    <button class="btn small primary" on:click=move |_| creating.update(|c| *c = !*c)>"+ Notiz"</button>
+                    <button class="btn small" title="Dateien hochladen (oder einfach hierher ziehen)"
+                        on:click=move |_| { if let Some(i) = file_input.get() { i.click(); } }>"⤒ Datei"</button>
+                    <input type="file" multiple node_ref=file_input style="display:none"
+                        on:change=move |ev| {
+                            let input: web_sys::HtmlInputElement = event_target(&ev);
+                            if let Some(files) = input.files() { on_files(files); }
+                            input.set_value("");
+                        }/>
+                </div>
+                <Show when=move || creating.get()>
+                    <form class="new-note" on:submit=move |ev| { ev.prevent_default(); create(); }>
+                        <input type="text" placeholder="Titel, z. B. VLAN einrichten" prop:value=move || new_title.get()
+                            on:input=move |ev| new_title.set(event_target_value(&ev))/>
+                        <select on:change=move |ev| new_folder.set(event_target_value(&ev))>
+                            <option value="03_Betrieb_Notizen" selected=true>"🏢 Betrieb"</option>
+                            <option value="02_Berufsschule">"🏫 Schule"</option>
+                            <option value=INBOX>"📥 Inbox"</option>
+                        </select>
+                        <button class="btn small primary" type="submit">"Anlegen"</button>
+                    </form>
+                </Show>
+                <div class="chips">
+                    {chip("all".into(), "Alle".into())}
+                    {move || {
+                        let n = inbox_count.get();
+                        let k = INBOX.to_string();
+                        let k2 = k.clone();
+                        view! {
+                            <button class="chip" class:active=move || filter.get() == k on:click=move |_| filter.set(k2.clone())>
+                                "📥 Inbox" {(n > 0).then(|| view! { <span class="badge">{n}</span> })}
+                            </button>
+                        }
+                    }}
+                    {chip("03_Betrieb_Notizen".into(), "🏢 Betrieb".into())}
+                    {chip("02_Berufsschule".into(), "🏫 Schule".into())}
+                    {chip("images".into(), "🖼 Bilder".into())}
+                    {move || extra_tops.get().into_iter().map(|t| chip(t.clone(), format!("📁 {}", t))).collect_view()}
+                </div>
+                <Show when=move || indexing.get()>
+                    <div class="muted small">"Durchsuche Notizen …"</div>
+                </Show>
+                <ul class="note-items">
+                    <For
+                        each=move || shown.get()
+                        key=|i| format!("{}|{}", i.path, i.sha)
+                        children=move |i| {
+                            let p = i.path.clone();
+                            let p2 = i.path.clone();
+                            let show_folder = filter.get_untracked() == "all" || filter.get_untracked() == "images";
+                            view! {
+                                <li>
+                                    <button class="note-item" class:active=move || selected.get().as_deref() == Some(p.as_str())
+                                        on:click=move |_| select(selected, Some(p2.clone()))>
+                                        <span class="ni-icon">{kind_icon(i.kind)}</span>
+                                        <span class="ni-main">
+                                            <span class="ni-title">{i.title.clone()}</span>
+                                            <span class="ni-meta muted">
+                                                {i.date.map(de_date).unwrap_or_default()}
+                                                {show_folder.then(|| format!(" · {}", folder_label(&i.top)))}
+                                            </span>
+                                        </span>
+                                    </button>
+                                </li>
+                            }
+                        }
+                    />
+                </ul>
+                {move || (shown.with(|v| v.is_empty())).then(|| view! {
+                    <div class="empty">
+                        {if items.with(|v| v.is_empty()) {
+                            "Noch keine Notizen. Leg eine an, zieh Dateien hierher oder schick sie mit deinem Handy-Bot in die Inbox."
+                        } else {
+                            "Nichts gefunden."
+                        }}
+                    </div>
+                })}
+            </aside>
+            <section class="note-view">
+                {move || match selected.get() {
+                    Some(p) if ctx.file(&p).is_some() => {
+                        let start_edit = edit_new.get_untracked();
+                        edit_new.set(false);
+                        view! { <NoteDetail path=p selected=selected start_edit=start_edit texts=texts/> }.into_any()
+                    }
+                    _ => view! {
+                        <div class="card empty-detail">
+                            <h3>"🗒️ Notizen"</h3>
+                            <p>"Hier landet alles, was du dir merken willst: Mitschriften aus der Schule, How-tos aus dem Betrieb, Screenshots und alles, was dein Handy-Bot in die Inbox legt."</p>
+                            <ul class="tips">
+                                <li><strong>"Strg + V"</strong>" irgendwo im Cockpit: Screenshot hochladen"</li>
+                                <li>"Dateien einfach in diesen Bereich ziehen"</li>
+                                <li>"Notizen sind Markdown: "<code>"# Überschrift"</code>", "<code>"**fett**"</code>", "<code>"- Liste"</code>", "<code>"```code```"</code></li>
+                                <li>"Aus jeder Notiz mit „→ Berichtsheft“ einen Eintrag für heute machen"</li>
+                            </ul>
+                        </div>
+                    }.into_any(),
+                }}
+            </section>
+        </div>
+    }
+}
+
+#[component]
+fn NoteDetail(
+    path: String,
+    selected: RwSignal<Option<String>>,
+    start_edit: bool,
+    texts: RwSignal<HashMap<String, (String, String)>>,
+) -> impl IntoView {
+    let ctx = ctx();
+    let kind = kind_of(&path);
+    let name = path.rsplit('/').next().unwrap_or("").to_string();
+    let base = path.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+    let top = path.split('/').next().unwrap_or("").to_string();
+    let content = RwSignal::new(None::<String>);
+    let url = RwSignal::new(None::<String>);
+    let editing = RwSignal::new(false);
+    let draft = RwSignal::new(String::new());
+    let busy = RwSignal::new(false);
+    let failed = RwSignal::new(false);
+    let path_sv = StoredValue::new(path.clone());
+    Effect::new(move |_| {
+        let unsaved = editing.get() && draft.with(|d| content.with(|c| c.as_deref() != Some(d.as_str())));
+        UNSAVED.with(|u| u.set(unsaved));
+    });
+    on_cleanup(|| UNSAVED.with(|u| u.set(false)));
+
+    {
+        let p = path.clone();
+        spawn_local(async move {
+            match kind {
+                Kind::Text => match ctx.read_file(&p).await {
+                    Some(b) => {
+                        let t = String::from_utf8_lossy(&b).to_string();
+                        if let Some(sha) = ctx.file(&p).map(|f| f.sha) {
+                            let _ = texts.try_update(|m| m.insert(p.clone(), (sha, t.clone())));
+                        }
+                        if start_edit {
+                            let _ = draft.try_set(t.clone());
+                            let _ = editing.try_set(true);
+                        }
+                        let _ = content.try_set(Some(t));
+                    }
+                    None => {
+                        let _ = failed.try_set(true);
+                    }
+                },
+                Kind::Image | Kind::Audio | Kind::Pdf => match repo_blob_url(ctx, &p).await {
+                    Some(u) => {
+                        let _ = url.try_set(Some(u));
+                    }
+                    None => {
+                        let _ = failed.try_set(true);
+                    }
+                },
+                Kind::Other => {}
+            }
+        });
+    }
+
+    let save = move || {
+        if busy.get_untracked() {
+            return;
+        }
+        let text = draft.get_untracked();
+        let p = path_sv.get_value();
+        busy.set(true);
+        spawn_local(async move {
+            let n = p.rsplit('/').next().unwrap_or("").to_string();
+            if ctx.write_file(&p, text.as_bytes(), &format!("Notiz: {}", n)).await.is_ok() {
+                let _ = content.try_set(Some(text));
+                let _ = editing.try_set(false);
+                ctx.toast("success", "Notiz gespeichert.");
+            }
+            let _ = busy.try_set(false);
+        });
+    };
+
+    let delete = move |_: web_sys::MouseEvent| {
+        let p = path_sv.get_value();
+        let n = p.rsplit('/').next().unwrap_or("").to_string();
+        if !confirm(&format!("„{}“ löschen?\n\nIn der Versionsgeschichte deines Repositories bleibt sie trotzdem erhalten.", n)) {
+            return;
+        }
+        spawn_local(async move {
+            if ctx.delete_file(&p, &format!("Notiz gelöscht: {}", n)).await {
+                selected.set(None);
+                ctx.toast("info", "Gelöscht.");
+            }
+        });
+    };
+
+    let move_to = move |target: String| {
+        let p = path_sv.get_value();
+        let n = p.rsplit('/').next().unwrap_or("").to_string();
+        spawn_local(async move {
+            let Some(bytes) = ctx.read_file(&p).await else { return };
+            let np = ctx.free_path(&target, &n);
+            if ctx.write_file(&np, &bytes, &format!("Verschoben: {} → {}", n, target)).await.is_ok()
+                && ctx.delete_file(&p, &format!("Verschoben: {} → {}", n, target)).await
+            {
+                selected.set(Some(np));
+                ctx.toast("success", format!("Verschoben nach {}.", folder_label(&target)));
+            }
+        });
+    };
+
+    let download = move |_: web_sys::MouseEvent| {
+        let p = path_sv.get_value();
+        spawn_local(async move {
+            if let Some(b) = ctx.read_file(&p).await {
+                download(&b, mime_for(&p), p.rsplit('/').next().unwrap_or("datei"));
+            }
+        });
+    };
+
+    let ta = NodeRef::<html::Textarea>::new();
+    let on_paste = move |ev: web_sys::ClipboardEvent| {
+        let Some(file) = clipboard_image(&ev) else { return };
+        ev.prevent_default();
+        let depth = path_sv.get_value().matches('/').count();
+        spawn_local(async move {
+            if let Some(p) = upload_file(ctx, file, ASSETS, Some("screenshot")).await {
+                let link = format!("![Screenshot]({}{})", "../".repeat(depth), p);
+                if let Some(t) = ta.get() {
+                    let v = t.value();
+                    let pos = t.selection_start().ok().flatten().unwrap_or(0) as usize;
+                    let units: Vec<u16> = v.encode_utf16().collect();
+                    let pos = pos.min(units.len());
+                    let mut out: Vec<u16> = units[..pos].to_vec();
+                    out.extend(link.encode_utf16());
+                    out.extend_from_slice(&units[pos..]);
+                    let nv = String::from_utf16_lossy(&out);
+                    t.set_value(&nv);
+                    let _ = draft.try_set(nv);
+                }
+                ctx.toast("success", "Screenshot hochgeladen und eingefügt.");
+            }
+        });
+    };
+
+    let is_inbox = top == INBOX;
+    let can_edit = editable(&path);
+    let rel_link = {
+        let p = path.clone();
+        let t = name.clone();
+        move |_: web_sys::MouseEvent| {
+            copy_text(&format!("![{}](../{})", t, p));
+            ctx.toast("success", "Markdown-Link kopiert. In einer Notiz einfügen, um das Bild anzuzeigen.");
+        }
+    };
+    let md_text = Signal::derive(move || content.get().unwrap_or_default());
+    let is_md = name.to_lowercase().ends_with(".md");
+    let target_options: Vec<(&'static str, &'static str, &'static str)> = FOLDERS.iter().copied().filter(|f| f.0 != top && f.0 != ASSETS).collect();
+
+    view! {
+        <div class="card note-detail">
+            <header class="nd-head">
+                <div>
+                    <div class="muted small">{folder_label(&top)} " · " {base.clone()} {ctx.file(&path).map(|f| fmt_size(f.size)).filter(|s| !s.is_empty()).map(|s| format!(" · {}", s))}</div>
+                    <h3 class="nd-title">{name.clone()}</h3>
+                </div>
+                <div class="nd-actions">
+                    {move || (can_edit && !editing.get()).then(|| view! {
+                        <button class="btn small" on:click=move |_| {
+                            draft.set(content.get_untracked().unwrap_or_default());
+                            editing.set(true);
+                        }>"✏️ Bearbeiten"</button>
+                    })}
+                    {(kind == Kind::Image).then(|| view! { <button class="btn small" on:click=rel_link.clone()>"🔗 Link kopieren"</button> })}
+                    <select class="btn small" title="In einen anderen Ordner verschieben"
+                        on:change=move |ev| {
+                            let v = event_target_value(&ev);
+                            if !v.is_empty() { move_to(v); }
+                        }>
+                        <option value="" selected=true>"Verschieben …"</option>
+                        {target_options.iter().map(|f| view! { <option value=f.0>{format!("{} {}", f.2, f.1)}</option> }).collect_view()}
+                    </select>
+                    <button class="btn small" on:click=download title="Herunterladen">"⤓"</button>
+                    <button class="btn small danger" on:click=delete title="Löschen">"🗑"</button>
+                </div>
+            </header>
+            {is_inbox.then(|| view! {
+                <div class="alert info small">"📥 Aus der Inbox: einsortieren mit „Verschieben“ oder direkt ins Berichtsheft übernehmen."</div>
+            })}
+            <Show when=move || failed.get()>
+                <div class="alert error">"Die Datei konnte nicht geladen werden."</div>
+            </Show>
+            {move || match kind {
+                Kind::Text => {
+                    if editing.get() {
+                        view! {
+                            <div class="editor-wrap">
+                                <textarea class="note-editor" node_ref=ta rows="18" prop:value=draft.get_untracked()
+                                    on:input=move |ev| draft.set(event_target_value(&ev))
+                                    on:paste=on_paste
+                                    on:keydown=move |ev: web_sys::KeyboardEvent| {
+                                        if (ev.ctrl_key() || ev.meta_key()) && ev.key().to_lowercase() == "s" { ev.prevent_default(); save(); }
+                                    }></textarea>
+                                <div class="row gap">
+                                    <button class="btn primary" disabled=move || busy.get() on:click=move |_| save()>
+                                        {move || if busy.get() { "Speichert …" } else { "Speichern (Strg+S)" }}
+                                    </button>
+                                    <button class="btn" on:click=move |_| editing.set(false)>"Abbrechen"</button>
+                                    <span class="muted small">"Tipp: Screenshot mit Strg+V direkt hier einfügen."</span>
+                                </div>
+                            </div>
+                        }.into_any()
+                    } else {
+                        match content.get() {
+                            None => view! { <div class="loading">"Lädt …"</div> }.into_any(),
+                            Some(t) if is_md => {
+                                let _ = t;
+                                view! { <Markdown text=md_text base=base.clone()/> }.into_any()
+                            }
+                            Some(t) => view! { <pre class="plain">{t}</pre> }.into_any(),
+                        }
+                    }
+                }
+                Kind::Image => match url.get() {
+                    Some(u) => view! { <img class="preview-img" src=u alt=name.clone()/> }.into_any(),
+                    None => view! { <div class="loading">"Bild lädt …"</div> }.into_any(),
+                },
+                Kind::Audio => match url.get() {
+                    Some(u) => view! { <audio controls=true src=u class="preview-audio"></audio> }.into_any(),
+                    None => view! { <div class="loading">"Lädt …"</div> }.into_any(),
+                },
+                Kind::Pdf => match url.get() {
+                    Some(u) => view! {
+                        <p><button class="btn" on:click=move |_| open_url(&u)>"📄 PDF öffnen"</button></p>
+                    }.into_any(),
+                    None => view! { <div class="loading">"Lädt …"</div> }.into_any(),
+                },
+                Kind::Other => view! { <p class="muted">"Für diesen Dateityp gibt es keine Vorschau. Lade sie herunter."</p> }.into_any(),
+            }}
+            {move || (kind == Kind::Text && !editing.get() && content.with(|c| c.is_some())).then(|| {
+                let first = content.get_untracked().map(|c| first_line(&c)).unwrap_or_default();
+                view! { <ToReport text=first/> }
+            })}
+        </div>
+    }
+}
+
+fn first_line(text: &str) -> String {
+    for l in text.lines() {
+        let t = l.trim().trim_start_matches(['#', '-', '*', '>', ' ']).trim();
+        if t.chars().count() >= 3 {
+            return t.chars().take(200).collect();
+        }
+    }
+    String::new()
+}
+
+/// Aus einer Notiz einen Eintrag im Berichtsheft (aktuelle Woche) machen.
+#[component]
+pub fn ToReport(#[prop(into)] text: String, #[prop(optional, into)] hours: Option<String>, #[prop(optional)] label: Option<&'static str>) -> impl IntoView {
+    let ctx = ctx();
+    let open = RwSignal::new(false);
+    let txt = RwSignal::new(text);
+    let wd = today().weekday().num_days_from_monday() as usize;
+    let day = RwSignal::new(wd.min(4));
+    let hours = RwSignal::new(hours.unwrap_or_else(|| "1".to_string()));
+    let label = label.unwrap_or("→ Berichtsheft");
+    let add = move || {
+        let t = txt.get_untracked().trim().to_string();
+        if t.is_empty() {
+            return;
+        }
+        let d = day.get_untracked();
+        let h = parse_hours(&hours.get_untracked()).unwrap_or(1.0);
+        spawn_local(async move {
+            let (y, k) = crate::week::iso_today_key();
+            ctx.ensure_week(y, k).await;
+            let key = week_key(y, k);
+            if !ctx.weeks.with_untracked(|m| m.contains_key(&key)) {
+                ctx.toast("error", "Die aktuelle Woche konnte nicht geladen werden.");
+                return;
+            }
+            ctx.edit_week(&key, |w| w.days[d].entries.push(crate::week::Entry { id: new_id(), text: t, hours: h }));
+            let _ = open.try_set(false);
+            ctx.toast("success", format!("Im Berichtsheft eingetragen: KW {}, {}.", k, DAY_NAMES[d]));
+        });
+    };
+    view! {
+        <div class="to-report">
+            <Show when=move || open.get() fallback=move || view! {
+                <button class="btn small" on:click=move |_| open.set(true)>{label}</button>
+            }>
+                <form class="to-report-form" on:submit=move |ev| { ev.prevent_default(); add(); }>
+                    <input type="text" class="grow" prop:value=move || txt.get() on:input=move |ev| txt.set(event_target_value(&ev))/>
+                    <select on:change=move |ev| day.set(event_target_value(&ev).parse().unwrap_or(0))>
+                        {(0..5).map(|i| view! { <option value=i.to_string() selected=move || day.get() == i>{DAY_NAMES[i]}</option> }).collect_view()}
+                    </select>
+                    <input class="h" type="text" inputmode="decimal" prop:value=move || hours.get() on:input=move |ev| hours.set(event_target_value(&ev))/>
+                    <span>"h"</span>
+                    <button class="btn small primary" type="submit">"Eintragen"</button>
+                    <button class="btn small" type="button" on:click=move |_| open.set(false)>"×"</button>
+                </form>
+            </Show>
+        </div>
+    }
+}

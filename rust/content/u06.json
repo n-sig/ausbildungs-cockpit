@@ -1,0 +1,321 @@
+{
+ "id": "u06",
+ "title": "Listen",
+ "icon": "📋",
+ "goal": "Du speicherst mehrere Werte in einer Liste, holst sie über den Index (ab 0) und wertest sie mit Schleifen aus: Summe, Durchschnitt und Maximum. Im Pseudocode liest du das als Feld.",
+ "lessons": [
+  {
+   "id": "u06l1",
+   "title": "Listen anlegen und lesen",
+   "minutes": 9,
+   "intro": "Ein Server hat nicht nur einen Port, sondern viele. Mit einer **Liste** speicherst du mehrere Werte unter einem Namen. Die einzelnen Werte heißen **Elemente**. Stell dir einen Schrank mit nummerierten Fächern vor.\n\nEine Liste schreibst du in eckigen Klammern, die Werte trennst du mit Kommas:\n\n```python\nports = [22, 80, 443]\n```\n\nJedes Fach hat eine Nummer, den **Index**. Er fängt bei **0** an, nicht bei 1:\n\n- `ports[0]` ist 22 (das erste Element)\n- `ports[1]` ist 80\n- `ports[2]` ist 443\n- `ports[-1]` ist immer das letzte Element\n- `len(ports)` sagt dir, wie viele Elemente drin sind (hier 3)\n\nIm Pseudocode heißt eine Liste **Feld**: `ports ← [22, 80, 443]` und `LÄNGE(ports)`.",
+   "example": {
+    "lang": "python",
+    "code": "ports = [22, 80, 443]\nprint(ports[0])\nprint(ports[-1])\nprint(len(ports))",
+    "output": "22\n443\n3",
+    "note": "Das erste Element hat den Index 0, das letzte holst du mit -1, und len() zählt alle Elemente."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "server = [\"web\", \"mail\", \"db\"]\nprint(server[1])",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "mail",
+      "web",
+      "db"
+     ],
+     "answer": 0,
+     "explain": "Der Index fängt bei 0 an. server[0] ist \"web\", server[1] ist also das zweite Element: \"mail\"."
+    },
+    {
+     "type": "predict",
+     "code": "ports = [22, 80, 443]\nprint(ports[-1])\nprint(len(ports))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "443\n3",
+      "22\n3",
+      "443\n2"
+     ],
+     "answer": 0,
+     "explain": "Mit -1 holst du das letzte Element (443), nicht das erste. len() zählt die Elemente: Es sind 3. Die Länge ist nicht der letzte Index, der ist hier 2."
+    },
+    {
+     "type": "predict",
+     "code": "namen = [\"Anna\", \"Ben\", \"Cem\"]\nprint(namen[3])",
+     "question": "Was passiert, wenn du das Programm startest?",
+     "choices": [
+      "Cem",
+      "Anna",
+      "IndexError (Fehler)"
+     ],
+     "answer": 2,
+     "expects_error": true,
+     "explain": "Bei 3 Elementen gibt es nur die Indizes 0, 1 und 2. Index 3 gibt es nicht, Python meldet dann: IndexError: list index out of range."
+    },
+    {
+     "type": "fill",
+     "lang": "pseudo",
+     "prompt": "Welchen Index brauchst du, damit der Wert 15 ausgegeben wird? Zähle ab 0.",
+     "code": "zahlen ← [4, 8, 15]\nAUSGABE zahlen[___]\nAUSGABE LÄNGE(zahlen)",
+     "answers": [
+      [
+       "2"
+      ]
+     ],
+     "output": "15\n3",
+     "check_python": "zahlen = [4, 8, 15]\nprint(zahlen[2])\nprint(len(zahlen))",
+     "explain": "Die 4 hat Index 0, die 8 hat Index 1 und die 15 hat Index 2. LÄNGE(zahlen) ist 3, weil es drei Elemente sind."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit erst 22, dann 80 und zuletzt die Anzahl 3 ausgegeben wird.",
+     "lines": [
+      "ports = [22, 80, 443]",
+      "print(ports[0])",
+      "print(ports[1])",
+      "print(len(ports))"
+     ],
+     "distractors": [
+      "print(ports[3])"
+     ],
+     "output": "22\n80\n3",
+     "explain": "Zuerst legst du die Liste an, sonst kennt Python den Namen ports nicht. 22 steht auf Index 0, 80 auf Index 1. ports[3] gibt es nicht, das wäre ein IndexError."
+    },
+    {
+     "type": "write",
+     "prompt": "Lege eine Liste `pings` mit den drei Ping-Zeiten 12, 48 und 31 an. Gib danach drei Zeilen aus: das erste Element, das letzte Element und die Anzahl der Elemente.",
+     "starter": "# Dein Code hier\n",
+     "solution": "pings = [12, 48, 31]\nprint(pings[0])\nprint(pings[-1])\nprint(len(pings))",
+     "tests": [
+      {
+       "name": "Die Liste pings enthält 12, 48 und 31",
+       "code": "assert pings == [12, 48, 31], 'Die Liste pings soll genau [12, 48, 31] sein'"
+      },
+      {
+       "name": "Ausgabe: 12, 31 und 3",
+       "code": "assert __out__.split() == ['12', '31', '3'], 'Erwartet werden drei Zeilen: 12, 31 und 3. Bei dir kommt: ' + repr(__out__)"
+      }
+     ],
+     "hints": [
+      "Eine Liste schreibst du mit eckigen Klammern: pings = [ ... ]. Die Werte stehen darin, getrennt durch Kommas.",
+      "Das erste Element hat den Index 0. Das letzte Element holst du dir mit dem Index -1. Die Anzahl liefert len(pings).",
+      "print(pings[0])  dann  print(pings[-1])  dann  print(len(pings))"
+     ],
+     "explain": "Index 0 ist das erste Element, Index -1 das letzte. len(pings) ist 3, weil drei Werte in der Liste stehen."
+    }
+   ],
+   "merke": "Der Index fängt bei 0 an: Bei 3 Elementen sind die gültigen Indizes 0, 1 und 2.",
+   "fehler": "IndexError: list index out of range heißt: Du willst ein Fach holen, das es nicht gibt, zum Beispiel ports[3] bei drei Elementen. Das letzte Element hat immer den Index len(liste) - 1."
+  },
+  {
+   "id": "u06l2",
+   "title": "Liste füllen und durchlaufen",
+   "minutes": 10,
+   "intro": "Bei neuen Tickets oder Logzeilen weißt du vorher nicht, wie viele kommen. Dann startest du mit einer **leeren Liste** `[]` und hängst mit `append` hinten etwas an. Mit einer `for`-Schleife gehst du danach jedes Element der Reihe nach durch. Und mit `in` fragst du, ob etwas in der Liste steckt (Ergebnis: `True` oder `False`).\n\n```python\ntickets = []\ntickets.append(\"T1\")\nfor t in tickets:\n    print(t)\nprint(\"T1\" in tickets)\n```\n\nIn jeder Runde enthält `t` das nächste Element. Im Pseudocode läufst du über die Indizes. Weil `BIS` inklusive ist, brauchst du `- 1`:\n\n```pseudo\nFÜR i VON 0 BIS LÄNGE(zahlen) - 1 TUE\n    AUSGABE zahlen[i]\nENDE FÜR\n```",
+   "example": {
+    "lang": "python",
+    "code": "tickets = []\ntickets.append(\"T1\")\ntickets.append(\"T2\")\nfor t in tickets:\n    print(t)\nprint(\"T2\" in tickets)",
+    "output": "T1\nT2\nTrue",
+    "note": "append hängt hinten an, die for-Schleife gibt beide Tickets aus, und in liefert True."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "tickets = [\"T1\", \"T2\"]\ntickets.append(\"T3\")\nprint(tickets)\nprint(len(tickets))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "['T1', 'T2', 'T3']\n3",
+      "['T1', 'T2']\n2",
+      "['T3']\n1"
+     ],
+     "answer": 0,
+     "explain": "append hängt den neuen Wert hinten an die bestehende Liste an. Die alten Werte bleiben, die Liste ist danach 3 Elemente lang. Sie wird nicht ersetzt."
+    },
+    {
+     "type": "predict",
+     "code": "ports = [22, 80, 443]\nfor p in ports:\n    print(p + 1)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "23\n81\n444",
+      "22\n80\n443",
+      "1\n2\n3"
+     ],
+     "answer": 0,
+     "explain": "In jeder Runde steht in p der Wert selbst (22, dann 80, dann 443), nicht die Nummer der Runde. Darauf wird 1 addiert."
+    },
+    {
+     "type": "fill",
+     "prompt": "Die Liste log soll mit den Zahlen 0, 10 und 20 gefüllt werden. Welche Methode hängt einen Wert hinten an?",
+     "code": "log = []\nfor i in range(3):\n    log.___(i * 10)\nprint(log)",
+     "answers": [
+      [
+       "append"
+      ]
+     ],
+     "output": "[0, 10, 20]",
+     "explain": "append(wert) hängt hinten an. Die Schleife läuft dreimal (i ist 0, 1, 2), dabei kommen 0, 10 und 20 in die Liste."
+    },
+    {
+     "type": "predict",
+     "code": "benutzer = [\"anna\", \"ben\", \"root\"]\nprint(\"root\" in benutzer)\nprint(\"admin\" in benutzer)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "True\nFalse",
+      "2\n-1",
+      "root\nadmin"
+     ],
+     "answer": 0,
+     "explain": "in beantwortet nur die Frage, ob der Wert in der Liste ist. Das Ergebnis ist True oder False, nicht die Position und nicht der Wert selbst."
+    },
+    {
+     "type": "parsons",
+     "lang": "pseudo",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge. Es sollen alle Zahlen verdoppelt ausgegeben werden, danach das Wort fertig.",
+     "lines": [
+      "zahlen ← [4, 8, 15]",
+      "FÜR i VON 0 BIS LÄNGE(zahlen) - 1 TUE",
+      "    AUSGABE zahlen[i] * 2",
+      "ENDE FÜR",
+      "AUSGABE \"fertig\""
+     ],
+     "distractors": [
+      "FÜR i VON 0 BIS LÄNGE(zahlen) TUE"
+     ],
+     "output": "8\n16\n30\nfertig",
+     "check_python": "zahlen = [4, 8, 15]\nfor i in range(0, len(zahlen)):\n    print(zahlen[i] * 2)\nprint(\"fertig\")",
+     "explain": "BIS ist inklusive. Bei 3 Elementen ist der letzte Index 2, also LÄNGE(zahlen) - 1. Mit BIS LÄNGE(zahlen) würdest du einen Index zu weit laufen. Das Wort fertig kommt erst nach ENDE FÜR, also nach der Schleife."
+    },
+    {
+     "type": "write",
+     "prompt": "Lege eine leere Liste `ports` an. Hänge nacheinander mit `append` die Zahlen 22, 80 und 443 an. Gib danach mit einer for-Schleife jeden Port in einer eigenen Zeile aus.",
+     "starter": "ports = []\n# Dein Code hier\n",
+     "solution": "ports = []\nports.append(22)\nports.append(80)\nports.append(443)\nfor p in ports:\n    print(p)",
+     "tests": [
+      {
+       "name": "Die Liste ports enthält 22, 80 und 443",
+       "code": "assert ports == [22, 80, 443], 'ports soll [22, 80, 443] enthalten, bei dir steht: ' + repr(ports)"
+      },
+      {
+       "name": "Jeder Port steht in einer eigenen Zeile",
+       "code": "assert __out__.split() == ['22', '80', '443'], 'Erwartet werden die Zeilen 22, 80 und 443. Bei dir kommt: ' + repr(__out__)"
+      }
+     ],
+     "hints": [
+      "Die leere Liste ist schon da. Du brauchst drei Zeilen mit append, für jeden Port eine.",
+      "So hängst du einen Wert an: ports.append(22). Danach kommt die Schleife: for p in ports: und eingerückt print(p).",
+      "ports.append(22)  ports.append(80)  ports.append(443)  dann  for p in ports:  und eingerückt  print(p)"
+     ],
+     "explain": "append hängt jeweils hinten an, die Reihenfolge bleibt 22, 80, 443. Die for-Schleife nimmt in jeder Runde das nächste Element und gibt es aus."
+    }
+   ],
+   "merke": "append hängt hinten an und verändert die Liste selbst. Die for-Schleife nimmt in jeder Runde das nächste Element.",
+   "fehler": "Schreibe nie liste = liste.append(x). append gibt nichts zurück, deshalb wäre liste danach None (das heißt: nichts), und später kommt zum Beispiel TypeError: 'NoneType' object is not iterable. Richtig ist einfach liste.append(x)."
+  },
+  {
+   "id": "u06l3",
+   "title": "Summe, Durchschnitt und Maximum",
+   "minutes": 12,
+   "intro": "Bei Ping-Zeiten oder Speicherwerten willst du oft wissen: Wie viel insgesamt? Wie hoch im Schnitt? Was ist der größte Wert? Das rechnest du mit einer Schleife selbst aus, ohne fertige Funktionen. Das übst du, weil es in der Prüfung oft verlangt wird.\n\n- **Summe:** Starte mit `summe = 0` und addiere in jeder Runde den Wert dazu.\n- **Durchschnitt:** Summe geteilt durch `len(liste)`, erst nach der Schleife.\n- **Maximum:** Starte mit dem ersten Element und ersetze es, sobald du einen größeren Wert findest.\n\n```python\nzahlen = [7, 3, 9]\ngroesste = zahlen[0]\nfor z in zahlen:\n    if z > groesste:\n        groesste = z\n```\n\nIm Pseudocode: `summe ← summe + zahlen[i]`.",
+   "example": {
+    "lang": "python",
+    "code": "pings = [10, 20, 30]\nsumme = 0\nfor p in pings:\n    summe = summe + p\nprint(summe)\nprint(summe / len(pings))",
+    "output": "60\n20.0",
+    "note": "Die Summe wächst pro Runde um den aktuellen Wert: 0, 10, 30, 60. Dann teilst du durch 3 Elemente."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "werte = [4, 6, 8]\nsumme = 0\nfor w in werte:\n    summe = summe + w\nprint(summe)\nprint(summe / len(werte))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "18\n6.0",
+      "18\n6",
+      "3\n6.0"
+     ],
+     "answer": 0,
+     "explain": "Die Summe wächst: 0, 4, 10, 18. Geteilt durch 3 Elemente ergibt 6.0. Die Division mit / liefert immer eine Kommazahl, also 6.0 und nicht 6."
+    },
+    {
+     "type": "predict",
+     "code": "zahlen = [7, 3, 9, 4]\ngroesste = zahlen[0]\nfor z in zahlen:\n    if z > groesste:\n        groesste = z\nprint(groesste)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "9",
+      "7",
+      "4"
+     ],
+     "answer": 0,
+     "explain": "groesste startet bei 7. Die 3 ist nicht größer, die 9 schon, dann ist groesste 9. Die 4 ist kleiner als 9. Es wird also nicht nur das erste oder letzte Element betrachtet, sondern jedes."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll den Durchschnitt 20.0 ausgeben, tut es aber nicht. In welcher Zeile steckt der Fehler?",
+     "code": "werte = [10, 20, 30]\nsumme = 0\nfor w in werte:\n    summe = w\nprint(summe / len(werte))",
+     "line": 4,
+     "fix": "    summe = summe + w",
+     "output": "20.0",
+     "explain": "summe = w überschreibt die Summe in jeder Runde mit dem aktuellen Wert, am Ende steht nur 30 drin. Du musst den Wert zur alten Summe addieren: summe = summe + w."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit das größte Element der Liste ausgegeben wird.",
+     "lines": [
+      "zahlen = [7, 3, 9, 4]",
+      "groesste = zahlen[0]",
+      "for z in zahlen:",
+      "    if z > groesste:",
+      "        groesste = z",
+      "print(groesste)"
+     ],
+     "distractors": [
+      "    if z < groesste:"
+     ],
+     "output": "9",
+     "explain": "groesste = zahlen[0] braucht die Liste, die muss also zuerst da sein. Die Schleife prüft jeden Wert mit > (größer). Mit < würdest du das Minimum finden, hier wäre das 3."
+    },
+    {
+     "type": "fill",
+     "lang": "pseudo",
+     "prompt": "Die Schleife soll alle Indizes der Liste durchlaufen. Was muss nach BIS stehen? Denk daran: BIS ist inklusive, und der letzte Index ist die Länge minus 1.",
+     "code": "zahlen ← [7, 3, 9, 4]\nsumme ← 0\nFÜR i VON 0 BIS ___ TUE\n    summe ← summe + zahlen[i]\nENDE FÜR\nAUSGABE summe",
+     "answers": [
+      [
+       "LÄNGE(zahlen) - 1",
+       "LÄNGE(zahlen)-1",
+       "LÄNGE(zahlen) -1",
+       "LÄNGE(zahlen)- 1"
+      ]
+     ],
+     "output": "23",
+     "check_python": "zahlen = [7, 3, 9, 4]\nsumme = 0\nfor i in range(0, len(zahlen)):\n    summe = summe + zahlen[i]\nprint(summe)",
+     "explain": "Die Liste hat 4 Elemente mit den Indizes 0 bis 3. Weil BIS inklusive ist, schreibst du LÄNGE(zahlen) - 1. Die Summe ist 7 + 3 + 9 + 4 = 23."
+    },
+    {
+     "type": "write",
+     "prompt": "Die Liste `pings` enthält Ping-Zeiten in Millisekunden. Finde die größte Zeit ohne `max()`. Speichere sie in der Variablen `groesste` und gib sie aus.",
+     "starter": "pings = [34, 12, 58, 41, 27]\n# Dein Code hier\n",
+     "solution": "pings = [34, 12, 58, 41, 27]\ngroesste = pings[0]\nfor p in pings:\n    if p > groesste:\n        groesste = p\nprint(groesste)",
+     "tests": [
+      {
+       "name": "groesste ist 58",
+       "code": "assert groesste == 58, 'In groesste soll die größte Zeit (58) stehen, bei dir steht: ' + repr(groesste)"
+      },
+      {
+       "name": "58 wird ausgegeben",
+       "code": "assert '58' in __out__, 'Gib den Wert mit print(groesste) aus. Bei dir kommt: ' + repr(__out__)"
+      }
+     ],
+     "hints": [
+      "Merke dir den bisher größten Wert in der Variablen groesste. Womit startest du, damit der erste Vergleich funktioniert?",
+      "Starte mit groesste = pings[0]. Dann läufst du mit for p in pings: durch die Liste. Ist p größer als groesste, ersetzt du groesste durch p.",
+      "groesste = pings[0]  dann  for p in pings:  darin  if p > groesste:  und darin  groesste = p  und am Ende  print(groesste)"
+     ],
+     "explain": "Du startest mit dem ersten Wert und ersetzt ihn jedes Mal, wenn ein größerer kommt. Am Ende der Schleife hast du alle Werte gesehen, und groesste ist 58."
+    }
+   ],
+   "merke": "Summe: bei 0 starten und jeden Wert addieren. Maximum: mit dem ersten Element starten und bei jedem größeren Wert ersetzen.",
+   "fehler": "Ein typischer Fehler ist summe = w statt summe = summe + w: Dann steht am Ende nur der letzte Wert drin, ohne Fehlermeldung. Erkennst du daran, dass das Ergebnis viel zu klein ist. Prüfe es mit einer kleinen Liste im Kopf nach."
+  }
+ ]
+}

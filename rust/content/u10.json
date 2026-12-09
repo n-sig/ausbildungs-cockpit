@@ -1,0 +1,362 @@
+{
+ "id": "u10",
+ "title": "Fehler finden & Praxis",
+ "icon": "🛠️",
+ "goal": "Du erkennst typische Fehlermeldungen, fängst Fehler mit try/except ab, suchst Fehler systematisch und baust kleine Praxisprojekte.",
+ "lessons": [
+  {
+   "id": "u10l1",
+   "title": "Fehlermeldungen verstehen",
+   "minutes": 15,
+   "intro": "Fehler gehören zum Programmieren dazu, auch bei Profis. Wer die Meldung lesen kann, findet den Fehler in Sekunden.\n\nDie **letzte Zeile** der Meldung nennt die Art des Fehlers, davor steht die **Zeilennummer**. Die wichtigsten Arten:\n\n- `TypeError`: Du mischst falsche Datentypen, z. B. Text + Zahl.\n- `ValueError`: Der Typ passt, der Inhalt nicht, z. B. `int(\"abc\")`.\n- `IndexError`: Du greifst auf eine Listenstelle zu, die es nicht gibt.\n- `KeyError`: Du fragst ein Wörterbuch nach einem Schlüssel, der fehlt.\n- `ZeroDivisionError`: Du teilst durch 0.\n- `IndentationError`: Die Einrückung stimmt nicht.\n\nMerke dir erst einmal die Bedeutung des Namens, dann siehst du sofort, wo du suchen musst.",
+   "example": {
+    "lang": "python",
+    "code": "port = 80\nprint(\"Port: \" + str(port))",
+    "output": "Port: 80",
+    "note": "Ohne str() käme ein TypeError, weil Text und Zahl nicht mit + verbunden werden können. Mit str() wird aus der Zahl 80 der Text \"80\"."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "expects_error": true,
+     "code": "alter = 17\nprint(\"Du bist \" + alter + \" Jahre alt\")",
+     "question": "Was passiert, wenn du das Programm startest?",
+     "choices": [
+      "Du bist 17 Jahre alt",
+      "TypeError (Fehler)",
+      "ValueError (Fehler)",
+      "NameError (Fehler)"
+     ],
+     "answer": 1,
+     "explain": "Das Plus verbindet nur Text mit Text. `alter` ist eine Zahl (int), deshalb gibt es einen TypeError. Mit `str(alter)` wird die Zahl zu Text."
+    },
+    {
+     "type": "predict",
+     "expects_error": true,
+     "code": "eingabe = \"drei\"\nzahl = int(eingabe)\nprint(zahl)",
+     "question": "Was passiert, wenn du das Programm startest?",
+     "choices": [
+      "3",
+      "TypeError (Fehler)",
+      "ValueError (Fehler)",
+      "0"
+     ],
+     "answer": 2,
+     "explain": "`int()` darf Text bekommen, das ist der richtige Typ. Aber \"drei\" sieht nicht aus wie eine Zahl. Der Typ passt, der Inhalt nicht: ValueError. \"3\" würde funktionieren."
+    },
+    {
+     "type": "predict",
+     "expects_error": true,
+     "code": "rollen = {\"anna\": \"Admin\", \"ben\": \"Gast\"}\nprint(rollen[\"carla\"])",
+     "question": "Was passiert, wenn du das Programm startest?",
+     "choices": [
+      "Gast",
+      "None",
+      "IndexError (Fehler)",
+      "KeyError (Fehler)"
+     ],
+     "answer": 3,
+     "explain": "Ein Wörterbuch kennt Schlüssel, keine Positionen. \"carla\" ist kein Schlüssel, also KeyError. Ein IndexError passt zu Listen."
+    },
+    {
+     "type": "quiz",
+     "question": "Du siehst: IndentationError: expected an indented block after 'if' statement on line 1. Was ist falsch?",
+     "choices": [
+      "Nach der if-Zeile fehlt eingerückter Code (4 Leerzeichen)",
+      "Der Doppelpunkt am Ende der if-Zeile fehlt",
+      "Die Variable in der Bedingung gibt es nicht",
+      "Ein Text wurde mit einer Zahl verrechnet"
+     ],
+     "answer": 0,
+     "explain": "Indentation heißt Einrückung. Python erwartet nach `if ...:` mindestens eine eingerückte Zeile. Ein fehlender Doppelpunkt wäre ein SyntaxError, eine unbekannte Variable ein NameError."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll die drei Ports 22, 80 und 443 ausgeben, stürzt aber mit einem IndexError ab. In welcher Zeile steckt der Fehler?",
+     "code": "ports = [22, 80, 443]\nfor i in range(len(ports) + 1):\n    print(ports[i])",
+     "line": 2,
+     "fix": "for i in range(len(ports)):",
+     "output": "22\n80\n443",
+     "explain": "Die Liste hat 3 Elemente mit den Indizes 0, 1 und 2. Mit `+ 1` zählt die Schleife auch bis 3, und `ports[3]` gibt es nicht. Das ist der typische Fehler um eins daneben."
+    },
+    {
+     "type": "write",
+     "prompt": "Die Variablen `server` und `anzahl` sind schon da. Gib genau diesen Satz aus: `web01 hat 3 Festplatten`. Pass auf, dass kein TypeError entsteht.",
+     "starter": "server = \"web01\"\nanzahl = 3\n# Dein Code hier\n",
+     "solution": "server = \"web01\"\nanzahl = 3\nprint(server + \" hat \" + str(anzahl) + \" Festplatten\")",
+     "tests": [
+      {
+       "name": "Gibt 'web01 hat 3 Festplatten' aus",
+       "code": "assert 'web01 hat 3 Festplatten' in __out__, 'In deiner Ausgabe fehlt: web01 hat 3 Festplatten'"
+      }
+     ],
+     "hints": [
+      "Das Plus verbindet nur Text mit Text. Was ist `anzahl` für ein Typ?",
+      "Mach die Zahl mit `str(anzahl)` zu Text. Oder nimm einen f-String: f\"...{anzahl}...\".",
+      "print(server + \" hat \" + str(anzahl) + \" Festplatten\")"
+     ],
+     "explain": "Mit `str()` wird die Zahl zu Text und lässt sich verbinden. Ein f-String macht das automatisch."
+    }
+   ],
+   "merke": "Die letzte Zeile der Fehlermeldung nennt die Fehlerart, die Zeilennummer sagt dir, wo du suchen musst.",
+   "fehler": "Text und Zahl mit + verbinden: `TypeError: can only concatenate str (not \"int\") to str`. Wandle die Zahl mit `str()` um."
+  },
+  {
+   "id": "u10l2",
+   "title": "Fehler abfangen mit try und except",
+   "minutes": 15,
+   "intro": "Wenn ein Benutzer \"abc\" eintippt, wo eine Zahl erwartet wird, stürzt dein Programm ab. Mit `try` und `except` fängst du den Fehler ab und reagierst freundlich darauf.\n\n`try` heißt: Versuche das. `except` heißt: Wenn genau dieser Fehler auftritt, mach stattdessen das hier.\n\nAb der Zeile, in der der Fehler passiert, wird der Rest des `try`-Blocks übersprungen. Danach läuft das Programm normal weiter.\n\nWichtig: Hinter `except` steht der Name des Fehlers. Passiert ein anderer Fehler, wird er nicht abgefangen.",
+   "example": {
+    "lang": "python",
+    "code": "try:\n    zahl = int(\"abc\")\n    print(\"Zahl:\", zahl)\nexcept ValueError:\n    print(\"Das war keine Zahl\")",
+    "output": "Das war keine Zahl",
+    "note": "int(\"abc\") löst einen ValueError aus. Die print-Zeile im try-Block wird übersprungen, der except-Block läuft."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "try:\n    zahl = int(\"42\")\n    print(\"Zahl:\", zahl)\nexcept ValueError:\n    print(\"Keine Zahl\")\nprint(\"Fertig\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Zahl: 42\nFertig",
+      "Zahl: 42\nKeine Zahl\nFertig",
+      "Keine Zahl\nFertig"
+     ],
+     "answer": 0,
+     "explain": "\"42\" ist eine gültige Zahl, es gibt keinen Fehler. Der except-Block wird nur bei einem Fehler ausgeführt, nicht automatisch."
+    },
+    {
+     "type": "predict",
+     "code": "try:\n    print(\"Start\")\n    zahl = int(\"abc\")\n    print(\"Zahl:\", zahl)\nexcept ValueError:\n    print(\"Keine Zahl\")\nprint(\"Ende\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Start\nKeine Zahl\nEnde",
+      "Keine Zahl\nEnde",
+      "Start\nKeine Zahl"
+     ],
+     "answer": 0,
+     "explain": "\"Start\" wird noch gedruckt, denn der Fehler kommt erst in der nächsten Zeile. Danach springt Python in den except-Block. Weil der Fehler abgefangen wurde, läuft das Programm weiter und druckt \"Ende\"."
+    },
+    {
+     "type": "predict",
+     "expects_error": true,
+     "code": "try:\n    print(10 / 0)\nexcept ValueError:\n    print(\"Keine Zahl\")",
+     "question": "Was passiert, wenn du das Programm startest?",
+     "choices": [
+      "Keine Zahl",
+      "ZeroDivisionError (Fehler)",
+      "Es wird nichts ausgegeben",
+      "ValueError (Fehler)"
+     ],
+     "answer": 1,
+     "explain": "Geteilt durch 0 löst einen ZeroDivisionError aus. Dein `except` wartet aber nur auf einen ValueError. Ein anderer Fehler wird nicht abgefangen, das Programm stürzt ab."
+    },
+    {
+     "type": "fill",
+     "prompt": "Fülle die Lücke, damit die Division durch 0 abgefangen wird.",
+     "code": "teiler = 0\ntry:\n    print(100 / teiler)\nexcept ___:\n    print(\"Teilen durch 0 geht nicht\")",
+     "answers": [
+      [
+       "ZeroDivisionError"
+      ]
+     ],
+     "output": "Teilen durch 0 geht nicht",
+     "explain": "Hinter `except` steht der Name des Fehlers, den du abfangen willst. Den Namen liest du aus der Fehlermeldung ab."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit `Ungültig` ausgegeben wird.",
+     "lines": [
+      "try:",
+      "    zahl = int(\"x7\")",
+      "    print(zahl)",
+      "except ValueError:",
+      "    print(\"Ungültig\")"
+     ],
+     "output": "Ungültig",
+     "explain": "Erst `try:`, darin die Zeilen, die schiefgehen können, dann `except` mit dem Fehlernamen und der Reaktion. Beide Blöcke sind eingerückt."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe die Funktion `zu_zahl(text)`. Sie gibt `int(text)` zurück. Wenn der Text keine Zahl ist, gibt sie stattdessen 0 zurück. Fange dafür den ValueError ab.",
+     "starter": "def zu_zahl(text):\n    # Dein Code hier\n    return 0\n",
+     "solution": "def zu_zahl(text):\n    try:\n        return int(text)\n    except ValueError:\n        return 0",
+     "tests": [
+      {
+       "name": "zu_zahl(\"42\") gibt 42 zurück",
+       "code": "assert zu_zahl('42') == 42, 'zu_zahl(\"42\") soll 42 zurückgeben'"
+      },
+      {
+       "name": "zu_zahl(\"7\") gibt 7 zurück",
+       "code": "assert zu_zahl('7') == 7, 'zu_zahl(\"7\") soll 7 zurückgeben'"
+      },
+      {
+       "name": "zu_zahl(\"abc\") gibt 0 zurück",
+       "code": "assert zu_zahl('abc') == 0, 'zu_zahl(\"abc\") soll 0 zurückgeben, ohne abzustürzen'"
+      }
+     ],
+     "hints": [
+      "Probiere `int(text)` in einem `try`-Block. Der Fehler dort heißt ValueError.",
+      "Schreibe `try:` und darunter eingerückt `return int(text)`. Danach `except ValueError:` und darunter eingerückt `return 0`.",
+      "try:\n    return int(text)\nexcept ValueError:\n    return 0   (alles in der Funktion eingerückt)"
+     ],
+     "explain": "Wenn `int(text)` klappt, wird die Zahl zurückgegeben. Wenn nicht, springt Python in den except-Block und gibt 0 zurück. Das Programm stürzt nicht ab."
+    }
+   ],
+   "merke": "try versucht etwas, except fängt genau den genannten Fehler ab, und danach läuft das Programm normal weiter.",
+   "fehler": "Falschen Fehlernamen hinter except: `except ValueError` fängt keinen ZeroDivisionError. Du erkennst es daran, dass das Programm trotz try abstürzt."
+  },
+  {
+   "id": "u10l3",
+   "title": "Debuggen und Mini-Projekte",
+   "minutes": 25,
+   "intro": "Manchmal läuft ein Programm ohne Fehlermeldung, rechnet aber falsch. Dann musst du selbst zum Detektiv werden. Drei Methoden helfen:\n\n- **print-Debugging:** Gib Zwischenwerte mit `print()` aus und schau, wo sie falsch werden.\n- **Schreibtischtest:** Verfolge die Variablenwerte von Hand Schritt für Schritt.\n- **Gummiente:** Erkläre den Code laut einer Quietscheente. Beim Erklären fällst du oft selbst auf den Fehler.\n\nDanach baust du drei kleine Werkzeuge, wie sie in der IT oft gebraucht werden: Passwort-Check, IP-Adresse prüfen und Logzeilen zählen.",
+   "example": {
+    "lang": "python",
+    "code": "zahlen = [4, 8, 15]\nsumme = 0\nfor z in zahlen:\n    summe = summe + z\n    print(\"DEBUG: z =\", z, \"summe =\", summe)\nprint(\"Summe:\", summe)",
+    "output": "DEBUG: z = 4 summe = 4\nDEBUG: z = 8 summe = 12\nDEBUG: z = 15 summe = 27\nSumme: 27",
+    "note": "Die DEBUG-Zeilen zeigen dir bei jedem Durchlauf die Werte. Danach löschst du sie wieder."
+   },
+   "steps": [
+    {
+     "type": "quiz",
+     "question": "Dein Programm läuft ohne Fehlermeldung, gibt aber ein falsches Ergebnis aus. Was ist der beste erste Schritt?",
+     "choices": [
+      "Das ganze Programm neu schreiben",
+      "Mit print() Zwischenwerte ausgeben und prüfen, wo sie zum ersten Mal falsch sind",
+      "Den Computer neu starten",
+      "Zufällig Zeilen ändern, bis es passt"
+     ],
+     "answer": 1,
+     "explain": "Erst beobachten, dann ändern. Mit print() siehst du, ab welcher Stelle etwas nicht mehr stimmt. Neu schreiben oder raten kostet nur Zeit."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll den Durchschnitt 20.0 ausgeben, gibt aber 10.0 aus. Es gibt keine Fehlermeldung. In welcher Zeile steckt der Fehler?",
+     "code": "werte = [10, 20, 30]\nsumme = 0\nfor w in werte:\n    summe = w\nprint(summe / len(werte))",
+     "line": 4,
+     "fix": "    summe = summe + w",
+     "output": "20.0",
+     "explain": "Mit `summe = w` wird die Summe in jedem Durchlauf überschrieben, am Ende bleibt nur 30. Ein Schreibtischtest zeigt es: summe ist 10, dann 20, dann 30. Richtig ist `summe = summe + w`."
+    },
+    {
+     "type": "parsons",
+     "lang": "pseudo",
+     "prompt": "Die Liste status ← [\"OK\", \"ERROR\", \"OK\", \"ERROR\", \"ERROR\"] ist schon angelegt. Bring die Zeilen in die richtige Reihenfolge, damit die Anzahl der ERRORs ausgegeben wird.",
+     "lines": [
+      "anzahl ← 0",
+      "FÜR i VON 0 BIS LÄNGE(status) - 1 TUE",
+      "    WENN status[i] = \"ERROR\" DANN",
+      "        anzahl ← anzahl + 1",
+      "    ENDE WENN",
+      "ENDE FÜR",
+      "AUSGABE anzahl"
+     ],
+     "output": "3",
+     "check_python": "status = [\"OK\", \"ERROR\", \"OK\", \"ERROR\", \"ERROR\"]\nanzahl = 0\nfor i in range(0, len(status)):\n    if status[i] == \"ERROR\":\n        anzahl = anzahl + 1\nprint(anzahl)",
+     "explain": "Zuerst der Zähler auf 0, dann die Schleife über alle Stellen. Bei Pseudocode ist BIS inklusive, deshalb LÄNGE(status) - 1 als letzter Index. Das WENN in der Schleife erhöht den Zähler nur bei ERROR."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe die Funktion `passwort_ok(pw, benutzer)`. Sie gibt True zurück, wenn beides stimmt: Das Passwort hat mindestens 8 Zeichen, und es ist nicht gleich dem Benutzernamen (Groß- und Kleinschreibung zählt dabei nicht). Sonst gibt sie False zurück.",
+     "starter": "def passwort_ok(pw, benutzer):\n    # Dein Code hier\n    return False\n",
+     "solution": "def passwort_ok(pw, benutzer):\n    return len(pw) >= 8 and pw.lower() != benutzer.lower()",
+     "tests": [
+      {
+       "name": "Langes Passwort ist ok",
+       "code": "assert passwort_ok('Geheim1234', 'anna') == True, 'Geheim1234 für anna ist lang genug und anders als der Name, das soll True sein'"
+      },
+      {
+       "name": "Zu kurzes Passwort wird abgelehnt",
+       "code": "assert passwort_ok('kurz', 'anna') == False, 'kurz hat nur 4 Zeichen, das soll False sein'"
+      },
+      {
+       "name": "Passwort gleich Benutzername wird abgelehnt",
+       "code": "assert passwort_ok('MAXMUSTER', 'maxmuster') == False, 'Passwort und Benutzername sind (ohne Groß/Klein) gleich, das soll False sein'"
+      },
+      {
+       "name": "Genau 8 Zeichen sind erlaubt",
+       "code": "assert passwort_ok('abcd1234', 'ben') == True, 'Genau 8 Zeichen sind erlaubt, das soll True sein'"
+      }
+     ],
+     "hints": [
+      "Du brauchst zwei Bedingungen, die beide stimmen müssen. Welches Wort verbindet sie?",
+      "Länge prüfst du mit `len(pw) >= 8`. Für den Vergleich ohne Groß/Klein hilft `.lower()` auf beiden Texten.",
+      "return len(pw) >= 8 and pw.lower() != benutzer.lower()"
+     ],
+     "explain": "Beide Bedingungen werden mit `and` verbunden. Mit `.lower()` macht man beide Texte klein, damit Groß/Klein keine Rolle spielt."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe die Funktion `ist_ipv4(text)`. Sie gibt True zurück, wenn der Text eine gültige IPv4-Adresse ist: genau 4 Teile, getrennt durch Punkte, und jeder Teil ist eine ganze Zahl von 0 bis 255. Sonst False. Teile wie \"abc\" dürfen das Programm nicht abstürzen lassen.",
+     "starter": "def ist_ipv4(text):\n    teile = text.split(\".\")\n    # Dein Code hier\n    return False\n",
+     "solution": "def ist_ipv4(text):\n    teile = text.split(\".\")\n    if len(teile) != 4:\n        return False\n    for teil in teile:\n        try:\n            zahl = int(teil)\n        except ValueError:\n            return False\n        if zahl < 0 or zahl > 255:\n            return False\n    return True",
+     "tests": [
+      {
+       "name": "192.168.0.1 ist gültig",
+       "code": "assert ist_ipv4('192.168.0.1') == True, '192.168.0.1 ist gültig, das soll True sein'"
+      },
+      {
+       "name": "0.0.0.0 und 255.255.255.255 sind gültig",
+       "code": "assert ist_ipv4('0.0.0.0') == True and ist_ipv4('255.255.255.255') == True, '0.0.0.0 und 255.255.255.255 sind gültig, die Grenzen 0 und 255 gehören dazu'"
+      },
+      {
+       "name": "Zu wenige Teile sind ungültig",
+       "code": "assert ist_ipv4('10.0.0') == False, '10.0.0 hat nur 3 Teile, das soll False sein'"
+      },
+      {
+       "name": "Zu viele Teile sind ungültig",
+       "code": "assert ist_ipv4('1.2.3.4.5') == False, '1.2.3.4.5 hat 5 Teile, das soll False sein'"
+      },
+      {
+       "name": "256 ist zu groß",
+       "code": "assert ist_ipv4('256.1.1.1') == False, '256 ist größer als 255, das soll False sein'"
+      },
+      {
+       "name": "Negative Zahlen sind ungültig",
+       "code": "assert ist_ipv4('-1.2.3.4') == False, '-1 ist kleiner als 0, das soll False sein'"
+      },
+      {
+       "name": "Text im Teil stürzt nicht ab",
+       "code": "assert ist_ipv4('1.2.3.abc') == False, '1.2.3.abc enthält Text, das soll False sein (ohne Absturz)'"
+      }
+     ],
+     "hints": [
+      "Prüfe in dieser Reihenfolge: Erst die Anzahl der Teile mit `len(teile)`, dann jeden Teil einzeln in einer Schleife.",
+      "Wandle jeden Teil in einem `try`-Block mit `int(teil)` um. Bei einem ValueError gibst du `return False` zurück. Danach prüfst du, ob die Zahl kleiner als 0 oder größer als 255 ist.",
+      "if len(teile) != 4: return False. Dann for teil in teile: try: zahl = int(teil), except ValueError: return False, dann if zahl < 0 or zahl > 255: return False. Ganz am Ende return True."
+     ],
+     "explain": "Bei jedem Fehlerfall gibst du sofort False zurück. Nur wenn alle Prüfungen bestanden sind, kommst du ans Ende und gibst True zurück. Das try/except aus der letzten Lektion schützt vor Text wie \"abc\"."
+    },
+    {
+     "type": "write",
+     "prompt": "Eine Logdatei ist hier eine Liste von Textzeilen. Schreibe die Funktion `zaehle_errors(zeilen)`. Sie gibt zurück, in wie vielen Zeilen das Wort ERROR vorkommt.",
+     "starter": "def zaehle_errors(zeilen):\n    # Dein Code hier\n    return 0\n",
+     "solution": "def zaehle_errors(zeilen):\n    anzahl = 0\n    for zeile in zeilen:\n        if \"ERROR\" in zeile:\n            anzahl = anzahl + 1\n    return anzahl",
+     "tests": [
+      {
+       "name": "Zwei ERROR-Zeilen werden gezählt",
+       "code": "logs = ['10:00 INFO Start', '10:01 ERROR Disk voll', '10:02 WARN Langsam', '10:03 ERROR Timeout']\nassert zaehle_errors(logs) == 2, 'In dieser Liste stehen 2 ERROR-Zeilen, deine Funktion gibt ' + str(zaehle_errors(logs)) + ' zurück'"
+      },
+      {
+       "name": "Leere Liste gibt 0",
+       "code": "assert zaehle_errors([]) == 0, 'Bei einer leeren Liste soll 0 herauskommen'"
+      },
+      {
+       "name": "Ohne ERROR gibt 0",
+       "code": "assert zaehle_errors(['10:00 INFO ok', '10:01 WARN hmm']) == 0, 'Ohne ERROR-Zeile soll 0 herauskommen'"
+      }
+     ],
+     "hints": [
+      "Das ist das Zähler-Muster aus der Pseudocode-Aufgabe: Zähler auf 0, Schleife über alle Zeilen, bei Treffer Zähler erhöhen.",
+      "Ob ein Textstück in einem Text vorkommt, prüfst du wie bei Listen mit `in`: `\"ERROR\" in zeile`.",
+      "anzahl = 0, for zeile in zeilen: if \"ERROR\" in zeile: anzahl = anzahl + 1. Am Ende return anzahl."
+     ],
+     "explain": "Der Zähler startet bei 0 und wird nur bei Zeilen mit ERROR erhöht. `in` prüft bei Text, ob ein Stück darin vorkommt. Das return steht außerhalb der Schleife."
+    }
+   ],
+   "merke": "Erst beobachten (print, Schreibtischtest, Gummiente), dann ändern. Und teste immer auch die Randfälle.",
+   "fehler": "Randfälle vergessen, z. B. 256 oder -1 in einer IP, eine leere Liste oder genau 8 Zeichen beim Passwort. Prüfe, ob die Grenzen selbst erlaubt sind (`>=` statt `>`)."
+  }
+ ]
+}

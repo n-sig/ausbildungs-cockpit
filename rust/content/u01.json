@@ -1,0 +1,294 @@
+{
+ "id": "u01",
+ "title": "Erste Schritte",
+ "icon": "🚀",
+ "goal": "Du schreibst dein erstes Programm mit print(), verstehst Reihenfolge und Kommentare und liest Fehlermeldungen ohne Angst.",
+ "lessons": [
+  {
+   "id": "u01l1",
+   "title": "Dein erstes Programm: print()",
+   "minutes": 8,
+   "intro": "Ein **Programm** ist eine Liste von Anweisungen. Der Computer arbeitet sie der Reihe nach ab, wie ein Rezept. In der IT brauchst du das ständig: Ein Skript meldet zum Beispiel, ob ein Backup geklappt hat. Wir nutzen dafür die Programmiersprache **Python**.\n\nMit `print()` zeigst du etwas auf dem Bildschirm an. In die Klammern schreibst du, was erscheinen soll.\n\n- **Text** steht in Anführungszeichen: `print(\"Hallo\")`\n- **Zahlen** schreibst du ohne Anführungszeichen: `print(42)`\n\nDie Anführungszeichen siehst du in der Ausgabe nicht. Sie sagen Python nur: Hier beginnt und hier endet ein Text.\n\n**Pseudocode** ist eine Schreibweise für Programme ohne feste Programmiersprache. Du brauchst sie in der Prüfung. Dort heißt dasselbe `AUSGABE \"Hallo\"`.",
+   "example": {
+    "lang": "python",
+    "code": "print(\"Hallo Welt\")\nprint(42)",
+    "output": "Hallo Welt\n42",
+    "note": "Jedes print() beginnt eine neue Zeile in der Ausgabe."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "print(\"Server online\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Server online",
+      "\"Server online\"",
+      "print(\"Server online\")"
+     ],
+     "answer": 0,
+     "explain": "print() gibt nur den Text aus, der zwischen den Anführungszeichen steht. Die Anführungszeichen und das Wort print gehören zum Code, nicht zur Ausgabe."
+    },
+    {
+     "type": "predict",
+     "code": "print(\"Ping:\")\nprint(12)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Ping: 12",
+      "Ping:\n12",
+      "Ping:\n\"12\""
+     ],
+     "answer": 1,
+     "explain": "Jedes print() schreibt in eine neue Zeile, deshalb stehen die beiden Werte untereinander. Die Zahl 12 hat keine Anführungszeichen im Code und bekommt auch keine in der Ausgabe."
+    },
+    {
+     "type": "quiz",
+     "question": "Wozu sind die Anführungszeichen in print(\"Hallo\") da?",
+     "choices": [
+      "Sie zeigen Python: Hier steht ein Text, den es nicht als Befehl verstehen soll.",
+      "Sie werden mit ausgegeben, damit man den Text erkennt.",
+      "Sie sind nur Schmuck und man kann sie auch weglassen.",
+      "Sie sorgen dafür, dass der Text in einer neuen Zeile steht."
+     ],
+     "answer": 0,
+     "explain": "Ohne Anführungszeichen würde Python Hallo für einen Namen halten, den es nicht kennt, und stoppt mit einem Fehler. Mit Anführungszeichen ist klar: Das ist einfach Text."
+    },
+    {
+     "type": "parsons",
+     "lang": "pseudo",
+     "prompt": "Bring die Pseudocode-Zeilen in die richtige Reihenfolge, damit die Meldungen so erscheinen, wie sie unten stehen.",
+     "lines": [
+      "AUSGABE \"Server startet\"",
+      "AUSGABE \"Verbindung steht\"",
+      "AUSGABE \"Fertig\""
+     ],
+     "output": "Server startet\nVerbindung steht\nFertig",
+     "check_python": "print(\"Server startet\")\nprint(\"Verbindung steht\")\nprint(\"Fertig\")",
+     "explain": "Der Computer arbeitet von oben nach unten. Die Reihenfolge der Zeilen bestimmt die Reihenfolge der Ausgabe."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe ein Programm, das zuerst den Text `Hallo Welt` und danach die Zahl `42` ausgibt. Jedes in einer eigenen Zeile.",
+     "starter": "# Dein Code hier\n",
+     "solution": "print(\"Hallo Welt\")\nprint(42)",
+     "tests": [
+      {
+       "name": "Gibt 'Hallo Welt' aus",
+       "code": "assert 'Hallo Welt' in __out__, 'In deiner Ausgabe fehlt Hallo Welt. Hast du den Text in Anführungszeichen gesetzt?'"
+      },
+      {
+       "name": "Gibt 42 aus",
+       "code": "assert '42' in __out__, 'In deiner Ausgabe fehlt die Zahl 42.'"
+      },
+      {
+       "name": "Zwei Zeilen in der richtigen Reihenfolge",
+       "code": "z = __out__.strip().split('\\n')\nassert z == ['Hallo Welt', '42'], 'Erwartet: erst Hallo Welt, dann in der nächsten Zeile 42. Bei dir steht: ' + repr(z)"
+      }
+     ],
+     "hints": [
+      "Du brauchst zwei print()-Zeilen. Eine für den Text, eine für die Zahl.",
+      "Text kommt in Anführungszeichen, die Zahl nicht. Die Zeile für den Text steht oben.",
+      "print(\"Hallo Welt\") und darunter print(42)"
+     ],
+     "explain": "Zwei Anweisungen, zwei Ausgabezeilen: Der Text braucht Anführungszeichen, die Zahl nicht."
+    }
+   ],
+   "merke": "print() zeigt etwas an: Text steht in Anführungszeichen, Zahlen nicht, und jedes print() beginnt eine neue Zeile.",
+   "fehler": "Anführungszeichen vergessen, zum Beispiel `print(Hallo)`. Dann meldet Python einen Fehler (`NameError: name 'Hallo' is not defined`), weil es Hallo für einen Namen hält und nicht für Text."
+  },
+  {
+   "id": "u01l2",
+   "title": "Reihenfolge, mehrere Werte und Kommentare",
+   "minutes": 9,
+   "intro": "Python liest dein Programm **von oben nach unten**, Zeile für Zeile. Diese Reihenfolge nennt man auch Sequenz. Tauschst du zwei Zeilen, ändert sich die Ausgabe.\n\nIn ein `print()` passen auch mehrere Werte. Trenne sie mit einem Komma. Python setzt dann automatisch ein Leerzeichen dazwischen: `print(\"Port\", 22)` gibt `Port 22` aus.\n\nMit `#` schreibst du einen **Kommentar**. Alles hinter dem `#` überspringt Python. Kommentare sind Notizen für Menschen, zum Beispiel: Was macht diese Zeile? Im Pseudocode schreibst du Kommentare mit `//`.\n\n```python\n# Meldung für den Admin\nprint(\"Backup fertig\")\n```",
+   "example": {
+    "lang": "python",
+    "code": "# Das ist nur eine Notiz\nprint(\"Port\", 22)\nprint(\"Dienst:\", \"SSH\")",
+    "output": "Port 22\nDienst: SSH",
+    "note": "Die Kommentarzeile erscheint nicht in der Ausgabe."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "print(\"Start\")\n# print(\"Mitte\")\nprint(\"Ende\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Start\nMitte\nEnde",
+      "Start\nEnde",
+      "Start\n# print(\"Mitte\")\nEnde"
+     ],
+     "answer": 1,
+     "explain": "Die ganze Zeile mit # am Anfang ist ein Kommentar. Python überspringt sie und gibt sie auch nicht aus. So kannst du eine Zeile vorübergehend abschalten."
+    },
+    {
+     "type": "predict",
+     "code": "print(\"Port\", 22)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Port 22",
+      "Port,22",
+      "Port22"
+     ],
+     "answer": 0,
+     "explain": "Das Komma im Code trennt nur die Werte. In der Ausgabe setzt print() ein einzelnes Leerzeichen dazwischen."
+    },
+    {
+     "type": "quiz",
+     "question": "In welcher Reihenfolge führt Python die Zeilen eines Programms aus?",
+     "choices": [
+      "Von oben nach unten, eine Zeile nach der anderen.",
+      "Von unten nach oben.",
+      "Alle Zeilen gleichzeitig.",
+      "In einer Reihenfolge, die Python selbst wählt."
+     ],
+     "answer": 0,
+     "explain": "Ein Programm ist wie ein Rezept: Schritt 1, dann Schritt 2, dann Schritt 3. Deshalb musst du die Zeilen in der Reihenfolge schreiben, in der sie passieren sollen."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit ein Backup erst startet, dann läuft und zuletzt fertig ist.",
+     "lines": [
+      "print(\"Backup startet\")",
+      "print(\"Backup läuft\")",
+      "print(\"Backup fertig\")"
+     ],
+     "output": "Backup startet\nBackup läuft\nBackup fertig",
+     "explain": "Die Ausgabe folgt genau der Reihenfolge im Code. Nur eine einzige Anordnung ergibt die richtige Geschichte."
+    },
+    {
+     "type": "fill",
+     "lang": "pseudo",
+     "prompt": "Ergänze das Zeichen, mit dem im Pseudocode ein Kommentar beginnt.",
+     "code": "___ Meldung für den Admin\nAUSGABE \"Backup fertig\"",
+     "answers": [
+      [
+       "//"
+      ]
+     ],
+     "output": "Backup fertig",
+     "check_python": "# Meldung für den Admin\nprint(\"Backup fertig\")",
+     "explain": "Im Pseudocode beginnt ein Kommentar mit //. In Python nimmst du dafür #. Beides wird bei der Ausführung übersprungen."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe ein Programm mit einem Kommentar am Anfang. Danach soll `Server online` in einer Zeile stehen und darunter `Port 443`. Die zweite Zeile gibst du mit einem einzigen print() aus, das den Text `Port` und die Zahl `443` mit Komma trennt.",
+     "starter": "# Dein Code hier\n",
+     "solution": "# Meldung für den Admin\nprint(\"Server online\")\nprint(\"Port\", 443)",
+     "tests": [
+      {
+       "name": "Erste Zeile ist 'Server online'",
+       "code": "z = __out__.strip().split('\\n')\nassert z[0] == 'Server online', 'Die erste Ausgabezeile soll Server online sein.'"
+      },
+      {
+       "name": "Zweite Zeile ist 'Port 443'",
+       "code": "z = __out__.strip().split('\\n')\nassert len(z) >= 2 and z[1] == 'Port 443', 'Die zweite Ausgabezeile soll Port 443 sein (mit Leerzeichen dazwischen).'"
+      },
+      {
+       "name": "Genau zwei Zeilen",
+       "code": "z = __out__.strip().split('\\n')\nassert len(z) == 2, 'Es sollen genau zwei Zeilen erscheinen, bei dir sind es ' + str(len(z)) + '.'"
+      }
+     ],
+     "hints": [
+      "Zwei print()-Zeilen genügen. Der Kommentar mit # erzeugt keine Ausgabe.",
+      "Für die zweite Zeile schreibst du zwei Werte in ein print(), getrennt mit Komma. Der Text steht in Anführungszeichen, die Zahl nicht.",
+      "print(\"Server online\") und darunter print(\"Port\", 443)"
+     ],
+     "explain": "Das Komma trennt die Werte im Code, print() macht daraus ein Leerzeichen in der Ausgabe."
+    }
+   ],
+   "merke": "Python liest von oben nach unten, mit Komma stehen mehrere Werte in einer Zeile, und alles hinter # ist ein Kommentar.",
+   "fehler": "Ein Komma in den Text setzen, zum Beispiel `print(\"Port, 22\")`. Dann erscheint das Komma in der Ausgabe. Das Komma trennt nur Werte, wenn es außerhalb der Anführungszeichen steht."
+  },
+  {
+   "id": "u01l3",
+   "title": "Fehlermeldungen lesen",
+   "minutes": 10,
+   "intro": "Jeder macht beim Programmieren Fehler, auch Profis, jeden Tag. Python sagt dir dann genau, was nicht stimmt. Die Meldung sieht rot und streng aus, ist aber ein **Hinweis**, kein Urteil.\n\nSo liest du sie:\n\n- Suche die **Zeilennummer** (`line 3`). Dort steckt der Fehler oder direkt davor.\n- Lies die **letzte Zeile** der Meldung. Sie nennt die Fehlerart und eine kurze Erklärung.\n\nZwei Fehlerarten siehst du am Anfang oft:\n\n- `SyntaxError`: Die Schreibweise stimmt nicht, zum Beispiel fehlt ein Anführungszeichen oder eine Klammer. Python versteht die Zeile gar nicht.\n- `NameError`: Python kennt ein Wort nicht, zum Beispiel Text ohne Anführungszeichen. Meldung: `name 'Hallo' is not defined`.\n\nBei einem Fehler bricht das Programm ab. Bei einem `NameError` bleibt sichtbar, was davor schon ausgegeben wurde. Bei einem `SyntaxError` läuft gar nichts, weil Python den Fehler schon beim Lesen findet.",
+   "steps": [
+    {
+     "type": "predict",
+     "expects_error": true,
+     "code": "print(\"Hallo)",
+     "question": "Was passiert, wenn du dieses Programm startest?",
+     "choices": [
+      "Hallo",
+      "SyntaxError (Fehler)",
+      "NameError (Fehler)"
+     ],
+     "answer": 1,
+     "explain": "Das schließende Anführungszeichen fehlt, der Text hat also kein Ende. Python versteht die Zeile nicht und meldet einen SyntaxError. Das heißt: Die Schreibweise ist falsch."
+    },
+    {
+     "type": "predict",
+     "expects_error": true,
+     "code": "print(\"Start\")\nprint(Hallo)",
+     "question": "Was passiert, wenn du dieses Programm startest?",
+     "choices": [
+      "Start\nHallo",
+      "SyntaxError (Fehler)",
+      "NameError (Fehler)"
+     ],
+     "answer": 2,
+     "explain": "Hallo ohne Anführungszeichen ist kein Text, Python hält es für einen Namen und kennt ihn nicht. Das ist ein NameError in Zeile 2. Die erste Zeile lief vorher noch normal."
+    },
+    {
+     "type": "quiz",
+     "question": "Dein Programm bricht mit einer roten Fehlermeldung ab. Was ist der beste erste Schritt?",
+     "choices": [
+      "Die letzte Zeile der Meldung lesen und die genannte Zeilennummer im Code ansehen.",
+      "Das ganze Programm löschen und neu anfangen.",
+      "Das Programm so lange neu starten, bis es klappt.",
+      "Die Meldung ignorieren, weil der Computer kaputt ist."
+     ],
+     "answer": 0,
+     "explain": "Die Meldung verrät dir, welche Zeile gemeint ist und was Python dort stört. Neu starten ohne etwas zu ändern bringt nichts, denn derselbe Code macht denselben Fehler."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll drei Zeilen ausgeben, bricht aber mit einem SyntaxError ab. In welcher Zeile steckt der Fehler?",
+     "code": "print(\"Server startet\")\nprint(\"Port 8080)\nprint(\"Fertig\")",
+     "line": 2,
+     "fix": "print(\"Port 8080\")",
+     "output": "Server startet\nPort 8080\nFertig",
+     "explain": "In Zeile 2 fehlt das schließende Anführungszeichen. Python meldet das genau mit dieser Zeilennummer."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll den Benutzernamen admin ausgeben, bricht aber mit einem NameError ab. In welcher Zeile steckt der Fehler?",
+     "code": "print(\"Benutzer anlegen\")\nprint(admin)\nprint(\"Fertig\")",
+     "line": 2,
+     "fix": "print(\"admin\")",
+     "output": "Benutzer anlegen\nadmin\nFertig",
+     "explain": "admin ist Text und braucht Anführungszeichen. Ohne sie sucht Python nach einem Namen admin und findet keinen."
+    },
+    {
+     "type": "write",
+     "prompt": "Dieses Programm hat zwei Fehler und bricht ab. Repariere es, bis es drei Zeilen ausgibt: `Ping gestartet`, `Antwort in 12 ms` und `Fertig`. Tipp: Nach dem ersten Reparieren zeigt Python dir vielleicht den zweiten Fehler.",
+     "starter": "print(\"Ping gestartet)\nprint(\"Antwort in 12 ms\")\nprint(Fertig)\n",
+     "solution": "print(\"Ping gestartet\")\nprint(\"Antwort in 12 ms\")\nprint(\"Fertig\")",
+     "tests": [
+      {
+       "name": "Gibt 'Ping gestartet' aus",
+       "code": "assert 'Ping gestartet' in __out__, 'In deiner Ausgabe fehlt Ping gestartet.'"
+      },
+      {
+       "name": "Gibt 'Antwort in 12 ms' aus",
+       "code": "assert 'Antwort in 12 ms' in __out__, 'In deiner Ausgabe fehlt Antwort in 12 ms.'"
+      },
+      {
+       "name": "Gibt 'Fertig' als letzte Zeile aus",
+       "code": "z = __out__.strip().split('\\n')\nassert z[-1] == 'Fertig', 'Die letzte Zeile soll Fertig sein.'"
+      }
+     ],
+     "hints": [
+      "Lies die Fehlermeldung: Welche Zeilennummer nennt sie? Schau dir diese Zeile genau an.",
+      "In Zeile 1 fehlt ein Anführungszeichen am Ende des Textes. In Zeile 3 fehlen die Anführungszeichen ganz.",
+      "print(\"Ping gestartet\") in Zeile 1 und print(\"Fertig\") in Zeile 3"
+     ],
+     "explain": "Erst das fehlende Anführungszeichen (SyntaxError), dann der Text ohne Anführungszeichen (NameError). Python meldet immer den ersten Fehler, den es findet."
+    }
+   ],
+   "merke": "Lies die letzte Zeile der Fehlermeldung und suche die Zeilennummer: SyntaxError heißt falsche Schreibweise, NameError heißt unbekannter Name.",
+   "fehler": "Erschrecken und alles ändern. Ändere stattdessen nur die Zeile, die in der Meldung steht. Oft fehlt nur ein Anführungszeichen oder eine Klammer."
+  }
+ ]
+}

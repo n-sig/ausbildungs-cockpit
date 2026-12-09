@@ -1,0 +1,326 @@
+{
+ "id": "u04",
+ "title": "Verzweigungen",
+ "icon": "🔀",
+ "goal": "Du lässt dein Programm Entscheidungen treffen (if/elif/else) und liest WENN-DANN im Pseudocode.",
+ "lessons": [
+  {
+   "id": "u04l1",
+   "title": "if und else",
+   "minutes": 9,
+   "intro": "Ein Programm muss oft entscheiden: Ist noch genug Speicher frei? Ist der Benutzer ein Admin? Dafür gibt es die **Verzweigung**.\n\nSo geht es: Hinter `if` steht eine **Bedingung**. Das ist eine Frage, die nur mit wahr oder falsch beantwortet wird, so wie die Vergleiche aus der letzten Einheit. Ist sie wahr, läuft der Block direkt darunter. Ist sie falsch, läuft stattdessen der Block unter `else` (auf Deutsch: sonst).\n\nDrei Dinge musst du dir merken:\n- Hinter der Bedingung und hinter `else` steht ein Doppelpunkt `:`.\n- Die Zeilen im Block sind **eingerückt** (4 Leerzeichen). Daran erkennt Python, was zum `if` gehört.\n- Zum Vergleichen nimmst du `==`, nicht `=`.\n\nIm Pseudocode sieht dieselbe Entscheidung so aus:\n\n```pseudo\nWENN alter >= 18 DANN\n    AUSGABE \"volljährig\"\nSONST\n    AUSGABE \"minderjährig\"\nENDE WENN\n```",
+   "example": {
+    "lang": "python",
+    "code": "alter = 17\nif alter >= 18:\n    print(\"Zutritt\")\nelse:\n    print(\"Kein Zutritt\")",
+    "output": "Kein Zutritt",
+    "note": "17 ist nicht >= 18. Die Bedingung ist falsch, also läuft der else-Block."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "frei = 3\nif frei >= 10:\n    print(\"Genug Platz\")\nelse:\n    print(\"Speicher knapp\")\nprint(\"Prüfung beendet\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Speicher knapp\nPrüfung beendet",
+      "Genug Platz\nPrüfung beendet",
+      "Speicher knapp",
+      "Genug Platz\nSpeicher knapp\nPrüfung beendet"
+     ],
+     "answer": 0,
+     "explain": "3 >= 10 ist falsch, also läuft nur der else-Block. Die letzte Zeile ist nicht eingerückt. Sie gehört nicht zum if und läuft deshalb immer."
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "alter ← 16\nWENN alter >= 18 DANN\n    AUSGABE \"volljährig\"\nSONST\n    AUSGABE \"minderjährig\"\nENDE WENN",
+     "check_python": "alter = 16\nif alter >= 18:\n    print(\"volljährig\")\nelse:\n    print(\"minderjährig\")",
+     "question": "Was gibt dieser Pseudocode aus?",
+     "choices": [
+      "volljährig",
+      "minderjährig",
+      "volljährig\nminderjährig"
+     ],
+     "answer": 1,
+     "explain": "Pseudocode funktioniert wie Python, nur mit deutschen Wörtern: WENN = if, SONST = else. 16 >= 18 ist falsch, also läuft der SONST-Teil. Es läuft immer nur einer der beiden Teile."
+    },
+    {
+     "type": "fill",
+     "prompt": "Ergänze die Lücken. Bei mindestens 10 GB soll \"Genug Platz\" erscheinen, sonst \"Speicher knapp\".",
+     "code": "frei_gb = 40\nif frei_gb ___ 10:\n    print(\"Genug Platz\")\n___:\n    print(\"Speicher knapp\")",
+     "answers": [
+      [
+       ">="
+      ],
+      [
+       "else"
+      ]
+     ],
+     "output": "Genug Platz",
+     "explain": "\"Mindestens 10\" heißt größer oder gleich 10, also `>=`. Der zweite Teil heißt `else` und braucht wie das `if` einen Doppelpunkt."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll \"Willkommen, Chef\" ausgeben, bricht aber mit einem Fehler ab. In welcher Zeile steckt der Fehler?",
+     "code": "benutzer = \"admin\"\nif benutzer = \"admin\":\n    print(\"Willkommen, Chef\")\nelse:\n    print(\"Willkommen, Gast\")",
+     "line": 2,
+     "fix": "if benutzer == \"admin\":",
+     "output": "Willkommen, Chef",
+     "explain": "Ein einzelnes `=` speichert einen Wert in einer Variablen. Zum Vergleichen brauchst du `==`. Python meldet hier einen SyntaxError."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit \"Zutritt\" ausgegeben wird. Eine Zeile gehört nicht dazu.",
+     "lines": [
+      "alter = 20",
+      "if alter >= 18:",
+      "    print(\"Zutritt\")",
+      "else:",
+      "    print(\"Kein Zutritt\")"
+     ],
+     "distractors": [
+      "else alter < 18:"
+     ],
+     "output": "Zutritt",
+     "explain": "Erst die Variable anlegen, dann das if mit dem Block für wahr, dann else mit dem Block für falsch. Ein else hat nie eine eigene Bedingung. Es gilt für alles, was das if nicht abgefangen hat."
+    },
+    {
+     "type": "write",
+     "prompt": "Das Programm fragt nach dem freien Speicher in GB. Schreibe ein if/else: Sind es mindestens 10 GB, gib `Genug Platz` aus, sonst `Speicher knapp`.",
+     "starter": "frei_gb = int(input(\"Freier Speicher in GB: \"))\n# Dein Code hier\n",
+     "solution": "frei_gb = int(input(\"Freier Speicher in GB: \"))\nif frei_gb >= 10:\n    print(\"Genug Platz\")\nelse:\n    print(\"Speicher knapp\")\n",
+     "stdin": [
+      "8"
+     ],
+     "tests": [
+      {
+       "name": "Bei 8 GB erscheint 'Speicher knapp'",
+       "code": "assert 'Speicher knapp' in __out__, 'Bei 8 GB sollte Speicher knapp erscheinen.'"
+      },
+      {
+       "name": "'Genug Platz' erscheint nicht",
+       "code": "assert 'Genug Platz' not in __out__, 'Es darf nur eine der beiden Meldungen erscheinen.'"
+      }
+     ],
+     "hints": [
+      "Du brauchst zwei Meldungen, aber es soll immer nur eine laufen. Das ist ein Fall für if und else.",
+      "Die Bedingung lautet: frei_gb >= 10. Danach kommen ein Doppelpunkt und ein eingerückter print-Befehl.",
+      "if frei_gb >= 10:\n    print(\"Genug Platz\")\nelse:\n    print(\"Speicher knapp\")"
+     ],
+     "explain": "Die Zahl kommt als Text aus input(). Mit int() wird sie vorher umgewandelt, sonst könnte Python nicht mit 10 vergleichen."
+    }
+   ],
+   "merke": "Bei `if` läuft der eingerückte Block nur, wenn die Bedingung wahr ist; sonst läuft der `else`-Block, und es läuft immer genau einer von beiden.",
+   "fehler": "Doppelpunkt vergessen: `SyntaxError: expected ':'`. Ein `=` statt `==` in der Bedingung: `SyntaxError: invalid syntax. Maybe you meant '==' or ':=' instead of '='?`. Beides zeigt dir die Zeilennummer an."
+  },
+  {
+   "id": "u04l2",
+   "title": "elif: mehrere Fälle",
+   "minutes": 10,
+   "intro": "Manchmal gibt es mehr als zwei Möglichkeiten: Ein Ping kann schnell, normal oder langsam sein. Mit nur `if` und `else` kommst du da nicht weit. Dafür gibt es `elif` (kurz für \"else if\", also \"sonst wenn\").\n\nPython prüft die Bedingungen **von oben nach unten**. Die erste, die wahr ist, gewinnt. Ihr Block läuft, und alle weiteren Zweige werden **übersprungen**. Trifft keine Bedingung zu, läuft `else`.\n\nDarum ist die **Reihenfolge** wichtig: Prüfe zuerst den engsten Fall (z. B. unter 20 ms), danach den weiteren (unter 100 ms).\n\nIm Pseudocode heißt `elif` SONST WENN. Es gibt trotzdem nur ein einziges ENDE WENN am Schluss:\n\n```pseudo\nWENN ping < 20 DANN\n    AUSGABE \"schnell\"\nSONST WENN ping < 100 DANN\n    AUSGABE \"normal\"\nSONST\n    AUSGABE \"langsam\"\nENDE WENN\n```",
+   "example": {
+    "lang": "python",
+    "code": "ping = 45\nif ping < 20:\n    print(\"schnell\")\nelif ping < 100:\n    print(\"normal\")\nelse:\n    print(\"langsam\")",
+    "output": "normal",
+    "note": "45 ist nicht unter 20, aber unter 100. Der elif-Block läuft, das else wird übersprungen."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "auslastung = 85\nif auslastung >= 90:\n    print(\"Kritisch\")\nelif auslastung >= 70:\n    print(\"Warnung\")\nelse:\n    print(\"Alles gut\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Kritisch",
+      "Warnung",
+      "Warnung\nAlles gut",
+      "Alles gut"
+     ],
+     "answer": 1,
+     "explain": "85 >= 90 ist falsch, also weiter zum elif. 85 >= 70 ist wahr, der Block läuft. Danach ist die ganze Kette fertig, das else wird übersprungen."
+    },
+    {
+     "type": "predict",
+     "code": "ping = 15\nif ping < 100:\n    print(\"ok\")\nelif ping < 20:\n    print(\"sehr gut\")\nelse:\n    print(\"langsam\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "sehr gut",
+      "ok",
+      "ok\nsehr gut",
+      "langsam"
+     ],
+     "answer": 1,
+     "explain": "Python prüft von oben nach unten. 15 < 100 ist schon wahr, also läuft \"ok\". Das elif mit 20 wird nie erreicht, obwohl es auch passen würde. Prüfe deshalb immer den engsten Fall zuerst."
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "punkte ← 70\nWENN punkte >= 90 DANN\n    AUSGABE \"sehr gut\"\nSONST WENN punkte >= 70 DANN\n    AUSGABE \"gut\"\nSONST WENN punkte >= 50 DANN\n    AUSGABE \"bestanden\"\nSONST\n    AUSGABE \"durchgefallen\"\nENDE WENN",
+     "check_python": "punkte = 70\nif punkte >= 90:\n    print(\"sehr gut\")\nelif punkte >= 70:\n    print(\"gut\")\nelif punkte >= 50:\n    print(\"bestanden\")\nelse:\n    print(\"durchgefallen\")",
+     "question": "Was gibt dieser Pseudocode aus?",
+     "choices": [
+      "sehr gut",
+      "gut",
+      "gut\nbestanden",
+      "bestanden"
+     ],
+     "answer": 1,
+     "explain": "70 >= 90 ist falsch. 70 >= 70 ist wahr, weil bei >= auch der Wert selbst zählt. Also wird \"gut\" ausgegeben. 70 >= 50 stimmt zwar auch, wird aber nie geprüft."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit \"normal\" ausgegeben wird. Eine Zeile gehört nicht dazu.",
+     "lines": [
+      "ping = 80",
+      "if ping < 50:",
+      "    print(\"schnell\")",
+      "elif ping < 150:",
+      "    print(\"normal\")"
+     ],
+     "distractors": [
+      "elseif ping < 150:"
+     ],
+     "output": "normal",
+     "explain": "Erst kommt das if, dann das elif, jeweils mit ihrem eingerückten Block. In Python schreibt man `elif`, nicht `elseif` und nicht `else if`."
+    },
+    {
+     "type": "bug",
+     "prompt": "Bei einem Ping von 15 soll nur \"sehr gut\" erscheinen, es erscheinen aber zwei Meldungen. In welcher Zeile steckt der Fehler?",
+     "code": "ping = 15\nif ping < 20:\n    print(\"sehr gut\")\nif ping < 100:\n    print(\"ok\")\nelse:\n    print(\"langsam\")",
+     "line": 4,
+     "fix": "elif ping < 100:",
+     "output": "sehr gut",
+     "explain": "Ein zweites `if` beginnt eine ganz neue Prüfung, unabhängig von der ersten. Erst `elif` verbindet die Zweige zu einer Kette, in der nur einer läuft."
+    },
+    {
+     "type": "write",
+     "prompt": "Das Programm liest eine Ping-Zeit in Millisekunden ein. Schreibe ein if/elif/else: unter 20 gib `sehr gut` aus, unter 100 gib `ok` aus, sonst `langsam`.",
+     "starter": "ping = int(input(\"Ping in ms: \"))\n# Dein Code hier\n",
+     "solution": "ping = int(input(\"Ping in ms: \"))\nif ping < 20:\n    print(\"sehr gut\")\nelif ping < 100:\n    print(\"ok\")\nelse:\n    print(\"langsam\")\n",
+     "stdin": [
+      "45"
+     ],
+     "tests": [
+      {
+       "name": "Bei 45 ms erscheint 'ok'",
+       "code": "assert 'ok' in __out__.split(), 'Bei 45 ms sollte ok erscheinen.'"
+      },
+      {
+       "name": "Keine anderen Meldungen",
+       "code": "assert 'langsam' not in __out__ and 'sehr gut' not in __out__, 'Es darf nur eine Meldung erscheinen. Prüfe, ob du elif benutzt hast.'"
+      }
+     ],
+     "hints": [
+      "Es gibt drei Fälle, also brauchst du zwischen if und else noch einen Zweig.",
+      "Erst `if ping < 20:`, dann `elif ping < 100:`, dann `else:`. Jede Zeile endet mit einem Doppelpunkt.",
+      "if ping < 20:\n    print(\"sehr gut\")\nelif ping < 100:\n    print(\"ok\")\nelse:\n    print(\"langsam\")"
+     ],
+     "explain": "Beim elif muss man nicht mehr prüfen, ob ping >= 20 ist. Wäre ping unter 20, wäre schon der erste Zweig gelaufen."
+    }
+   ],
+   "merke": "Bei `if`/`elif`/`else` prüft Python von oben nach unten und führt nur den ersten Block aus, dessen Bedingung wahr ist.",
+   "fehler": "Zweites `if` statt `elif`: Dann laufen mehrere Blöcke, und du bekommst zwei Ausgaben statt einer. Außerdem gibt es kein `elseif` (`SyntaxError: invalid syntax`) und kein `else if` (`SyntaxError: expected ':'`)."
+  },
+  {
+   "id": "u04l3",
+   "title": "Bedingungen kombinieren und verschachteln",
+   "minutes": 10,
+   "intro": "Oft hängt eine Entscheidung von mehr als einer Sache ab: Der Login klappt nur, wenn Benutzer **und** Passwort stimmen. Es gibt zwei Wege.\n\n**Weg 1: Bedingungen verbinden.** Mit `and` und `or` (die kennst du schon) packst du mehrere Prüfungen in ein einziges `if`:\n\n```python\nif alter >= 18 and hat_ticket:\n```\nVorsicht: Jede Seite von `and`/`or` muss ein vollständiger Vergleich sein. Also `port == 22 or port == 80` und nicht `port == 22 or 80`.\n\n**Weg 2: Verschachteln.** Du setzt ein `if` in den Block eines anderen `if`. Jede Ebene wird 4 Leerzeichen weiter eingerückt:\n\n```python\nif benutzer == \"admin\":\n    if passwort == \"geheim\":\n        print(\"Willkommen\")\n```\nZusatz: `len(text)` zählt die Zeichen eines Textes. `len(\"abc\")` ist 3. Damit prüfst du später die Länge eines Passworts.",
+   "example": {
+    "lang": "python",
+    "code": "alter = 20\nhat_ticket = True\nif alter >= 18 and hat_ticket:\n    print(\"Einlass\")\nelse:\n    print(\"Kein Einlass\")",
+    "output": "Einlass",
+    "note": "Beide Seiten von and sind wahr (20 >= 18 und hat_ticket ist True), also ist die ganze Bedingung wahr."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "alter = 20\nfuehrerschein = False\nif alter >= 18 and fuehrerschein:\n    print(\"Darf fahren\")\nelse:\n    print(\"Darf nicht fahren\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Darf fahren",
+      "Darf nicht fahren",
+      "Darf fahren\nDarf nicht fahren"
+     ],
+     "answer": 1,
+     "explain": "Bei `and` müssen beide Seiten wahr sein. 20 >= 18 ist wahr, aber fuehrerschein ist False. Also ist die ganze Bedingung falsch und der else-Block läuft."
+    },
+    {
+     "type": "predict",
+     "code": "port = 22\nif port == 22 or port == 3389:\n    print(\"Fernwartung\")\nelse:\n    print(\"Anderer Dienst\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Fernwartung",
+      "Anderer Dienst",
+      "Fernwartung\nAnderer Dienst"
+     ],
+     "answer": 0,
+     "explain": "Bei `or` reicht es, wenn eine Seite wahr ist. port == 22 stimmt, die zweite Seite wird gar nicht mehr gebraucht. (Port 22 ist SSH, Port 3389 ist Remotedesktop.)"
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "alter ← 20\nausweis ← \"nein\"\nWENN alter >= 18 DANN\n    WENN ausweis = \"ja\" DANN\n        AUSGABE \"Zutritt\"\n    SONST\n        AUSGABE \"Bitte Ausweis zeigen\"\n    ENDE WENN\nSONST\n    AUSGABE \"Zu jung\"\nENDE WENN",
+     "check_python": "alter = 20\nausweis = \"nein\"\nif alter >= 18:\n    if ausweis == \"ja\":\n        print(\"Zutritt\")\n    else:\n        print(\"Bitte Ausweis zeigen\")\nelse:\n    print(\"Zu jung\")",
+     "question": "Was gibt dieser Pseudocode aus?",
+     "choices": [
+      "Zutritt",
+      "Bitte Ausweis zeigen",
+      "Zu jung"
+     ],
+     "answer": 1,
+     "explain": "Äußere Frage: 20 >= 18 ist wahr, also geht es nach innen. Innere Frage: ausweis ist \"nein\", also ist sie falsch und das innere SONST läuft. Jedes WENN hat sein eigenes ENDE WENN. Das SONST \"Zu jung\" gehört zur äußeren Frage."
+    },
+    {
+     "type": "fill",
+     "prompt": "Ergänze die Lücken. Der Benutzer ist richtig, das Passwort falsch. Es soll \"Falsches Passwort\" erscheinen.",
+     "code": "benutzer = \"admin\"\npasswort = \"falsch\"\nif benutzer == \"admin\":\n    if passwort ___ \"geheim\":\n        print(\"Willkommen\")\n    ___:\n        print(\"Falsches Passwort\")\nelse:\n    print(\"Unbekannter Benutzer\")",
+     "answers": [
+      [
+       "=="
+      ],
+      [
+       "else"
+      ]
+     ],
+     "output": "Falsches Passwort",
+     "explain": "Das innere `if` vergleicht das Passwort mit `==`. Das innere `else` steht genau auf derselben Einrückung wie das innere `if`. Dadurch weiß Python, zu welchem if es gehört. Das äußere else steht ganz links."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll bei Port 80 \"Anderer Dienst\" ausgeben, meldet aber \"Fernwartung\". In welcher Zeile steckt der Fehler?",
+     "code": "port = 80\nif port == 22 or 3389:\n    print(\"Fernwartung\")\nelse:\n    print(\"Anderer Dienst\")",
+     "line": 2,
+     "fix": "if port == 22 or port == 3389:",
+     "output": "Anderer Dienst",
+     "explain": "Die Zahl 3389 allein gilt in Python als wahr (jede Zahl außer 0 ist wahr). Dadurch ist die Bedingung immer wahr. Schreibe auf jeder Seite von `or` einen vollständigen Vergleich."
+    },
+    {
+     "type": "write",
+     "prompt": "Ein Passwort ist gültig, wenn es mindestens 8 und höchstens 16 Zeichen lang ist. Die Länge steht schon in `laenge`. Gib mit if/else `Passwort ok` oder `Passwort ungültig` aus. Benutze `and`.",
+     "starter": "passwort = input(\"Passwort: \")\nlaenge = len(passwort)\n# Dein Code hier\n",
+     "solution": "passwort = input(\"Passwort: \")\nlaenge = len(passwort)\nif laenge >= 8 and laenge <= 16:\n    print(\"Passwort ok\")\nelse:\n    print(\"Passwort ungültig\")\n",
+     "stdin": [
+      "SehrLangesPasswort123456"
+     ],
+     "tests": [
+      {
+       "name": "24 Zeichen sind zu lang: 'Passwort ungültig'",
+       "code": "assert 'Passwort ungültig' in __out__, 'Das Passwort hat 24 Zeichen und ist damit zu lang. Es sollte Passwort ungültig erscheinen. Prüfst du beide Grenzen (mindestens 8 UND höchstens 16)?'"
+      },
+      {
+       "name": "'Passwort ok' erscheint nicht",
+       "code": "assert 'Passwort ok' not in __out__, 'Es darf nur eine der beiden Meldungen erscheinen.'"
+      }
+     ],
+     "hints": [
+      "Es gibt zwei Grenzen: nicht zu kurz und nicht zu lang. Beide müssen gleichzeitig stimmen. Das ist ein Fall für `and`.",
+      "Die erste Prüfung heißt laenge >= 8, die zweite laenge <= 16. Schreibe beide vollständig auf und verbinde sie mit `and`.",
+      "if laenge >= 8 and laenge <= 16:\n    print(\"Passwort ok\")\nelse:\n    print(\"Passwort ungültig\")"
+     ],
+     "explain": "Mit nur einer Grenze würde das Passwort mit 24 Zeichen fälschlich akzeptiert. Erst `and` verlangt, dass beide Bedingungen zugleich erfüllt sind."
+    }
+   ],
+   "merke": "`and` verlangt, dass beide Seiten wahr sind, `or` reicht eine; und bei verschachtelten Blöcken zeigt die Einrückung, was zu welchem `if` gehört.",
+   "fehler": "Einrückung falsch: `IndentationError: expected an indented block after 'if' statement on line 2` heißt, dass unter dem if die eingerückte Zeile fehlt. Passt ein `else` nicht zu seinem `if`, steht es auf der falschen Einrückungsebene."
+  }
+ ]
+}

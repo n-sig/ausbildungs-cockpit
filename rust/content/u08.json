@@ -1,0 +1,324 @@
+{
+ "id": "u08",
+ "title": "Texte & Wörterbücher",
+ "icon": "🔤",
+ "goal": "Du bearbeitest und zerlegst Text (upper, strip, split, Slicing) und verwaltest Zuordnungen mit einem Wörterbuch (dict).",
+ "lessons": [
+  {
+   "id": "u08l1",
+   "title": "Texte verändern",
+   "minutes": 10,
+   "intro": "Logzeilen, Benutzernamen, Eingaben: In der IT bestehen viele Daten aus Text, und der kommt selten sauber an. Mit **Methoden** bereitest du Text auf. Eine Methode ist eine kleine Funktion, die direkt am Text hängt: `text.upper()`.\n\n- `upper()` und `lower()`: alles GROSS bzw. klein\n- `strip()`: Leerzeichen am Anfang und Ende entfernen\n- `replace(alt, neu)`: einen Teil ersetzen\n- `startswith(x)`: beginnt der Text mit x? Ergebnis ist `True` oder `False`\n\nWichtig: Ein Text wird nie verändert. Die Methode gibt einen **neuen** Text zurück. Den musst du ausgeben oder in einer Variable speichern.",
+   "example": {
+    "lang": "python",
+    "code": "name = \"  Anna.Meier  \"\nsauber = name.strip()\nprint(sauber.lower())\nprint(sauber.replace(\".\", \"_\"))",
+    "output": "anna.meier\nAnna_Meier",
+    "note": "strip() wirft die Leerzeichen raus. Danach macht lower() bzw. replace() aus dem sauberen Text einen neuen Text. sauber selbst bleibt unverändert."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "text = \"Server01\"\nprint(text.upper())\nprint(text)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "SERVER01\nServer01",
+      "SERVER01\nSERVER01",
+      "Server01\nSERVER01",
+      "Server01\nServer01"
+     ],
+     "answer": 0,
+     "explain": "upper() liefert einen neuen, großgeschriebenen Text. Die Variable text selbst bleibt unverändert, deshalb zeigt das zweite print wieder Server01."
+    },
+    {
+     "type": "predict",
+     "code": "eingabe = \"  admin  \"\nprint(\"[\" + eingabe.strip() + \"]\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "[  admin  ]",
+      "[admin  ]",
+      "[admin]",
+      "admin"
+     ],
+     "answer": 2,
+     "explain": "strip() entfernt Leerzeichen am Anfang und am Ende, nicht nur an einer Seite. Die eckigen Klammern gehören zu dem Text, den du selbst davor und danach setzt, deshalb stehen sie noch da."
+    },
+    {
+     "type": "predict",
+     "code": "zeile = \"ERROR disk full\"\nprint(zeile.startswith(\"ERROR\"))\nprint(zeile.startswith(\"error\"))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "True\nTrue",
+      "True\nFalse",
+      "False\nFalse",
+      "ERROR\nerror"
+     ],
+     "answer": 1,
+     "explain": "startswith() unterscheidet Groß- und Kleinschreibung. \"ERROR\" passt, \"error\" nicht. Das Ergebnis ist immer ein Wahrheitswert, kein Text."
+    },
+    {
+     "type": "fill",
+     "prompt": "Ersetze in der IP-Adresse jeden Punkt durch einen Bindestrich. Welche Methode fehlt?",
+     "code": "ip = \"192.168.0.1\"\nprint(ip.___(\".\", \"-\"))",
+     "answers": [
+      [
+       "replace"
+      ]
+     ],
+     "output": "192-168-0-1",
+     "explain": "replace(alt, neu) ersetzt jedes Vorkommen von alt durch neu. Der erste Wert ist der Teil, der verschwindet, der zweite der neue Teil."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll ANNA ausgeben, gibt aber anna aus. In welcher Zeile steckt der Fehler?",
+     "code": "name = \"anna\"\nname.upper()\nprint(name)",
+     "line": 2,
+     "fix": "name = name.upper()",
+     "output": "ANNA",
+     "explain": "name.upper() erzeugt zwar den großen Text, aber niemand speichert ihn. Er geht verloren. Mit name = name.upper() landet er wieder in der Variable."
+    },
+    {
+     "type": "write",
+     "prompt": "Die Logzeile steht in `zeile` und hat Leerzeichen am Rand und gemischte Schreibweise. Speichere in der Variable `sauber` die Zeile ohne Leerzeichen am Rand und komplett in Kleinbuchstaben. Gib `sauber` danach aus.",
+     "starter": "zeile = \"   ERROR: Disk voll   \"\n# Dein Code hier\n",
+     "solution": "zeile = \"   ERROR: Disk voll   \"\nsauber = zeile.strip().lower()\nprint(sauber)\n",
+     "tests": [
+      {
+       "name": "sauber ist ohne Leerzeichen und klein",
+       "code": "assert sauber == 'error: disk voll', 'sauber sollte \"error: disk voll\" sein, ist aber ' + repr(sauber)"
+      },
+      {
+       "name": "sauber wird ausgegeben",
+       "code": "assert 'error: disk voll' in __out__, 'Gib sauber mit print() aus'"
+      }
+     ],
+     "hints": [
+      "Du brauchst zwei Methoden: eine entfernt die Leerzeichen am Rand, eine macht alles klein.",
+      "Methoden kannst du hintereinanderhängen, zum Beispiel zeile.strip().lower(). Das Ergebnis speicherst du mit = in sauber.",
+      "sauber = zeile.strip().lower()\nprint(sauber)"
+     ],
+     "explain": "Du hast zwei Methoden verkettet. Jede liefert einen neuen Text, auf den die nächste Methode angewendet wird."
+    }
+   ],
+   "merke": "Methoden verändern einen Text nie, sie liefern einen neuen. Speichere ihn, zum Beispiel mit `name = name.upper()`.",
+   "fehler": "Du schreibst name.upper() und wunderst dich, dass name gleich bleibt. Es gibt keine Fehlermeldung, nur die falsche Ausgabe. Schau nach, ob links ein = steht oder das Ergebnis ausgegeben wird."
+  },
+  {
+   "id": "u08l2",
+   "title": "Texte zerlegen: split und Slicing",
+   "minutes": 12,
+   "intro": "Eine IP-Adresse wie `192.168.0.1` besteht aus vier Zahlen, eine Logzeile aus mehreren Wörtern. Um an einzelne Teile zu kommen, zerlegst du den Text.\n\n`split(trenner)` schneidet den Text an jedem Trenner und gibt eine **Liste** der Stücke zurück. Die Stücke sind immer Text, auch wenn Ziffern drinstecken.\n\n**Slicing** schneidet Zeichen heraus: `text[von:bis]`. Das Zählen beginnt bei 0, und `bis` zählt nicht mehr mit (wie bei `range`). Lässt du eine Seite weg, geht es bis zum Rand: `text[3:]`. `text[-1]` ist das letzte Zeichen.\n\nMit `for zeichen in text:` läufst du Zeichen für Zeichen durch den Text.",
+   "example": {
+    "lang": "python",
+    "code": "ip = \"192.168.0.1\"\nteile = ip.split(\".\")\nprint(teile)\nprint(teile[0])\nprint(ip[0:3])",
+    "output": "['192', '168', '0', '1']\n192\n192",
+    "note": "split(\".\") macht aus dem Text eine Liste mit vier Texten. ip[0:3] nimmt die Zeichen an Position 0, 1 und 2."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "zeile = \"ERROR disk full\"\nteile = zeile.split(\" \")\nprint(teile[1])\nprint(len(teile))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "ERROR\n3",
+      "disk\n2",
+      "disk\n3",
+      "full\n3"
+     ],
+     "answer": 2,
+     "explain": "Die Zeile hat zwei Leerzeichen, also drei Stücke: ERROR, disk, full. Der Index beginnt bei 0, deshalb ist teile[1] das zweite Stück: disk."
+    },
+    {
+     "type": "predict",
+     "code": "ip = \"10.0.0.5\"\nteile = ip.split(\".\")\nprint(teile[0] + teile[3])",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "15",
+      "10.5",
+      "105",
+      "TypeError (Fehler)"
+     ],
+     "answer": 2,
+     "explain": "Die Stücke sind Texte, nicht Zahlen. Bei Texten klebt + sie nur aneinander: \"10\" + \"5\" ergibt \"105\". Für echtes Rechnen brauchst du int()."
+    },
+    {
+     "type": "predict",
+     "code": "wort = \"Netzwerk\"\nprint(wort[0:3])\nprint(wort[3:])\nprint(wort[-1])",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Netz\nzwerk\nk",
+      "Net\nzwerk\nN",
+      "Net\nwerk\nk",
+      "Net\nzwerk\nk"
+     ],
+     "answer": 3,
+     "explain": "wort[0:3] nimmt die Positionen 0, 1, 2 (die 3 zählt nicht mehr mit): Net. wort[3:] geht ab Position 3 bis zum Ende: zwerk. wort[-1] ist das letzte Zeichen: k."
+    },
+    {
+     "type": "fill",
+     "prompt": "Gib die letzte Zahl der IP-Adresse aus. Fülle beide Lücken.",
+     "code": "ip = \"192.168.0.1\"\nteile = ip.split(\"___\")\nprint(teile[___])",
+     "answers": [
+      [
+       "."
+      ],
+      [
+       "3",
+       "-1"
+      ]
+     ],
+     "output": "1",
+     "explain": "Getrennt wird an den Punkten. Das letzte der vier Stücke hat den Index 3, und -1 meint immer das letzte Element."
+    },
+    {
+     "type": "predict",
+     "code": "text = \"Mississippi\"\nanzahl = 0\nfor zeichen in text:\n    if zeichen == \"s\":\n        anzahl = anzahl + 1\nprint(anzahl)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "1",
+      "4",
+      "11",
+      "2"
+     ],
+     "answer": 1,
+     "explain": "Die Schleife prüft jedes der 11 Zeichen einzeln. Nur bei einem kleinen s wird der Zähler um 1 erhöht, und das kommt viermal vor. Kürzer geht es mit text.count(\"s\"), aber so siehst du, was dahinter passiert."
+    },
+    {
+     "type": "write",
+     "prompt": "Die IP-Adresse steht in `ip`. Zerlege sie an den Punkten. Speichere die erste Zahl als ganze Zahl (int) in der Variable `netz` und gib `netz + 1` aus.",
+     "starter": "ip = \"192.168.178.20\"\n# Dein Code hier\n",
+     "solution": "ip = \"192.168.178.20\"\nteile = ip.split(\".\")\nnetz = int(teile[0])\nprint(netz + 1)\n",
+     "tests": [
+      {
+       "name": "netz ist die Zahl 192",
+       "code": "assert netz == 192, 'netz sollte die Zahl 192 sein, ist aber ' + repr(netz)"
+      },
+      {
+       "name": "netz ist eine Zahl, kein Text",
+       "code": "assert isinstance(netz, int), 'Wandle den Text mit int() in eine Zahl um'"
+      },
+      {
+       "name": "Ausgabe ist 193",
+       "code": "assert '193' in __out__, 'Gib netz + 1 aus, das sind 193'"
+      }
+     ],
+     "hints": [
+      "Zerlege zuerst den Text mit split. Der Trenner ist der Punkt.",
+      "split gibt eine Liste zurück. Die erste Zahl steht an Index 0. Sie ist noch Text, also pack int() drum.",
+      "teile = ip.split(\".\")\nnetz = int(teile[0])\nprint(netz + 1)"
+     ],
+     "explain": "Erst zerlegen, dann das gewünschte Stück auswählen und mit int() zur Zahl machen. Erst dann kannst du rechnen."
+    }
+   ],
+   "merke": "split liefert immer Texte, auch bei Ziffern. Für Rechnen brauchst du int(). Bei `text[von:bis]` zählt `bis` nicht mehr mit.",
+   "fehler": "Du rechnest mit einem Stück aus split, zum Beispiel teile[0] + 1. Dann kommt TypeError: can only concatenate str (not \"int\") to str. Das Stück ist noch Text, wandle es vorher mit int() um."
+  },
+  {
+   "id": "u08l3",
+   "title": "Wörterbücher (dict)",
+   "minutes": 14,
+   "intro": "Eine Liste findest du über die Nummer. Oft willst du aber über einen Namen suchen: Port zu Dienst, Benutzer zu Rolle. Dafür gibt es das **Wörterbuch** (`dict`). Es ist wie ein Telefonbuch: Zu jedem Namen (**Schlüssel**) gehört ein **Wert**.\n\n- Anlegen: `ports = {\"ssh\": 22, \"http\": 80}`\n- Lesen: `ports[\"ssh\"]` ergibt 22\n- Ändern oder neu anlegen: `ports[\"https\"] = 443`\n- Prüfen: `\"ssh\" in ports` ergibt `True`\n- Anzahl der Einträge: `len(ports)` ergibt 2\n- Durchlaufen: `for dienst in ports:` geht alle Schlüssel durch\n\nJeden Schlüssel gibt es nur einmal. Fragst du nach einem, den es nicht gibt, kommt ein `KeyError`.",
+   "example": {
+    "lang": "python",
+    "code": "ports = {\"ssh\": 22, \"http\": 80}\nports[\"https\"] = 443\nprint(ports[\"ssh\"])\nfor dienst in ports:\n    print(dienst, ports[dienst])",
+    "output": "22\nssh 22\nhttp 80\nhttps 443",
+    "note": "In der Schleife ist dienst nacheinander jeder Schlüssel. Den passenden Wert holst du mit ports[dienst]."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "rollen = {\"anna\": \"admin\", \"ben\": \"user\"}\nprint(rollen[\"ben\"])\nprint(len(rollen))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "ben\n2",
+      "1\n2",
+      "user\n4",
+      "user\n2"
+     ],
+     "answer": 3,
+     "explain": "Im Wörterbuch suchst du mit dem Schlüssel, nicht mit einer Nummer. rollen[\"ben\"] liefert den Wert user. len() zählt Einträge (Paare), nicht einzelne Wörter: es sind 2."
+    },
+    {
+     "type": "predict",
+     "code": "lizenzen = {\"office\": 5, \"visio\": 2}\nlizenzen[\"office\"] = 7\nlizenzen[\"teams\"] = 10\nprint(lizenzen[\"office\"])\nprint(len(lizenzen))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "5\n3",
+      "7\n2",
+      "12\n3",
+      "7\n3"
+     ],
+     "answer": 3,
+     "explain": "Gibt es den Schlüssel schon, wird sein Wert überschrieben (office wird 7, nicht 5 + 7). Gibt es ihn noch nicht, wird ein neuer Eintrag angelegt. Danach sind es drei Einträge."
+    },
+    {
+     "type": "predict",
+     "code": "ports = {\"ssh\": 22, \"http\": 80}\nprint(ports[\"ftp\"])",
+     "question": "Was passiert?",
+     "expects_error": true,
+     "choices": [
+      "0",
+      "None",
+      "ftp",
+      "KeyError (Fehler)"
+     ],
+     "answer": 3,
+     "explain": "Der Schlüssel ftp existiert nicht. Python gibt keinen Standardwert zurück, sondern bricht mit KeyError: 'ftp' ab. Prüfe vorher mit if \"ftp\" in ports."
+    },
+    {
+     "type": "fill",
+     "prompt": "Gib jeden Namen mit seinem Alter aus. Welches Wörterbuch gehört in die Lücken?",
+     "code": "alter = {\"anna\": 19, \"ben\": 17}\nfor name in ___:\n    print(name, ___[name])",
+     "answers": [
+      [
+       "alter"
+      ],
+      [
+       "alter"
+      ]
+     ],
+     "output": "anna 19\nben 17",
+     "explain": "for name in alter läuft über die Schlüssel. Mit alter[name] holst du zu jedem Schlüssel den Wert."
+    },
+    {
+     "type": "parsons",
+     "prompt": "So zählst du mit einem Wörterbuch. Bring die Zeilen in die richtige Reihenfolge, damit gezählt wird, wie oft jeder Dienst vorkommt.",
+     "lines": [
+      "zaehler = {}",
+      "for wort in [\"ssh\", \"http\", \"ssh\"]:",
+      "    if wort in zaehler:",
+      "        zaehler[wort] = zaehler[wort] + 1",
+      "    else:",
+      "        zaehler[wort] = 1",
+      "print(zaehler)"
+     ],
+     "output": "{'ssh': 2, 'http': 1}",
+     "explain": "Das Muster zum Zählen: Kommt ein Wort schon im Wörterbuch vor, erhöhst du seinen Zähler um 1. Sonst legst du es mit dem Wert 1 neu an. Zu Beginn ist das Wörterbuch leer: {}."
+    },
+    {
+     "type": "write",
+     "prompt": "In `stufen` stehen die Stufen einer Logdatei. Zähle mit einem Wörterbuch namens `anzahl`, wie oft jede Stufe vorkommt, und gib `anzahl` aus. Erwartet wird {'INFO': 2, 'ERROR': 3, 'WARN': 1}.",
+     "starter": "stufen = [\"INFO\", \"ERROR\", \"INFO\", \"WARN\", \"ERROR\", \"ERROR\"]\nanzahl = {}\n# Dein Code hier\n",
+     "solution": "stufen = [\"INFO\", \"ERROR\", \"INFO\", \"WARN\", \"ERROR\", \"ERROR\"]\nanzahl = {}\nfor stufe in stufen:\n    if stufe in anzahl:\n        anzahl[stufe] = anzahl[stufe] + 1\n    else:\n        anzahl[stufe] = 1\nprint(anzahl)\n",
+     "tests": [
+      {
+       "name": "anzahl zählt richtig",
+       "code": "assert anzahl == {'INFO': 2, 'ERROR': 3, 'WARN': 1}, 'anzahl sollte {\"INFO\": 2, \"ERROR\": 3, \"WARN\": 1} sein, ist aber ' + repr(anzahl)"
+      },
+      {
+       "name": "anzahl wird ausgegeben",
+       "code": "assert \"'ERROR': 3\" in __out__, 'Gib anzahl mit print() aus'"
+      }
+     ],
+     "hints": [
+      "Gehe die Liste mit einer for-Schleife durch. Für jede Stufe musst du entscheiden: schon gezählt oder neu?",
+      "Mit if stufe in anzahl: prüfst du, ob die Stufe schon ein Schlüssel ist. Wenn ja, erhöhe den Wert um 1. Sonst setze ihn auf 1.",
+      "for stufe in stufen:\n    if stufe in anzahl:\n        anzahl[stufe] = anzahl[stufe] + 1\n    else:\n        anzahl[stufe] = 1\nprint(anzahl)"
+     ],
+     "explain": "Das ist dasselbe Muster wie eben, nur mit anderen Daten. Zählen mit einem Wörterbuch brauchst du immer wieder, etwa für Fehlermeldungen oder Benutzer."
+    }
+   ],
+   "merke": "Ein Wörterbuch ordnet Schlüsseln Werte zu. Mit `d[\"name\"]` liest und änderst du einen Wert, und mit `in` prüfst du vorher, ob es den Schlüssel gibt.",
+   "fehler": "KeyError: 'ftp' heißt: Den Schlüssel ftp gibt es nicht. Oft ist es ein Tippfehler oder Groß-/Kleinschreibung. Prüfe mit in, bevor du liest, oder lege den Eintrag erst an."
+  }
+ ]
+}

@@ -1,0 +1,345 @@
+{
+ "id": "u02",
+ "title": "Variablen & Datentypen",
+ "icon": "📦",
+ "goal": "Du merkst dir Werte in Variablen, kennst int, float, str und bool, wandelst Typen um und liest Eingaben mit input() ein.",
+ "lessons": [
+  {
+   "id": "u02l1",
+   "title": "Variablen: beschriftete Schachteln",
+   "minutes": 10,
+   "intro": "Ein Programm muss sich Dinge merken: einen Hostnamen, eine Portnummer, einen Zählerstand. Dafür gibt es **Variablen**.\n\nStell dir eine beschriftete Schachtel vor. Auf der Schachtel steht ein Name, drin liegt ein Wert. In Python legst du sie mit `=` an:\n\n```python\nhostname = \"srv01\"\n```\n\nDas liest du von rechts nach links: Der Wert `\"srv01\"` kommt in die Schachtel mit dem Namen `hostname`. Das `=` ist hier **kein** Gleichheitszeichen wie in der Mathematik, sondern heißt „lege hinein“. Im Pseudocode schreibt man dafür einen Pfeil: `hostname ← \"srv01\"`.\n\nLegst du später einen neuen Wert in dieselbe Schachtel, wird der alte **überschrieben**. Und: Willst du den Inhalt sehen, schreibst du den Namen **ohne** Anführungszeichen: `print(hostname)`.",
+   "example": {
+    "lang": "python",
+    "code": "benutzer = \"anna\"\nprint(benutzer)\nbenutzer = \"tom\"\nprint(benutzer)",
+    "output": "anna\ntom",
+    "note": "Die Schachtel benutzer enthält erst \"anna\". Danach wird der Inhalt durch \"tom\" ersetzt."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "server = \"alpha\"\nprint(server)\nprint(\"server\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "alpha\nalpha",
+      "server\nserver",
+      "alpha\nserver",
+      "server\nalpha"
+     ],
+     "answer": 2,
+     "explain": "Ohne Anführungszeichen ist server der Name der Schachtel, also wird ihr Inhalt alpha ausgegeben. Mit Anführungszeichen ist es nur das Wort \"server\" als Text."
+    },
+    {
+     "type": "predict",
+     "code": "a = 5\nb = a\na = 9\nprint(a, b)",
+     "question": "Was gibt das Programm aus? (print mit Komma gibt beide Werte nacheinander aus, getrennt durch ein Leerzeichen.)",
+     "choices": [
+      "9 9",
+      "5 5",
+      "5 9",
+      "9 5"
+     ],
+     "answer": 3,
+     "explain": "In Zeile 2 wird der Wert 5 aus a in die Schachtel b kopiert. Danach sind a und b voneinander unabhängig. Das spätere Überschreiben von a mit 9 ändert b nicht."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll zweimal admin ausgeben, stürzt aber mit einem NameError ab. In welcher Zeile steckt der Fehler?",
+     "code": "benutzer = \"admin\"\nprint(benutzer)\nprint(Benutzer)",
+     "line": 3,
+     "fix": "print(benutzer)",
+     "output": "admin\nadmin",
+     "explain": "Python unterscheidet Groß- und Kleinschreibung. Benutzer mit großem B ist eine andere Schachtel als benutzer. Die gibt es nicht, deshalb NameError."
+    },
+    {
+     "type": "fill",
+     "lang": "pseudo",
+     "prompt": "Das ist Pseudocode. Setze in beiden Lücken den Zuweisungspfeil ein. Tipp: Du kannst ← oder <- tippen.",
+     "code": "port ___ 80\nport ___ 443\nAUSGABE port",
+     "answers": [
+      [
+       "←",
+       "<-"
+      ],
+      [
+       "←",
+       "<-"
+      ]
+     ],
+     "output": "443",
+     "check_python": "port = 80\nport = 443\nprint(port)",
+     "explain": "Der Pfeil legt den Wert in die Schachtel. Die zweite Zuweisung überschreibt die erste, deshalb wird 443 ausgegeben."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit online ausgegeben wird.",
+     "lines": [
+      "status = \"offline\"",
+      "status = \"online\"",
+      "print(status)"
+     ],
+     "output": "online",
+     "explain": "Erst muss die Schachtel gefüllt werden, dann wird sie überschrieben, und zuletzt wird der aktuelle Inhalt ausgegeben. Programme laufen immer von oben nach unten."
+    },
+    {
+     "type": "write",
+     "prompt": "Lege eine Variable `hostname` mit dem Text \"srv-web-01\" an und eine Variable `port` mit der Zahl 8080. Gib beide mit `print` aus (je eine Zeile). Überschreibe danach `port` mit 8443 und gib `port` noch einmal aus.",
+     "starter": "# Dein Code hier\n",
+     "solution": "hostname = \"srv-web-01\"\nport = 8080\nprint(hostname)\nprint(port)\nport = 8443\nprint(port)",
+     "tests": [
+      {
+       "name": "hostname ist srv-web-01",
+       "code": "assert hostname == 'srv-web-01', 'Die Variable hostname muss den Text srv-web-01 enthalten'"
+      },
+      {
+       "name": "port ist am Ende 8443",
+       "code": "assert port == 8443, 'Am Ende muss port den Wert 8443 haben'"
+      },
+      {
+       "name": "8080 wurde ausgegeben",
+       "code": "assert '8080' in __out__, 'Gib port zuerst mit dem Wert 8080 aus'"
+      },
+      {
+       "name": "8443 wurde ausgegeben",
+       "code": "assert '8443' in __out__, 'Gib port nach dem Überschreiben noch einmal aus'"
+      }
+     ],
+     "hints": [
+      "Du brauchst zwei Schachteln: eine für den Text, eine für die Zahl. Text steht in Anführungszeichen, Zahlen nicht.",
+      "So legst du eine an: hostname = \"srv-web-01\". Genauso port = 8080. Dann print(hostname) und print(port).",
+      "Nach den beiden print-Zeilen schreibst du port = 8443 und darunter print(port)."
+     ],
+     "explain": "Mit = legst du Werte ab, mit print siehst du sie. Die Zeile port = 8443 ersetzt den alten Inhalt."
+    }
+   ],
+   "merke": "Eine Variable ist eine beschriftete Schachtel: Mit = legst du einen Wert hinein, ein neuer Wert überschreibt den alten.",
+   "fehler": "Beim Namen vertippt oder falsch geschrieben (auch Groß-/Kleinschreibung zählt): Dann kommt `NameError: name 'Benutzer' is not defined`. Schau in der Fehlermeldung nach dem genannten Namen und vergleiche ihn mit Zeile 1."
+  },
+  {
+   "id": "u02l2",
+   "title": "Datentypen: Zahl, Text, Wahrheitswert",
+   "minutes": 12,
+   "intro": "Nicht jeder Wert ist gleich: Mit einer Portnummer rechnest du, einen Hostnamen schreibst du hin. Python merkt sich deshalb zu jedem Wert seinen **Datentyp**:\n\n- `int`: ganze Zahlen, z. B. `42`\n- `float`: Kommazahlen mit Punkt, z. B. `3.14`\n- `str`: Text in Anführungszeichen, z. B. `\"srv01\"`\n- `bool`: nur `True` (wahr) oder `False` (falsch)\n\nMit `type(wert)` fragst du nach dem Typ. Wichtig: `\"5\"` in Anführungszeichen ist **Text**, keine Zahl! Mit `+` rechnest du bei Zahlen, bei Text klebst du die Wörter aneinander.\n\nUmwandeln geht mit `int()`, `float()` und `str()`: `int(\"5\")` macht aus dem Text 5 die Zahl 5.",
+   "example": {
+    "lang": "python",
+    "code": "anzahl = 3\npreis = 2.5\nname = \"Kabel\"\naktiv = True\nprint(type(anzahl))\nprint(type(preis))\nprint(type(name))\nprint(type(aktiv))",
+    "output": "<class 'int'>\n<class 'float'>\n<class 'str'>\n<class 'bool'>",
+    "note": "Zu jedem Wert gehört ein Typ. Python erkennt ihn selbst an der Schreibweise."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "print(type(7))\nprint(type(7.0))\nprint(type(\"7\"))\nprint(type(True))",
+     "question": "Was gibt das Programm aus? (Ein Typ wird als <class 'int'> angezeigt.)",
+     "choices": [
+      "<class 'int'>\n<class 'int'>\n<class 'str'>\n<class 'bool'>",
+      "<class 'int'>\n<class 'float'>\n<class 'int'>\n<class 'bool'>",
+      "<class 'int'>\n<class 'float'>\n<class 'str'>\n<class 'str'>",
+      "<class 'int'>\n<class 'float'>\n<class 'str'>\n<class 'bool'>"
+     ],
+     "answer": 3,
+     "explain": "Ein Punkt macht aus 7 eine Kommazahl (float). Anführungszeichen machen aus 7 einen Text (str). True ist ein eigener Typ, bool, und kein Text."
+    },
+    {
+     "type": "predict",
+     "code": "a = \"5\"\nb = \"3\"\nprint(a + b)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "8",
+      "53",
+      "5 3"
+     ],
+     "answer": 1,
+     "explain": "a und b sind Text, weil sie in Anführungszeichen stehen. Bei Text klebt + die Stücke direkt aneinander, es wird nicht gerechnet."
+    },
+    {
+     "type": "predict",
+     "code": "alter = 18\nprint(\"Alter: \" + alter)",
+     "question": "Was passiert, wenn du das Programm startest?",
+     "expects_error": true,
+     "choices": [
+      "Alter: 18",
+      "TypeError (Fehler)",
+      "Alter: "
+     ],
+     "answer": 1,
+     "explain": "Python klebt nur Text an Text. alter ist eine Zahl, und das passt nicht zusammen: TypeError. Mit str(alter) wandelst du die Zahl vorher in Text um."
+    },
+    {
+     "type": "fill",
+     "prompt": "Der Text \"42\" soll in eine Zahl umgewandelt werden, damit gerechnet werden kann. Welche Umwandlung gehört in die Lücke?",
+     "code": "eingabe = \"42\"\nzahl = ___(eingabe)\nprint(zahl + 8)",
+     "answers": [
+      [
+       "int"
+      ]
+     ],
+     "output": "50",
+     "explain": "int() macht aus dem Text 42 die ganze Zahl 42. Dann rechnet + wirklich, und es kommt 50 heraus."
+    },
+    {
+     "type": "quiz",
+     "question": "Welchen Datentyp hat der Wert \"19.99\" (mit Anführungszeichen)?",
+     "choices": [
+      "float, weil es eine Kommazahl ist",
+      "str, weil es in Anführungszeichen steht",
+      "int, weil es Ziffern enthält"
+     ],
+     "answer": 1,
+     "explain": "Alles in Anführungszeichen ist Text, egal was drin steht. Erst float(\"19.99\") macht daraus eine Kommazahl."
+    },
+    {
+     "type": "write",
+     "prompt": "Die Variable `ping_text` enthält die Ping-Zeit als Text. Wandle sie mit `int()` in eine Zahl um und speichere sie in der Variable `ping`. Gib dann `ping + 7` aus (7 ms Sicherheitszuschlag).",
+     "starter": "ping_text = \"23\"\n# Dein Code hier\n",
+     "solution": "ping_text = \"23\"\nping = int(ping_text)\nprint(ping + 7)",
+     "tests": [
+      {
+       "name": "ping ist eine ganze Zahl",
+       "code": "assert type(ping) == int, 'ping muss eine Zahl (int) sein, nutze int(ping_text)'"
+      },
+      {
+       "name": "ping hat den Wert 23",
+       "code": "assert ping == 23, 'ping soll den Wert 23 haben'"
+      },
+      {
+       "name": "30 wurde ausgegeben",
+       "code": "assert '30' in __out__, 'Gib ping + 7 aus, das Ergebnis ist 30'"
+      }
+     ],
+     "hints": [
+      "Du brauchst eine neue Variable ping, in die die Zahl kommt.",
+      "int(...) wandelt Text in eine ganze Zahl um. In die Klammer kommt ping_text.",
+      "ping = int(ping_text) und danach print(ping + 7)."
+     ],
+     "explain": "Erst nach int() ist aus dem Text eine Zahl geworden, mit der + wirklich rechnet. Bei Text wäre 237 herausgekommen."
+    }
+   ],
+   "merke": "Der Datentyp entscheidet, was ein Wert kann: Zahlen kannst du rechnen, Text kannst du zusammenkleben, und alles in Anführungszeichen ist Text.",
+   "fehler": "Text und Zahl mit + mischen ergibt `TypeError: can only concatenate str (not \"int\") to str`. Die Lösung: die Zahl mit `str()` in Text oder den Text mit `int()` in eine Zahl umwandeln."
+  },
+  {
+   "id": "u02l3",
+   "title": "Eingaben und f-Strings",
+   "minutes": 12,
+   "intro": "Ein Programm wird nützlich, wenn es Eingaben vom Benutzer annehmen kann, zum Beispiel einen Hostnamen. Das macht `input()`. Der Text in der Klammer wird als Frage angezeigt:\n\n```python\nname = input(\"Wie heißt du? \")\n```\n\nIm Pseudocode heißt das `EINGABE name`.\n\n**Achtung:** `input()` liefert **immer Text**, auch wenn jemand 5 tippt. Willst du rechnen, brauchst du `int(input(...))`.\n\nUm Werte schön in einen Satz zu setzen, nimmst du einen **f-String**: ein `f` vor dem Anführungszeichen, und in `{ }` steht der Name der Variable:\n\n```python\nprint(f\"Hallo {name}!\")\n```",
+   "example": {
+    "lang": "python",
+    "code": "name = input(\"Wie heißt du? \")\nprint(f\"Hallo {name}!\")",
+    "stdin": [
+     "Anna"
+    ],
+    "output": "Wie heißt du? Anna\nHallo Anna!",
+    "note": "Hier tippt der Benutzer Anna. Die Eingabe erscheint im Terminal direkt hinter der Frage."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "name = input(\"Name: \")\nprint(\"Hallo\", name)",
+     "stdin": [
+      "Anna"
+     ],
+     "question": "Der Benutzer tippt Anna. Was steht danach im Terminal? (Die Eingabe erscheint hinter der Frage.)",
+     "choices": [
+      "Name: Anna\nHallo Anna",
+      "Name: Anna\nHallo name",
+      "Name: Anna\nHalloAnna"
+     ],
+     "answer": 0,
+     "explain": "input() speichert das Getippte in name. print mit Komma setzt automatisch ein Leerzeichen dazwischen. Und name ohne Anführungszeichen ist der Inhalt, nicht das Wort name."
+    },
+    {
+     "type": "predict",
+     "code": "zahl = input(\"Zahl: \")\nprint(type(zahl))",
+     "stdin": [
+      "5"
+     ],
+     "question": "Der Benutzer tippt 5. Was steht danach im Terminal?",
+     "choices": [
+      "Zahl: 5\n<class 'int'>",
+      "Zahl: 5\n<class 'str'>",
+      "Zahl: 5\n<class 'float'>"
+     ],
+     "answer": 1,
+     "explain": "input() liefert immer Text, egal was getippt wird. Die 5 ist also der Text \"5\" und keine Zahl."
+    },
+    {
+     "type": "bug",
+     "prompt": "Der Benutzer tippt 18. Das Programm soll danach 19 ausgeben, stürzt aber mit einem TypeError ab. In welcher Zeile steckt der Fehler?",
+     "code": "alter_text = input(\"Alter: \")\nalter = alter_text\nprint(alter + 1)",
+     "stdin": [
+      "18"
+     ],
+     "line": 2,
+     "fix": "alter = int(alter_text)",
+     "output": "Alter: 18\n19",
+     "explain": "alter_text ist Text, und Text + Zahl geht nicht. In Zeile 2 muss der Text mit int() in eine Zahl umgewandelt werden."
+    },
+    {
+     "type": "fill",
+     "prompt": "Ergänze den f-String, damit der Inhalt der Variable host im Satz erscheint.",
+     "code": "host = \"srv01\"\nping = 23\nprint(f\"___ antwortet in {ping} ms\")",
+     "answers": [
+      [
+       "{host}"
+      ]
+     ],
+     "output": "srv01 antwortet in 23 ms",
+     "explain": "In geschweiften Klammern steht der Name der Variable. Python setzt beim Ausgeben ihren Inhalt ein."
+    },
+    {
+     "type": "parsons",
+     "lang": "pseudo",
+     "prompt": "Das ist Pseudocode. Der Benutzer tippt Anna. Bring die Zeilen in die richtige Reihenfolge: erst nach dem Namen fragen, dann die Eingabe lesen, dann begrüßen.",
+     "lines": [
+      "AUSGABE \"Name?\"",
+      "EINGABE name",
+      "AUSGABE \"Hallo\", name"
+     ],
+     "stdin": [
+      "Anna"
+     ],
+     "output": "Name?\nAnna\nHallo Anna",
+     "check_python": "print(\"Name?\")\nname = input()\nprint(\"Hallo\", name)",
+     "explain": "EINGABE name wartet auf die Eingabe und legt sie in name. Erst danach kann name ausgegeben werden. Die Frage muss vorher kommen, sonst weiß der Benutzer nicht, was er tippen soll."
+    },
+    {
+     "type": "write",
+     "prompt": "Die zwei Fragen nach Hostname und Ping-Zeit stehen schon im Startcode. Wandle `ping_text` in eine **Zahl** um und speichere sie in `ping`. Hin und zurück dauert doppelt so lang: Speichere `ping + ping` in `gesamt`. Gib dann mit einem f-String einen Satz aus, der `host` und `gesamt` enthält.",
+     "starter": "host = input(\"Hostname: \")\nping_text = input(\"Ping in ms: \")\n# Dein Code hier\n",
+     "solution": "host = input(\"Hostname: \")\nping_text = input(\"Ping in ms: \")\nping = int(ping_text)\ngesamt = ping + ping\nprint(f\"{host}: Hin und zurück {gesamt} ms\")",
+     "stdin": [
+      "srv-db-02",
+      "12"
+     ],
+     "tests": [
+      {
+       "name": "host ist gespeichert",
+       "code": "assert host == 'srv-db-02', 'host muss den eingegebenen Hostnamen enthalten'"
+      },
+      {
+       "name": "ping ist eine Zahl",
+       "code": "assert type(ping) == int, 'ping muss eine Zahl sein, nutze int(ping_text)'"
+      },
+      {
+       "name": "Hostname in der Ausgabe",
+       "code": "assert 'srv-db-02' in __out__.split('\\n', 2)[-1], 'Gib den Hostnamen mit print aus'"
+      },
+      {
+       "name": "Ergebnis 24 in der Ausgabe",
+       "code": "assert gesamt == 24 and '24' in __out__.split('\\n', 2)[-1], 'Speichere ping + ping in gesamt und gib es aus, das Ergebnis ist 24'"
+      }
+     ],
+     "hints": [
+      "Die zwei input()-Zeilen sind schon da. Du musst den Text ping_text in eine Zahl umwandeln, rechnen und ausgeben.",
+      "ping = int(ping_text) macht die Zahl, gesamt = ping + ping rechnet. In den f-String kommen {host} und {gesamt} in geschweiften Klammern.",
+      "print(f\"{host}: Hin und zurück {gesamt} ms\") nach den Zeilen ping = int(ping_text) und gesamt = ping + ping."
+     ],
+     "explain": "input() liefert Text, int() macht daraus eine Zahl, und im f-String setzt du alle Werte in einen lesbaren Satz."
+    }
+   ],
+   "merke": "input() liefert immer Text. Willst du damit rechnen, wandle mit int() oder float() um, und mit einem f-String baust du daraus Sätze.",
+   "fehler": "Das `f` vor dem Anführungszeichen vergessen: Dann steht {name} wörtlich in der Ausgabe statt des Inhalts. Und input() ohne int() addieren gibt TypeError oder zusammengeklebten Text wie 55 statt 10."
+  }
+ ]
+}

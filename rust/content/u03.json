@@ -1,0 +1,316 @@
+{
+ "id": "u03",
+ "title": "Rechnen & Vergleichen",
+ "icon": "🧮",
+ "goal": "Du rechnest mit Python (auch Rest und ganzzahlig teilen), vergleichst Werte und verknüpfst Bedingungen mit and, or und not. Im Pseudocode liest du DIV, MOD, =, ≠, UND, ODER und NICHT.",
+ "lessons": [
+  {
+   "id": "u03l1",
+   "title": "Rechnen mit Python",
+   "minutes": 10,
+   "intro": "Im IT-Alltag rechnest du ständig: Gigabyte in Megabyte umwandeln, Minuten in Stunden teilen, Speicherplatz addieren. Python ist dafür ein Taschenrechner.\n\nDie Rechenzeichen:\n\n- `+` plus, `-` minus, `*` mal, `/` geteilt\n- `**` hoch (`2 ** 3` ist 2 mal 2 mal 2 = 8)\n- `//` teilt und wirft den Rest weg: `17 // 5` ist `3`\n- `%` liefert nur den **Rest** der Division: `17 % 5` ist `2`\n\nEs gilt **Punkt vor Strich**, wie in der Schule. Mit Klammern bestimmst du die Reihenfolge selbst.\n\nIm Pseudocode heißen `//` und `%` **DIV** und **MOD**: `17 DIV 5` ist 3, `17 MOD 5` ist 2.\n\nAchtung: `/` ergibt immer eine Kommazahl (`10 / 2` ist `5.0`).",
+   "example": {
+    "lang": "python",
+    "code": "gb = 500\nmb = gb * 1024\nprint(mb)\nprint(17 // 5)\nprint(17 % 5)",
+    "output": "512000\n3\n2",
+    "note": "500 GB sind 512000 MB. Und 17 geteilt durch 5 ist 3 mit Rest 2."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "print(17 / 5)\nprint(17 // 5)\nprint(17 % 5)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "3.4\n3\n2",
+      "3\n3.4\n2",
+      "3.4\n2\n3"
+     ],
+     "answer": 0,
+     "explain": "`/` ist die normale Division mit Komma (3.4). `//` schneidet das Komma ab und gibt nur die ganzen Fünfer an (3). `%` gibt den Rest (2). Drei Zeichen, drei verschiedene Ergebnisse."
+    },
+    {
+     "type": "quiz",
+     "question": "Du verteilst 17 Tickets gleichmäßig auf 5 Kollegen. Jeder bekommt gleich viele, den Rest behältst du. Mit welchem Ausdruck findest du heraus, wie viele Tickets bei dir bleiben?",
+     "choices": [
+      "17 % 5",
+      "17 // 5",
+      "17 / 5"
+     ],
+     "answer": 0,
+     "explain": "`%` (Modulo) liefert den Rest der Division. `17 // 5` wäre die Zahl Tickets pro Kollege (3), `17 / 5` wäre 3.4 und passt nicht zu ganzen Tickets."
+    },
+    {
+     "type": "predict",
+     "code": "print(2 + 3 * 4)\nprint((2 + 3) * 4)\nprint(2 ** 3)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "14\n20\n8",
+      "20\n20\n6",
+      "14\n14\n8",
+      "20\n14\n8"
+     ],
+     "answer": 0,
+     "explain": "Punkt vor Strich: In `2 + 3 * 4` wird erst `3 * 4 = 12` gerechnet, dann `+ 2` ergibt 14. Die Klammer erzwingt `2 + 3` zuerst, das ergibt 20. `2 ** 3` ist 2 hoch 3 = 8, nicht 2 mal 3."
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "x ← 17 DIV 5\ny ← 17 MOD 5\nAUSGABE x\nAUSGABE y",
+     "check_python": "x = 17 // 5\ny = 17 % 5\nprint(x)\nprint(y)",
+     "question": "Was gibt das Pseudocode-Programm aus?",
+     "choices": [
+      "3\n2",
+      "2\n3",
+      "3.4\n2"
+     ],
+     "answer": 0,
+     "explain": "DIV ist die ganzzahlige Division: Die 5 passt dreimal komplett in die 17 (3 mal 5 sind 15), also 3. MOD ist der Rest: 17 - 15 = 2. Der Pfeil ← speichert das Ergebnis in x bzw. y."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit 2 GB in Megabyte umgerechnet und ausgegeben werden.",
+     "lines": [
+      "gb = 2",
+      "mb = gb * 1024",
+      "print(mb)"
+     ],
+     "output": "2048",
+     "explain": "Erst muss gb existieren, dann kann man damit rechnen, und zuletzt gibt man das Ergebnis aus. Ein Programm läuft immer von oben nach unten."
+    },
+    {
+     "type": "write",
+     "prompt": "Ein Backup dauert 135 Minuten. Rechne das in volle Stunden und übrige Minuten um. Speichere die vollen Stunden in `stunden` (mit `//`) und die übrigen Minuten in `rest` (mit `%`). Gib danach beide Werte mit `print` aus, zum Beispiel `2 Std 15 Min`.",
+     "starter": "minuten = 135\n# Dein Code hier\n",
+     "solution": "minuten = 135\nstunden = minuten // 60\nrest = minuten % 60\nprint(stunden, \"Std\", rest, \"Min\")",
+     "tests": [
+      {
+       "name": "Variable stunden ist 2",
+       "code": "assert 'stunden' in globals(), 'Die Variable stunden fehlt noch'\nassert stunden == 2, 'stunden sollte 2 sein, ist aber ' + str(stunden)"
+      },
+      {
+       "name": "Variable rest ist 15",
+       "code": "assert 'rest' in globals(), 'Die Variable rest fehlt noch'\nassert rest == 15, 'rest sollte 15 sein, ist aber ' + str(rest)"
+      },
+      {
+       "name": "Beide Werte werden ausgegeben",
+       "code": "assert '2' in __out__ and '15' in __out__, 'In deiner Ausgabe fehlen 2 und 15. Hast du print benutzt?'"
+      }
+     ],
+     "hints": [
+      "Wie oft passen 60 Minuten komplett in 135 Minuten? Das ist eine Division, bei der der Rest wegfällt.",
+      "Für die vollen Stunden brauchst du `//`, für die übrigen Minuten `%`. Beide teilen durch 60: `minuten // 60` und `minuten % 60`.",
+      "stunden = minuten // 60\nrest = minuten % 60\nprint(stunden, \"Std\", rest, \"Min\")"
+     ],
+     "explain": "`//` und `%` gehören zusammen: Das eine liefert, wie oft etwas komplett hineinpasst, das andere, was übrig bleibt. Genau so zerlegt man Zeiten, aber auch Größen."
+    }
+   ],
+   "merke": "`/` teilt mit Komma, `//` teilt ganzzahlig (Pseudocode DIV), `%` liefert den Rest (Pseudocode MOD), und es gilt Punkt vor Strich.",
+   "fehler": "Teilst du durch 0, bricht das Programm mit einem `ZeroDivisionError` ab. Das gilt auch für `//` und `%`: Der Teiler darf nie 0 sein."
+  },
+  {
+   "id": "u03l2",
+   "title": "Vergleiche und Wahrheitswerte",
+   "minutes": 10,
+   "intro": "Bevor ein Programm entscheiden kann, muss es Dinge vergleichen: Ist die Ping-Zeit unter 100 ms? Ist noch genug Speicher frei? Das Ergebnis eines Vergleichs ist immer nur `True` (wahr) oder `False` (falsch). Dieser Datentyp heißt **bool**.\n\nDie Vergleichszeichen:\n\n- `==` gleich, `!=` ungleich\n- `<` kleiner, `>` größer\n- `<=` kleiner oder gleich, `>=` größer oder gleich\n\nAchtung: Ein einzelnes `=` **speichert** einen Wert in einer Variable. Erst `==` **fragt**, ob zwei Werte gleich sind.\n\nIm Pseudocode schreibt man dafür `=` (gleich) und `≠` (ungleich). Dort ist der Pfeil `←` das Speichern.",
+   "example": {
+    "lang": "python",
+    "code": "ping = 45\nprint(ping < 100)\nprint(ping == 50)",
+    "output": "True\nFalse",
+    "note": "45 ist kleiner als 100, also True. 45 ist nicht gleich 50, also False."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "alter = 18\nprint(alter > 18)\nprint(alter >= 18)\nprint(alter != 18)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "False\nTrue\nFalse",
+      "True\nTrue\nFalse",
+      "False\nTrue\nTrue",
+      "True\nTrue\nTrue"
+     ],
+     "answer": 0,
+     "explain": "18 ist nicht größer als 18 (False), aber größer oder gleich 18 (True). Und 18 ist nicht ungleich 18 (False). Bei `>` zählt der Wert selbst nicht mit, bei `>=` schon."
+    },
+    {
+     "type": "quiz",
+     "question": "Was ist der Unterschied zwischen `=` und `==` in Python?",
+     "choices": [
+      "`=` speichert einen Wert in einer Variable, `==` vergleicht zwei Werte",
+      "`=` vergleicht zwei Werte, `==` speichert einen Wert in einer Variable",
+      "Beide machen dasselbe, `==` ist nur die lange Schreibweise"
+     ],
+     "answer": 0,
+     "explain": "Ein Gleichheitszeichen ist wie ein Etikett auf eine Schachtel kleben (`port = 443`). Zwei Gleichheitszeichen stellen eine Frage: Ist der Inhalt gleich? Die Antwort ist True oder False."
+    },
+    {
+     "type": "quiz",
+     "question": "Im Pseudocode der Prüfung stehen die Vergleiche `status = 200` und `status ≠ 200`. Wie schreibst du diese zwei Vergleiche in Python?",
+     "choices": [
+      "`status == 200` und `status != 200`",
+      "`status = 200` und `status =! 200`",
+      "`status != 200` und `status == 200`",
+      "`status == 200` und `status <> 200`"
+     ],
+     "answer": 0,
+     "explain": "Im Pseudocode ist `=` ein Vergleich, in Python braucht der Vergleich `==`. Das Zeichen `≠` kennt die Tastatur nicht, Python schreibt dafür `!=` (Ausrufezeichen zuerst). Die Reihenfolge der beiden Vergleiche bleibt wie im Pseudocode."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll `True` ausgeben, weil 16 GB mindestens 8 GB sind. Es läuft aber nicht. In welcher Zeile steckt der Fehler?",
+     "code": "ram = 16\nprint(ram => 8)",
+     "line": 2,
+     "fix": "print(ram >= 8)",
+     "output": "True",
+     "explain": "Das Zeichen für 'größer oder gleich' wird `>=` geschrieben: erst `>`, dann `=`. `=>` kennt Python nicht und meldet einen SyntaxError."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit ausgegeben wird, ob die Ping-Zeit unter 50 ms liegt.",
+     "lines": [
+      "ping = 42",
+      "schnell = ping < 50",
+      "print(schnell)"
+     ],
+     "output": "True",
+     "explain": "Das Ergebnis des Vergleichs wird in der Variable `schnell` gespeichert (ein bool). Dafür muss `ping` vorher existieren, und ausgegeben wird erst ganz zum Schluss."
+    },
+    {
+     "type": "write",
+     "prompt": "Auf einer Platte sind noch 12 GB frei. Ein Update braucht 20 GB. Speichere in der Variable `reicht`, ob der freie Platz für das Update ausreicht (Vergleich mit `>=`). Gib `reicht` danach mit `print` aus.",
+     "starter": "frei = 12\nbenoetigt = 20\n# Dein Code hier\n",
+     "solution": "frei = 12\nbenoetigt = 20\nreicht = frei >= benoetigt\nprint(reicht)",
+     "tests": [
+      {
+       "name": "Variable reicht ist ein bool",
+       "code": "assert 'reicht' in globals(), 'Die Variable reicht fehlt noch'\nassert isinstance(reicht, bool), 'reicht sollte True oder False sein. Nutze einen Vergleich wie frei >= benoetigt'"
+      },
+      {
+       "name": "reicht ist False",
+       "code": "assert reicht == False, '12 GB sind weniger als 20 GB, reicht muss also False sein'"
+      },
+      {
+       "name": "False wird ausgegeben",
+       "code": "assert 'False' in __out__, 'Gib reicht mit print(reicht) aus'"
+      }
+     ],
+     "hints": [
+      "Du brauchst einen Vergleich, kein Rechenzeichen. Das Ergebnis ist True oder False.",
+      "Der Vergleich heißt: frei ist größer oder gleich benoetigt. Schreib ihn so, dass das Ergebnis in `reicht` landet.",
+      "reicht = frei >= benoetigt\nprint(reicht)"
+     ],
+     "explain": "Ein Vergleich ist ein Ausdruck wie eine Rechnung: Er hat ein Ergebnis, das du in einer Variable speichern kannst. Bei Vergleichen ist das Ergebnis immer ein bool."
+    }
+   ],
+   "merke": "Ein Vergleich ergibt immer True oder False; `=` speichert, `==` vergleicht, und `≠` im Pseudocode schreibst du in Python als `!=`.",
+   "fehler": "Schreibst du `=>` statt `>=` (oder `=<` statt `<=`), meldet Python `SyntaxError: invalid syntax`. Merke dir: Das Zeichen `=` steht immer rechts."
+  },
+  {
+   "id": "u03l3",
+   "title": "und, oder, nicht",
+   "minutes": 12,
+   "intro": "Oft reicht ein einzelner Vergleich nicht: Ein Port ist ein Systemport, wenn er mindestens 1 **und** höchstens 1023 ist. Mehrere Bedingungen verbindest du mit Logik-Wörtern:\n\n- `and` (UND): wahr, wenn **beide** Seiten wahr sind\n- `or` (ODER): wahr, wenn **mindestens eine** Seite wahr ist\n- `not` (NICHT): dreht wahr und falsch um\n\nIm Pseudocode heißen sie **UND**, **ODER**, **NICHT**.\n\nJede Seite von `and` und `or` ist ein vollständiger Vergleich: `x > 5 and x < 10`.\n\nMit `%` erkennst du gerade Zahlen: `zahl % 2 == 0` ist wahr, wenn kein Rest bleibt.",
+   "example": {
+    "lang": "python",
+    "code": "alter = 20\nhat_ausweis = True\nprint(alter >= 18 and hat_ausweis)\nprint(alter < 18 or hat_ausweis)\nprint(not hat_ausweis)",
+    "output": "True\nTrue\nFalse",
+    "note": "Beim ersten sind beide Seiten wahr. Beim zweiten ist nur die rechte wahr, das reicht bei or. Beim dritten dreht not das True um."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "a = 8\nprint(a > 5 and a < 10)\nprint(a > 5 and a < 7)\nprint(a < 5 or a > 7)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "True\nFalse\nTrue",
+      "True\nTrue\nTrue",
+      "False\nFalse\nTrue",
+      "True\nFalse\nFalse"
+     ],
+     "answer": 0,
+     "explain": "Zeile 1: 8 > 5 und 8 < 10, beides wahr, also True. Zeile 2: 8 < 7 ist falsch, bei `and` muss beides stimmen, also False. Zeile 3: 8 < 5 ist falsch, aber 8 > 7 ist wahr, bei `or` reicht eines, also True."
+    },
+    {
+     "type": "predict",
+     "code": "online = True\nprint(not online)\nprint(not (5 > 3))\nprint(not (5 < 3))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "False\nFalse\nTrue",
+      "True\nTrue\nFalse",
+      "False\nTrue\nTrue",
+      "False\nTrue\nFalse"
+     ],
+     "answer": 0,
+     "explain": "`not` dreht das Ergebnis um. `not True` ist False. `5 > 3` ist True, also ist `not (5 > 3)` False. `5 < 3` ist False, also ist `not (5 < 3)` True."
+    },
+    {
+     "type": "quiz",
+     "question": "Im Pseudocode steht `(port = 80) ODER (port = 443)`. Hier ist `=` ein Vergleich. Für welche Werte von `port` ist der Ausdruck wahr?",
+     "choices": [
+      "Für 80 und für 443, jeweils einzeln",
+      "Nur, wenn port gleichzeitig 80 und 443 ist",
+      "Nur für 8080",
+      "Für jeden beliebigen Port"
+     ],
+     "answer": 0,
+     "explain": "ODER ist wahr, sobald eine Seite stimmt. Bei 80 stimmt die linke, bei 443 die rechte. Die Variante 'gleichzeitig beide' wäre UND, und die ist hier nie wahr, weil ein Port nicht zwei Werte hat."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit ausgegeben wird, ob 14 eine gerade Zahl ist.",
+     "lines": [
+      "zahl = 14",
+      "rest = zahl % 2",
+      "gerade = (rest == 0)",
+      "print(gerade)"
+     ],
+     "output": "True",
+     "explain": "Eine Zahl ist gerade, wenn bei der Division durch 2 kein Rest bleibt. Darum zuerst den Rest mit `%` berechnen, dann prüfen, ob er 0 ist (`== 0`), und zuletzt ausgeben."
+    },
+    {
+     "type": "fill",
+     "prompt": "Die Ping-Zeit gilt als normal, wenn sie über 10 ms UND unter 100 ms liegt. Setze das richtige Logik-Wort ein. Der Ping hier ist 120 ms, das Ergebnis ist also nicht normal.",
+     "code": "ping = 120\nnormal = ping > 10 ___ ping < 100\nprint(normal)",
+     "answers": [
+      [
+       "and"
+      ]
+     ],
+     "output": "False",
+     "explain": "Beide Bedingungen müssen gleichzeitig stimmen, darum `and`. 120 > 10 ist wahr, aber 120 < 100 ist falsch, also ist das Ergebnis False. Mit `or` käme fälschlich True heraus."
+    },
+    {
+     "type": "write",
+     "prompt": "Ein Port ist ein Systemport, wenn er mindestens 1 und höchstens 1023 ist. Speichere in `ist_system_port`, ob `port` ein Systemport ist (Vergleiche mit `and` verbinden). Gib danach `ist_system_port` mit `print` aus.",
+     "starter": "port = int(input(\"Port: \"))\n# Dein Code hier\n",
+     "solution": "port = int(input(\"Port: \"))\nist_system_port = port >= 1 and port <= 1023\nprint(ist_system_port)",
+     "stdin": [
+      "443"
+     ],
+     "tests": [
+      {
+       "name": "Variable ist_system_port ist True",
+       "code": "assert 'ist_system_port' in globals(), 'Die Variable ist_system_port fehlt noch'\nassert ist_system_port == True, 'Port 443 liegt zwischen 1 und 1023, das Ergebnis muss True sein'"
+      },
+      {
+       "name": "Ergebnis ist ein bool",
+       "code": "assert isinstance(ist_system_port, bool), 'ist_system_port sollte True oder False sein'"
+      },
+      {
+       "name": "True wird ausgegeben",
+       "code": "assert __out__.strip().endswith('True'), 'Gib ist_system_port mit print aus'"
+      }
+     ],
+     "hints": [
+      "Du brauchst zwei Vergleiche, die beide stimmen müssen: einen für die Untergrenze 1 und einen für die Obergrenze 1023.",
+      "Der erste Vergleich ist `port >= 1`, der zweite `port <= 1023`. Verbinde sie mit `and`. Beachte: Auf beiden Seiten muss `port` stehen.",
+      "ist_system_port = port >= 1 and port <= 1023\nprint(ist_system_port)"
+     ],
+     "explain": "Mit `and` baust du aus zwei einfachen Vergleichen einen Bereichs-Check. Jede Seite ist ein vollständiger Vergleich, darum steht `port` zweimal."
+    }
+   ],
+   "merke": "`and` braucht beide Seiten wahr, `or` nur eine, `not` dreht um; und gerade Zahlen erkennst du an `zahl % 2 == 0`.",
+   "fehler": "`x > 5 and < 10` ergibt `SyntaxError: invalid syntax`, weil rechts von `and` ein vollständiger Vergleich fehlt. Richtig ist `x > 5 and x < 10`."
+  }
+ ]
+}

@@ -1,0 +1,316 @@
+{
+ "decks": [
+  {
+   "id": "py",
+   "title": "Python-Grundbegriffe",
+   "cards": [
+    {
+     "q": "Was ist eine Variable?",
+     "a": "Eine beschriftete Schachtel im Speicher. Der Name steht links, der Wert rechts: `alter = 17`. Der Wert kann später überschrieben werden."
+    },
+    {
+     "q": "Was macht `print()`?",
+     "a": "Gibt etwas auf dem Bildschirm aus, z. B. `print(\"Hallo\")` oder `print(3 + 4)`. Danach springt die Ausgabe in die nächste Zeile."
+    },
+    {
+     "q": "Wofür steht `#` in Python?",
+     "a": "Es beginnt einen Kommentar. Alles dahinter bis zum Zeilenende ignoriert Python. Kommentare erklären Code für Menschen."
+    },
+    {
+     "q": "Welche vier Grunddatentypen gibt es?",
+     "a": "`int` (ganze Zahl), `float` (Kommazahl), `str` (Text), `bool` (`True` oder `False`). Mit `type(x)` siehst du den Typ."
+    },
+    {
+     "q": "Was liefert `input()` immer zurück?",
+     "a": "Immer Text (`str`), auch wenn du `17` eintippst. Für Rechnungen musst du umwandeln: `alter = int(input())`."
+    },
+    {
+     "q": "Was ergibt `\"5\" + \"3\"`?",
+     "a": "`\"53\"`. Bei Text bedeutet `+` aneinanderhängen, nicht addieren. Erst `int(\"5\") + int(\"3\")` ergibt `8`."
+    },
+    {
+     "q": "Was ist ein f-String?",
+     "a": "Text mit `f` davor, in dem `{}` Werte einsetzt: `f\"Hallo {name}\"`. Das ist bequemer als Text mit `+` zu verketten."
+    },
+    {
+     "q": "Was ist der Unterschied zwischen `/` und `//`?",
+     "a": "`/` rechnet immer mit Kommazahl: `7 / 2` ist `3.5`. `//` teilt ganzzahlig und rundet nach unten: `7 // 2` ist `3`."
+    },
+    {
+     "q": "Was macht der Operator `%`?",
+     "a": "Er liefert den Rest einer Division (Modulo): `7 % 3` ist `1`, denn 3 passt zweimal in 7, übrig bleibt 1. Mit `zahl % 2 == 0` prüfst du, ob eine Zahl gerade ist."
+    },
+    {
+     "q": "Was ist der Unterschied zwischen `=` und `==`?",
+     "a": "`=` weist einen Wert zu: `x = 5`. `==` vergleicht und ergibt `True` oder `False`: `x == 5`."
+    },
+    {
+     "q": "Wie schreibt man `if`, `elif` und `else`?",
+     "a": "```python\nif x > 0:\n    ...\nelif x == 0:\n    ...\nelse:\n    ...\n```\nDer Doppelpunkt und die Einrückung sind Pflicht."
+    },
+    {
+     "q": "Warum ist die Einrückung in Python wichtig?",
+     "a": "Sie zeigt, welche Zeilen zu einem Block gehören (z. B. zu `if` oder `for`). Üblich sind 4 Leerzeichen. Falsch eingerückt gibt es einen `IndentationError`."
+    },
+    {
+     "q": "Was macht `while`?",
+     "a": "Wiederholt den Block, solange die Bedingung `True` ist: `while i < 5:`. Wer `i` nie ändert, baut eine Endlosschleife."
+    },
+    {
+     "q": "Was macht `for i in range(5)`?",
+     "a": "Zählt `i` von 0 bis 4, also 5 Durchläufe. Das Ende von `range` ist exklusiv: Die 5 selbst kommt nicht mehr dran."
+    },
+    {
+     "q": "Was bedeuten die Zahlen in `range(2, 10, 3)`?",
+     "a": "Start 2, Ende 10 (exklusiv), Schritt 3. Ergebnis: `2, 5, 8`. Ohne Startwert beginnt `range` bei 0."
+    },
+    {
+     "q": "Was macht `break`?",
+     "a": "Beendet die Schleife sofort, auch wenn die Bedingung noch gilt. Praktisch für Suchen: gefunden, dann Abbruch."
+    },
+    {
+     "q": "Wie legt man eine Liste an und greift auf Elemente zu?",
+     "a": "`zahlen = [4, 8, 15]`. Der Index beginnt bei 0: `zahlen[0]` ist `4`, `zahlen[-1]` ist das letzte Element (`15`)."
+    },
+    {
+     "q": "Wie hängst du etwas an eine Liste an und wie ermittelst du die Länge?",
+     "a": "`zahlen.append(16)` hängt hinten an. `len(zahlen)` liefert die Anzahl der Elemente."
+    },
+    {
+     "q": "Wie prüfst du, ob etwas in einer Liste steckt?",
+     "a": "Mit `in`: `if 8 in zahlen:` ergibt `True` oder `False`. Das geht auch bei Text: `\"ab\" in \"abc\"`."
+    },
+    {
+     "q": "Wie definierst du eine Funktion?",
+     "a": "```python\ndef verdoppeln(zahl):\n    return zahl * 2\n```\nAufruf: `verdoppeln(4)` ergibt `8`."
+    },
+    {
+     "q": "Was ist der Unterschied zwischen `return` und `print` in einer Funktion?",
+     "a": "`return` gibt einen Wert an die Stelle zurück, wo die Funktion aufgerufen wurde. Den kannst du weiterverwenden. `print` zeigt nur etwas an. Ohne `return` liefert die Funktion `None`."
+    },
+    {
+     "q": "Was ist ein Parameter mit Standardwert?",
+     "a": "Ein Parameter, der automatisch einen Wert hat, wenn du ihn weglässt: `def gruss(name=\"Welt\")`. `gruss()` nutzt dann `\"Welt\"`."
+    },
+    {
+     "q": "Was ist eine lokale Variable?",
+     "a": "Eine Variable, die in einer Funktion angelegt wird und nur dort existiert. Außerhalb gibt es `NameError`."
+    },
+    {
+     "q": "Wie zerlegst du Text, z. B. eine IP-Adresse?",
+     "a": "Mit `split`: `\"192.168.1.10\".split(\".\")` ergibt die Liste `[\"192\", \"168\", \"1\", \"10\"]`. Die Teile sind noch Text!"
+    },
+    {
+     "q": "Was machen `strip()`, `upper()` und `lower()`?",
+     "a": "`strip()` entfernt Leerzeichen am Rand, `upper()` macht Großbuchstaben, `lower()` Kleinbuchstaben. Der Originaltext bleibt unverändert, du bekommst einen neuen."
+    },
+    {
+     "q": "Was ist Slicing?",
+     "a": "Ein Ausschnitt aus Text oder Liste: `\"Hallo\"[1:3]` ergibt `\"al\"`. Der Start zählt mit, das Ende nicht (wie bei `range`)."
+    },
+    {
+     "q": "Was ist ein `dict` (Wörterbuch)?",
+     "a": "Eine Sammlung aus Schlüssel und Wert: `ports = {\"ssh\": 22, \"http\": 80}`. Zugriff: `ports[\"ssh\"]` ergibt `22`."
+    }
+   ]
+  },
+  {
+   "id": "pseudo",
+   "title": "Pseudocode & Struktogramm",
+   "cards": [
+    {
+     "q": "Wie schreibt man eine Zuweisung im Pseudocode?",
+     "a": "Mit Pfeil: `summe ← 0`. Der Wert rechts wandert in die Variable links. In Python entspricht das `summe = 0`."
+    },
+    {
+     "q": "Wie schreibt man Ausgabe und Eingabe im Pseudocode?",
+     "a": "`AUSGABE \"Hallo\", name` und `EINGABE alter`. In Python: `print(\"Hallo\", name)` und `alter = input()` (liefert Text)."
+    },
+    {
+     "q": "Wie sieht eine Verzweigung im Pseudocode aus?",
+     "a": "```pseudo\nWENN alter >= 18 DANN\n    AUSGABE \"volljährig\"\nSONST\n    AUSGABE \"minderjährig\"\nENDE WENN\n```"
+    },
+    {
+     "q": "Wie schreibt man mehrere Fälle im Pseudocode?",
+     "a": "Mit `SONST WENN`: `WENN a DANN ... SONST WENN b DANN ... SONST ... ENDE WENN`. Das entspricht `if`, `elif`, `else` in Python."
+    },
+    {
+     "q": "Wie sieht eine kopfgesteuerte Schleife aus?",
+     "a": "`SOLANGE i <= 10 TUE ... ENDE SOLANGE`. Die Bedingung wird vor jedem Durchlauf geprüft, daher kann der Block auch nullmal laufen. Python: `while`."
+    },
+    {
+     "q": "Wie sieht eine Zählschleife im Pseudocode aus?",
+     "a": "`FÜR i VON 1 BIS 10 TUE ... ENDE FÜR`. `BIS` ist inklusive: `i` nimmt auch 10 an. Python: `range(1, 11)`."
+    },
+    {
+     "q": "Wie sieht eine fußgesteuerte Schleife aus?",
+     "a": "`WIEDERHOLE ... BIS bedingung`. Die Bedingung steht unten und wird nach dem Durchlauf geprüft, der Block läuft also mindestens einmal."
+    },
+    {
+     "q": "Wie schreibt man eine Funktion im Pseudocode?",
+     "a": "```pseudo\nFUNKTION verdoppeln(zahl)\n    RÜCKGABE zahl * 2\nENDE FUNKTION\n```\nPython: `def` und `return`."
+    },
+    {
+     "q": "Wie schreibt man ein Feld (Array) und seine Länge?",
+     "a": "`zahlen ← [4, 8, 15]` und `LÄNGE(zahlen)`. In der Hausnotation beginnt der Index bei 0: `zahlen[0]` ist `4`. Python: `len(zahlen)`."
+    },
+    {
+     "q": "Welche Rechen- und Vergleichszeichen gibt es im Pseudocode?",
+     "a": "Rechnen: `+ - * /`, `DIV` (ganzzahlig), `MOD` (Rest). Vergleiche: `=  ≠  <  >  <=  >=` (hier ist `=` ein Vergleich, die Zuweisung ist `←`). Logik: `UND`, `ODER`, `NICHT`."
+    },
+    {
+     "q": "Was ist ein Struktogramm (Nassi-Shneiderman-Diagramm)?",
+     "a": "Ein Ablaufplan aus aneinandergereihten Kästen, von oben nach unten gelesen. Es gibt keine Pfeile. Jede Anweisung ist ein Rechteck."
+    },
+    {
+     "q": "Wie wird eine Verzweigung im Struktogramm gezeichnet?",
+     "a": "Ein Kasten mit einem Dreieck oben, darin die Bedingung. Darunter zwei Spalten: links `Ja` (wahr), rechts `Nein` (falsch), jeweils mit den Anweisungen."
+    },
+    {
+     "q": "Wie werden Schleifen im Struktogramm gezeichnet?",
+     "a": "Als Rahmen um den Schleifenkörper mit der Bedingung. Kopfgesteuert: Bedingung oben, fußgesteuert: Bedingung unten."
+    },
+    {
+     "q": "Welche Symbole hat ein Programmablaufplan (PAP)?",
+     "a": "Oval: Start und Ende. Rechteck: Anweisung. Raute: Verzweigung mit Bedingung. Parallelogramm: Ein-/Ausgabe. Pfeile zeigen den Ablauf."
+    },
+    {
+     "q": "Was ist der Unterschied zwischen Struktogramm und PAP?",
+     "a": "Das Struktogramm besteht aus ineinander geschachtelten Kästen ohne Pfeile. Der PAP nutzt Symbole mit Pfeilen. Beide beschreiben denselben Ablauf, unabhängig von der Sprache."
+    }
+   ]
+  },
+  {
+   "id": "fehler",
+   "title": "Fehlermeldungen verstehen",
+   "cards": [
+    {
+     "q": "Was bedeutet `SyntaxError`?",
+     "a": "Dein Code verstößt gegen die Schreibregeln von Python, z. B. fehlt eine Klammer oder ein Doppelpunkt. Das Programm startet gar nicht. Schau in die genannte Zeile und die davor."
+    },
+    {
+     "q": "Was bedeutet `NameError: name 'x' is not defined`?",
+     "a": "Python kennt den Namen `x` nicht. Ursachen: Tippfehler, Groß-/Kleinschreibung oder die Variable wurde noch nicht zugewiesen."
+    },
+    {
+     "q": "Was bedeutet `IndentationError`?",
+     "a": "Die Einrückung stimmt nicht, z. B. fehlt sie nach `if ...:` oder ist uneinheitlich. Rücke den Block mit 4 Leerzeichen ein."
+    },
+    {
+     "q": "Was bedeutet `TypeError: can only concatenate str (not \"int\") to str`?",
+     "a": "Du hast Text und Zahl mit `+` verbunden: `\"Alter: \" + 17`. Wandle um mit `str(17)` oder nutze einen f-String."
+    },
+    {
+     "q": "Was bedeutet `TypeError: unsupported operand type(s) for +: 'int' and 'str'`?",
+     "a": "Du rechnest mit Text, oft weil `input()` Text liefert: `5 + input()`. Wandle den Text vorher mit `int()` in eine Zahl um."
+    },
+    {
+     "q": "Was bedeutet `ValueError: invalid literal for int() with base 10: 'abc'`?",
+     "a": "`int()` bekam Text, der keine Zahl ist. Der Typ passt (Text), der Inhalt nicht. Prüfe die Eingabe oder fange den Fehler mit `try/except` ab."
+    },
+    {
+     "q": "Was bedeutet `IndexError: list index out of range`?",
+     "a": "Du greifst auf einen Platz zu, den es nicht gibt. Bei 3 Elementen sind nur die Indizes 0 bis 2 gültig. Das letzte Element ist `liste[-1]`."
+    },
+    {
+     "q": "Was bedeutet `KeyError: 'k'`?",
+     "a": "Der Schlüssel `'k'` existiert im `dict` nicht. Prüfe vorher mit `\"k\" in d` oder nutze `d.get(\"k\", 0)`."
+    },
+    {
+     "q": "Was bedeutet `ZeroDivisionError: division by zero`?",
+     "a": "Du teilst durch 0, auch bei `//` und `%`. Prüfe vor der Rechnung, ob der Teiler ungleich 0 ist."
+    },
+    {
+     "q": "Was bedeutet `AttributeError: 'str' object has no attribute 'foo'`?",
+     "a": "Du rufst eine Methode auf, die es für diesen Typ nicht gibt, oft ein Tippfehler wie `upper` statt `uper` oder ein falscher Typ."
+    },
+    {
+     "q": "Was bedeutet `TypeError: object of type 'int' has no len()`?",
+     "a": "`len()` funktioniert nur bei Text und Sammlungen, nicht bei Zahlen. Du hast vermutlich die falsche Variable übergeben."
+    },
+    {
+     "q": "Wie liest du eine Fehlermeldung richtig?",
+     "a": "Von unten nach oben. Die letzte Zeile nennt Fehlerart und Grund. Darüber steht die Zeilennummer. Dort und eine Zeile davor suchst du."
+    },
+    {
+     "q": "Wie funktioniert `try/except`?",
+     "a": "```python\ntry:\n    zahl = int(eingabe)\nexcept ValueError:\n    print(\"Keine Zahl\")\n```\nBei einem Fehler im `try`-Block springt Python zu `except`, das Programm stürzt nicht ab."
+    },
+    {
+     "q": "Was ist print-Debugging?",
+     "a": "Du gibst an Schlüsselstellen Variablenwerte mit `print` aus, z. B. `print(\"i =\", i)`. So siehst du, wo ein Wert anders ist als gedacht."
+    },
+    {
+     "q": "Was ist die Gummienten-Methode?",
+     "a": "Du erklärst deinen Code Zeile für Zeile laut einer Gummiente (oder Person). Beim Erklären fällt dir der Fehler oft selbst auf."
+    }
+   ]
+  },
+  {
+   "id": "ap1",
+   "title": "Prüfungswissen AP1",
+   "cards": [
+    {
+     "q": "Welche drei Grundstrukturen gibt es in jedem Algorithmus?",
+     "a": "Sequenz (Anweisungen der Reihe nach), Verzweigung (`WENN`) und Wiederholung (Schleife). Damit lässt sich jedes Programm aufbauen."
+    },
+    {
+     "q": "Was ist der Unterschied zwischen kopf- und fußgesteuerter Schleife?",
+     "a": "Kopfgesteuert (`SOLANGE`) prüft vor dem Durchlauf, kann also 0-mal laufen. Fußgesteuert (`WIEDERHOLE BIS`) prüft danach und läuft mindestens 1-mal."
+    },
+    {
+     "q": "Wann nimmt man eine Zählschleife?",
+     "a": "Wenn die Zahl der Durchläufe vorher feststeht, z. B. für jedes Feldelement oder 10-mal. Sonst nimmt man `SOLANGE`."
+    },
+    {
+     "q": "Was ist ein Schreibtischtest?",
+     "a": "Du führst den Algorithmus von Hand aus und notierst in einer Tabelle nach jedem Durchlauf die Werte aller Variablen. So findest du Fehler ohne Computer."
+    },
+    {
+     "q": "Was ist eine Endlosschleife und woran erkennst du sie?",
+     "a": "Die Bedingung wird nie falsch, weil sich die Variable im Block nicht verändert (z. B. fehlendes `i ← i + 1`). Im Schreibtischtest bleiben die Werte in jeder Zeile gleich."
+    },
+    {
+     "q": "Was bedeuten `DIV` und `MOD`?",
+     "a": "`DIV` ist die ganzzahlige Division, `MOD` der Rest. `17 DIV 5` ist `3`, `17 MOD 5` ist `2`. Python: `//` und `%`."
+    },
+    {
+     "q": "Welche Datentypen kennt man in der Prüfung?",
+     "a": "Ganzzahl (`integer`), Kommazahl (`float`), Text (`string`) und `boolean` mit nur `wahr` oder `falsch`. In Python heißen sie `int`, `float`, `str`, `bool`."
+    },
+    {
+     "q": "Was ist eine Konstante im Vergleich zu einer Variable?",
+     "a": "Eine Variable darf sich im Programm ändern. Eine Konstante wird einmal festgelegt und danach nicht mehr geändert, z. B. ein Mehrwertsteuersatz."
+    },
+    {
+     "q": "Wie funktioniert die lineare Suche?",
+     "a": "Du gehst ein Feld Element für Element von vorn durch und vergleichst. Bei Treffer Abbruch, sonst läuft die Suche bis zum Ende. Geht auch bei unsortierten Daten."
+    },
+    {
+     "q": "Wie ermittelst du das Maximum in einem Feld?",
+     "a": "Starte mit dem ersten Element als `maximum`. Gehe alle weiteren durch und setze `maximum` neu, wenn ein Element größer ist. Das Minimum geht analog mit `<`."
+    },
+    {
+     "q": "Wie berechnest du einen Durchschnitt mit Schleife?",
+     "a": "Summe aller Elemente in einer Variable aufbauen (`summe ← summe + zahl`), danach `summe / LÄNGE(zahlen)` rechnen. Vorher prüfen, dass die Liste nicht leer ist."
+    },
+    {
+     "q": "Wie funktioniert Bubble Sort?",
+     "a": "Benachbarte Elemente werden verglichen und vertauscht, wenn sie in falscher Reihenfolge stehen. Nach jedem Durchlauf ist das größte unsortierte Element am Ende angekommen."
+    },
+    {
+     "q": "Wie tauscht man zwei Werte im Pseudocode?",
+     "a": "Mit einer Hilfsvariable: `hilf ← a`, `a ← b`, `b ← hilf`. Ohne `hilf` würde ein Wert überschrieben und ginge verloren."
+    },
+    {
+     "q": "Was ist ein Algorithmus?",
+     "a": "Eine eindeutige, endliche Folge von Schritten, die ein Problem löst. Er ist unabhängig von der Programmiersprache und liefert bei gleicher Eingabe dasselbe Ergebnis."
+    },
+    {
+     "q": "Warum beginnt der Index eines Feldes bei 0?",
+     "a": "Der Index gibt den Abstand zum Anfang an, das erste Element hat Abstand 0. Ein Feld mit 5 Elementen hat die Indizes 0 bis 4, also bis `LÄNGE - 1`."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,316 @@
+{
+ "id": "u07",
+ "title": "Funktionen",
+ "icon": "🧩",
+ "goal": "Du baust eigene Funktionen mit def, gibst Ergebnisse mit return zurück und liest FUNKTION/RÜCKGABE im Pseudocode.",
+ "lessons": [
+  {
+   "id": "u07l1",
+   "title": "Funktionen bauen und aufrufen",
+   "minutes": 10,
+   "intro": "Im IT-Alltag machst du oft dasselbe mehrmals, zum Beispiel jedes Mal dieselbe Meldung ausgeben. Statt den Code zu kopieren, gibst du ihm **einen Namen**. Das ist eine **Funktion**: ein kleines Programm im Programm, das du jederzeit rufen kannst. Wie ein Rezept: einmal aufschreiben, beliebig oft kochen.\n\nMit `def` baust du die Funktion. Mit dem Namen und Klammern `()` rufst du sie auf. Der Code darunter ist **4 Leerzeichen eingerückt**.\n\nWichtig: `def` schreibt das Rezept nur auf. Gekocht wird erst beim **Aufruf**.\n\nIn Klammern können **Parameter** stehen. Das sind Platzhalter, die du beim Aufruf füllst.\n\nIm Pseudocode sieht das so aus:\n\n```pseudo\nFUNKTION begruessen(name)\n    AUSGABE \"Hallo\", name\nENDE FUNKTION\n```",
+   "example": {
+    "lang": "python",
+    "code": "def begruessen(name):\n    print(\"Hallo\", name)\n\nbegruessen(\"Anna\")\nbegruessen(\"Ben\")",
+    "output": "Hallo Anna\nHallo Ben",
+    "note": "Die Funktion steht einmal da und wird zweimal aufgerufen, jedes Mal mit einem anderen Namen."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "def melde():\n    print(\"Server läuft\")\n\nmelde()\nmelde()",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Server läuft\nServer läuft",
+      "Server läuft",
+      "Nichts"
+     ],
+     "answer": 0,
+     "explain": "Jeder Aufruf `melde()` führt den Code in der Funktion einmal aus. Zwei Aufrufe ergeben zwei Zeilen. Das `def` allein gibt nichts aus."
+    },
+    {
+     "type": "predict",
+     "code": "def melde():\n    print(\"Server läuft\")\n\nprint(\"Ende\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Ende",
+      "Server läuft\nEnde",
+      "Ende\nServer läuft"
+     ],
+     "answer": 0,
+     "explain": "Hier wird `melde()` nie aufgerufen. `def` schreibt das Rezept nur auf, gekocht wird erst beim Aufruf. Deshalb erscheint nur `Ende`."
+    },
+    {
+     "type": "predict",
+     "code": "def gruss(name):\n    print(\"Hallo\", name)\n\ngruss(\"Ben\")\ngruss(\"Mia\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Hallo Ben\nHallo Mia",
+      "Hallo name\nHallo name",
+      "Hallo Ben"
+     ],
+     "answer": 0,
+     "explain": "`name` ist ein Platzhalter. Beim ersten Aufruf steht darin `\"Ben\"`, beim zweiten `\"Mia\"`. Der Platzhalter wird also jedes Mal neu gefüllt."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll `Ping ok` ausgeben, gibt aber nichts aus. In welcher Zeile steckt der Fehler?",
+     "code": "def melde():\n    print(\"Ping ok\")\nmelde",
+     "line": 3,
+     "fix": "melde()",
+     "output": "Ping ok",
+     "explain": "Ohne Klammern wird die Funktion nur genannt, aber nicht ausgeführt. Erst `melde()` mit Klammern ruft sie auf."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge: Erst die Funktion bauen, dann Port 22 und danach Port 80 prüfen.",
+     "lines": [
+      "def port_pruefen(port):",
+      "    print(\"Prüfe Port\", port)",
+      "port_pruefen(22)",
+      "port_pruefen(80)"
+     ],
+     "output": "Prüfe Port 22\nPrüfe Port 80",
+     "explain": "Zuerst kommt `def` mit dem eingerückten Code. Eine Funktion muss bekannt sein, bevor du sie aufrufst. Danach kommen die Aufrufe in der Reihenfolge, in der die Ausgabe erscheinen soll."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe eine Funktion `ping_melden(host)`. Sie gibt `Ping an <host> erfolgreich` aus, zum Beispiel `Ping an 10.0.0.5 erfolgreich`. Rufe sie danach einmal mit `\"192.168.0.1\"` auf.",
+     "starter": "# Dein Code hier\n",
+     "solution": "def ping_melden(host):\n    print(\"Ping an\", host, \"erfolgreich\")\n\nping_melden(\"192.168.0.1\")\n",
+     "tests": [
+      {
+       "name": "Funktion ping_melden existiert",
+       "code": "assert callable(globals().get('ping_melden')), 'Es gibt noch keine Funktion ping_melden. Beginne mit def ping_melden(host):'"
+      },
+      {
+       "name": "Funktion gibt für jeden Host die richtige Meldung aus",
+       "code": "import io, contextlib\n_b = io.StringIO()\nwith contextlib.redirect_stdout(_b):\n    _r = ping_melden(\"10.0.0.5\")\n_o = _b.getvalue()\nassert 'Ping an 10.0.0.5 erfolgreich' in _o, 'ping_melden(\"10.0.0.5\") sollte \"Ping an 10.0.0.5 erfolgreich\" ausgeben, gibt aber aus: ' + repr(_o.strip())"
+      },
+      {
+       "name": "Funktion wurde mit 192.168.0.1 aufgerufen",
+       "code": "assert 'Ping an 192.168.0.1 erfolgreich' in __out__, 'Rufe die Funktion am Ende mit ping_melden(\"192.168.0.1\") auf.'"
+      }
+     ],
+     "hints": [
+      "Eine Funktion beginnt mit `def`, dann kommt der Name, dann der Parameter in Klammern und ein Doppelpunkt.",
+      "Der Rumpf ist eingerückt und enthält ein `print`. Der Parameter `host` steht dort wie eine Variable: `print(\"Ping an\", host, \"erfolgreich\")`.",
+      "```python\ndef ping_melden(host):\n    print(\"Ping an\", host, \"erfolgreich\")\n\nping_melden(\"192.168.0.1\")\n```"
+     ],
+     "explain": "Die Funktion kennt `host` nur als Platzhalter. Jeder Aufruf mit einer anderen Adresse gibt eine andere Meldung aus, ohne dass du Code kopierst."
+    }
+   ],
+   "merke": "`def name(parameter):` baut eine Funktion, `name(wert)` führt sie aus. Ohne Aufruf passiert nichts.",
+   "fehler": "Klammern beim Aufruf vergessen: `melde` statt `melde()` läuft ohne Fehlermeldung, tut aber nichts. Fehlt die Einrückung unter `def`, kommt `IndentationError: expected an indented block after function definition on line 1`."
+  },
+  {
+   "id": "u07l2",
+   "title": "return: Ergebnis zurückgeben",
+   "minutes": 12,
+   "intro": "Oft soll eine Funktion nicht nur etwas anzeigen, sondern ein **Ergebnis liefern**, mit dem du weiterrechnest, zum Beispiel einen Speicherwert umrechnen. Dafür gibt es `return`.\n\n- `print(x)` zeigt etwas auf dem Bildschirm. Danach ist der Wert für das Programm **weg**.\n- `return x` schickt den Wert **zurück an die Stelle des Aufrufs**. Dort kannst du ihn speichern oder weiterverwenden.\n\nDas ist der häufigste Anfängerfehler: `print` und `return` sehen ähnlich aus, tun aber etwas völlig anderes. Eine Funktion ohne `return` liefert `None` (also \"nichts\").\n\n```python\ndef verdoppeln(zahl):\n    return zahl * 2\n\nx = verdoppeln(4)\n```\n\nPseudocode: `RÜCKGABE zahl * 2`. Nach `return` endet die Funktion sofort.",
+   "example": {
+    "lang": "python",
+    "code": "def gb_in_mb(gb):\n    return gb * 1024\n\nmb = gb_in_mb(2)\nprint(mb)\nprint(gb_in_mb(3) + 1)",
+    "output": "2048\n3073",
+    "note": "Das Ergebnis lässt sich speichern (`mb`) oder direkt weiterrechnen (`+ 1`)."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "FUNKTION verdoppeln(zahl)\n    RÜCKGABE zahl * 2\nENDE FUNKTION\n\nergebnis ← verdoppeln(5)\nAUSGABE ergebnis",
+     "check_python": "def verdoppeln(zahl):\n    return zahl * 2\n\nergebnis = verdoppeln(5)\nprint(ergebnis)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "10",
+      "5",
+      "ergebnis"
+     ],
+     "answer": 0,
+     "explain": "`verdoppeln(5)` rechnet 5 * 2 und gibt 10 zurück. Dieser Wert landet in `ergebnis`. `AUSGABE ergebnis` zeigt den Inhalt der Variablen, nicht ihren Namen."
+    },
+    {
+     "type": "predict",
+     "code": "def verdoppeln(zahl):\n    print(zahl * 2)\n\nergebnis = verdoppeln(5)\nprint(ergebnis)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "10\nNone",
+      "10",
+      "10\n10"
+     ],
+     "answer": 0,
+     "explain": "Die Funktion zeigt 10 nur an (erste Zeile). Sie hat kein `return`, also liefert sie nichts zurück. `ergebnis` enthält deshalb `None`, und das gibt die letzte Zeile aus."
+    },
+    {
+     "type": "quiz",
+     "question": "Was ist der Unterschied zwischen `return` und `print` in einer Funktion?",
+     "choices": [
+      "`return` gibt den Wert zurück, `print` zeigt ihn nur an.",
+      "Es gibt keinen Unterschied, `return` ist nur die Kurzform von `print`.",
+      "`return` zeigt den Wert auf dem Bildschirm an, `print` speichert ihn.",
+      "`print` gibt den Wert an den Aufrufer zurück, `return` beendet das Programm."
+     ],
+     "answer": 0,
+     "explain": "Mit `return` bekommst du einen Wert, den du in eine Variable packen oder in Rechnungen nutzen kannst. `print` ist nur für die Anzeige gedacht. Wenn du das Ergebnis später brauchst, nimm `return`."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll `2049` ausgeben, stürzt aber mit einem Fehler ab. In welcher Zeile steckt der Fehler?",
+     "code": "def gb_zu_mb(gb):\n    print(gb * 1024)\n\nmb = gb_zu_mb(2)\nprint(mb + 1)",
+     "line": 2,
+     "fix": "    return gb * 1024",
+     "output": "2049",
+     "explain": "Die Funktion liefert wegen `print` nichts zurück, also ist `mb` gleich `None`. Dann scheitert `None + 1` mit einem `TypeError`. Mit `return` bekommt `mb` den Wert 2048."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit die Funktion das Quadrat von 4 zurückgibt und das Ergebnis `16` ausgegeben wird.",
+     "lines": [
+      "def quadrat(zahl):",
+      "    return zahl * zahl",
+      "ergebnis = quadrat(4)",
+      "print(ergebnis)"
+     ],
+     "distractors": [
+      "    print(zahl * zahl)"
+     ],
+     "output": "16",
+     "explain": "Die Funktion kommt zuerst. Dann speicherst du ihr Ergebnis in `ergebnis` und gibst es aus. Die Zeile mit `print` in der Funktion gehört nicht dazu: Dann hätte die Funktion kein `return`, und `ergebnis` wäre `None`."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe eine Funktion `ist_gerade(zahl)`. Sie soll mit `return` `True` zurückgeben, wenn die Zahl gerade ist, sonst `False`. Sie soll nichts ausgeben.",
+     "starter": "def ist_gerade(zahl):\n    # Dein Code hier\n    pass\n",
+     "solution": "def ist_gerade(zahl):\n    return zahl % 2 == 0\n",
+     "tests": [
+      {
+       "name": "ist_gerade(4) ist True",
+       "code": "assert ist_gerade(4) is True, 'ist_gerade(4) sollte True zurückgeben, liefert aber ' + repr(ist_gerade(4)) + '. Hast du return benutzt?'"
+      },
+      {
+       "name": "ist_gerade(7) ist False",
+       "code": "assert ist_gerade(7) is False, 'ist_gerade(7) sollte False zurückgeben, liefert aber ' + repr(ist_gerade(7))"
+      },
+      {
+       "name": "ist_gerade(0) ist True",
+       "code": "assert ist_gerade(0) is True, 'ist_gerade(0) sollte True zurückgeben, denn 0 ist gerade.'"
+      }
+     ],
+     "hints": [
+      "Eine Zahl ist gerade, wenn bei der Teilung durch 2 kein Rest bleibt. Den Rest liefert der Operator `%`.",
+      "Der Vergleich `zahl % 2 == 0` ergibt schon `True` oder `False`. Du musst nur noch dieses Ergebnis zurückgeben.",
+      "```python\ndef ist_gerade(zahl):\n    return zahl % 2 == 0\n```"
+     ],
+     "explain": "Der Vergleich liefert selbst einen Wahrheitswert. `return` reicht ihn weiter. So kannst du später schreiben `if ist_gerade(8):`."
+    }
+   ],
+   "merke": "`print` zeigt einen Wert an, `return` gibt ihn zurück. Wenn du mit dem Ergebnis weiterarbeiten willst, brauchst du `return`.",
+   "fehler": "`print` statt `return` in der Funktion: Die Variable enthält danach `None`, und bei Rechnungen kommt `TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'`."
+  },
+  {
+   "id": "u07l3",
+   "title": "Mehrere Parameter, Standardwerte und lokale Variablen",
+   "minutes": 12,
+   "intro": "Funktionen brauchen oft **mehr als einen Wert**, zum Beispiel Gesamtspeicher und belegten Speicher. Du trennst die Parameter mit Komma. Beim Aufruf gilt die **Reihenfolge**: Der erste Wert geht an den ersten Parameter.\n\nEin **Standardwert** macht einen Parameter freiwillig: `def f(a, b=10)`. Gibst du `b` nicht an, gilt 10.\n\nVariablen, die du **in** einer Funktion anlegst, sind **lokal**. Sie leben nur dort und sind nach dem Ende weg, wie ein Notizzettel, den man am Ende wegwirft. Von außen siehst du nur, was du mit `return` zurückgibst.\n\n```python\ndef frei(gesamt, belegt):\n    rest = gesamt - belegt\n    return rest\n```",
+   "example": {
+    "lang": "python",
+    "code": "def frei(gesamt, belegt):\n    rest = gesamt - belegt\n    return rest\n\nprint(frei(500, 120))",
+    "output": "380",
+    "note": "`rest` ist lokal. Von außen kommt nur der zurückgegebene Wert an."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "def differenz(a, b):\n    return a - b\n\nprint(differenz(10, 3))",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "7",
+      "-7",
+      "13"
+     ],
+     "answer": 0,
+     "explain": "Die Werte werden der Reihe nach verteilt: `a` ist 10 und `b` ist 3. Gerechnet wird 10 - 3. Bei Minus ist die Reihenfolge wichtig."
+    },
+    {
+     "type": "predict",
+     "code": "def begruessen(name, gruss=\"Hallo\"):\n    print(gruss, name)\n\nbegruessen(\"Anna\")\nbegruessen(\"Ben\", \"Moin\")",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "Hallo Anna\nMoin Ben",
+      "Hallo Anna\nHallo Ben",
+      "Hallo Anna\nBen Moin"
+     ],
+     "answer": 0,
+     "explain": "Beim ersten Aufruf fehlt `gruss`, deshalb gilt der Standardwert `\"Hallo\"`. Beim zweiten Aufruf überschreibt `\"Moin\"` den Standardwert. In `print` steht `gruss` vor `name`, deshalb erscheint erst der Gruß."
+    },
+    {
+     "type": "predict",
+     "code": "def addiere(a, b):\n    summe = a + b\n    return summe\n\naddiere(2, 3)\nprint(summe)",
+     "question": "Was passiert beim Ausführen?",
+     "choices": [
+      "5",
+      "NameError (Fehler)",
+      "None"
+     ],
+     "answer": 1,
+     "expects_error": true,
+     "explain": "`summe` ist eine lokale Variable und existiert nur während `addiere` läuft. Außerhalb kennt Python den Namen nicht: `NameError: name 'summe' is not defined`. Das Ergebnis holst du dir mit `return` heraus und speicherst es, zum Beispiel `x = addiere(2, 3)`."
+    },
+    {
+     "type": "fill",
+     "prompt": "Ergänze den Standardwert, damit `potenz(5)` das Quadrat von 5 berechnet und `potenz(5, 3)` die dritte Potenz.",
+     "code": "def potenz(basis, hoch=___):\n    return basis ** hoch\n\nprint(potenz(5))\nprint(potenz(5, 3))",
+     "answers": [
+      [
+       "2"
+      ]
+     ],
+     "output": "25\n125",
+     "explain": "Ohne zweiten Wert gilt der Standardwert 2, also 5 ** 2 = 25. Mit `3` wird er überschrieben: 5 ** 3 = 125."
+    },
+    {
+     "type": "parsons",
+     "lang": "pseudo",
+     "prompt": "Bring die Pseudocode-Zeilen in die richtige Reihenfolge: Eine Funktion addiert zwei Zahlen, danach wird das Ergebnis für 2 und 3 ausgegeben.",
+     "lines": [
+      "FUNKTION addiere(a, b)",
+      "    RÜCKGABE a + b",
+      "ENDE FUNKTION",
+      "AUSGABE addiere(2, 3)"
+     ],
+     "check_python": "def addiere(a, b):\n    return a + b\n\nprint(addiere(2, 3))",
+     "output": "5",
+     "explain": "Im Pseudocode steht `RÜCKGABE` im Rumpf, eingerückt zwischen `FUNKTION` und `ENDE FUNKTION`. Der Aufruf kommt erst nach `ENDE FUNKTION`, wenn die Funktion fertig definiert ist."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe eine Funktion `rabatt_preis(preis, rabatt=10)`. `rabatt` ist ein Prozentwert. Berechne in einer lokalen Variable `abzug` den Rabattbetrag mit `preis * rabatt // 100` und gib mit `return` den Preis minus `abzug` zurück.",
+     "starter": "def rabatt_preis(preis, rabatt=10):\n    # Dein Code hier\n    pass\n",
+     "solution": "def rabatt_preis(preis, rabatt=10):\n    abzug = preis * rabatt // 100\n    return preis - abzug\n",
+     "tests": [
+      {
+       "name": "Standardrabatt 10 Prozent: 200 wird 180",
+       "code": "assert rabatt_preis(200) == 180, 'rabatt_preis(200) sollte 180 sein, ist aber ' + repr(rabatt_preis(200)) + '. Steht rabatt=10 in der Klammer und benutzt du return?'"
+      },
+      {
+       "name": "Eigener Rabatt: 200 mit 50 Prozent wird 100",
+       "code": "assert rabatt_preis(200, 50) == 100, 'rabatt_preis(200, 50) sollte 100 sein, ist aber ' + repr(rabatt_preis(200, 50))"
+      },
+      {
+       "name": "80 mit 25 Prozent wird 60",
+       "code": "assert rabatt_preis(80, 25) == 60, 'rabatt_preis(80, 25) sollte 60 sein, ist aber ' + repr(rabatt_preis(80, 25))"
+      }
+     ],
+     "hints": [
+      "Die Kopfzeile mit `rabatt=10` steht schon da. Fehlt noch der Rumpf: erst `abzug` ausrechnen, dann das Ergebnis zurückgeben.",
+      "`abzug = preis * rabatt // 100` rechnet den Rabatt in Euro aus. Der neue Preis ist `preis - abzug`.",
+      "```python\ndef rabatt_preis(preis, rabatt=10):\n    abzug = preis * rabatt // 100\n    return preis - abzug\n```"
+     ],
+     "explain": "`abzug` ist nur ein Zwischenschritt innerhalb der Funktion (lokal). Nach außen kommt der Preis über `return`. Der Standardwert sorgt dafür, dass `rabatt_preis(200)` ohne zweiten Wert funktioniert."
+    }
+   ],
+   "merke": "Parameter werden der Reihe nach gefüllt, Standardwerte gelten nur, wenn nichts übergeben wird, und lokale Variablen gibt es nur innerhalb der Funktion.",
+   "fehler": "Eine lokale Variable außerhalb benutzen: `NameError: name 'summe' is not defined`. Zu wenige Werte beim Aufruf: `TypeError: differenz() missing 1 required positional argument: 'b'`."
+  }
+ ]
+}

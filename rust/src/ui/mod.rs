@@ -1,0 +1,238 @@
+//! Oberflaeche (Leptos). Drei flache Bereiche: Berichtsheft, Notizen, Lernen.
+
+pub mod learn;
+pub mod notes;
+pub mod settings;
+pub mod setup;
+pub mod week;
+pub mod widgets;
+
+use crate::state::*;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
+
+pub fn apply_theme() {
+    let t = crate::util::ls_get(THEME_KEY).unwrap_or_else(|| "auto".into());
+    if let Some(el) = crate::util::document().document_element() {
+        let _ = el.set_attribute("data-theme", &t);
+    }
+}
+
+#[component]
+pub fn App() -> impl IntoView {
+    let ctx = Ctx::new();
+    provide_context(ctx);
+    apply_theme();
+    ctx.boot();
+    install_global_handlers(ctx);
+
+    view! {
+        {move || match ctx.phase.get() {
+            Phase::Boot => view! {
+                <div class="boot"><div class="spinner"></div><p>"Cockpit startet …"</p></div>
+            }.into_any(),
+            Phase::Setup(msg) => view! { <setup::Setup msg=msg/> }.into_any(),
+            Phase::Offline => view! { <OfflineScreen/> }.into_any(),
+            Phase::Ready => view! { <Shell/> }.into_any(),
+        }}
+        <Toasts/>
+    }
+}
+
+/// Start ohne Verbindung: alle 15 Sekunden und beim Wieder-online neu versuchen.
+#[component]
+fn OfflineScreen() -> impl IntoView {
+    let ctx = use_context::<Ctx>().expect("ctx");
+    let handle = set_interval_with_handle(move || ctx.retry_connect(), std::time::Duration::from_secs(15)).ok();
+    on_cleanup(move || {
+        if let Some(h) = handle {
+            h.clear();
+        }
+    });
+    view! {
+        <div class="setup">
+            <div class="card setup-card">
+                <h1>"Keine Verbindung zu GitHub"</h1>
+                <p>"Prüf dein Internet. Das Cockpit versucht es alle paar Sekunden von selbst."</p>
+                <p class="muted small">"Einträge, die noch nicht hochgeladen waren, sind in diesem Browser gespeichert und gehen nicht verloren."</p>
+                <div class="row">
+                    <button class="btn primary" on:click=move |_| ctx.retry_connect()>"Nochmal versuchen"</button>
+                    <button class="btn" on:click=move |_| ctx.phase.set(Phase::Setup(String::new()))>"Repository oder Token ändern"</button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+/// Zurueck ins Fenster: neue Staende anderer Geraete holen. Strg+V: Bild hochladen.
+fn install_global_handlers(ctx: Ctx) {
+    let last = std::rc::Rc::new(std::cell::Cell::new(crate::util::now_ms()));
+    let vis = Closure::<dyn FnMut()>::new(move || {
+        let doc = crate::util::document();
+        if doc.visibility_state() == web_sys::VisibilityState::Visible
+            && ctx.phase.get_untracked() == Phase::Ready
+            && crate::util::now_ms() - last.get() > 60_000.0
+        {
+            last.set(crate::util::now_ms());
+            spawn_local(async move { ctx.refresh().await });
+        }
+    });
+    let _ = crate::util::document().add_event_listener_with_callback("visibilitychange", vis.as_ref().unchecked_ref());
+    vis.forget();
+
+    let online = Closure::<dyn FnMut()>::new(move || match ctx.phase.get_untracked() {
+        Phase::Ready => ctx.schedule_save(500),
+        Phase::Offline => ctx.retry_connect(),
+        _ => {}
+    });
+    let _ = crate::util::window().add_event_listener_with_callback("online", online.as_ref().unchecked_ref());
+    online.forget();
+
+    // Vor dem Schliessen warnen, solange etwas nicht hochgeladen ist
+    let before = Closure::<dyn FnMut(web_sys::Event)>::new(move |ev: web_sys::Event| {
+        let dirty = ctx.weeks.with_untracked(|m| m.values().any(|s| s.dirty)) || ctx.shared_dirty.get_untracked() || notes::has_unsaved();
+        if dirty && !ctx.demo.get_untracked() {
+            ev.prevent_default();
+            let _ = js_sys::Reflect::set(&ev, &JsValue::from_str("returnValue"), &JsValue::from_str(""));
+        }
+    });
+    let _ = crate::util::window().add_event_listener_with_callback("beforeunload", before.as_ref().unchecked_ref());
+    before.forget();
+
+    let paste = Closure::<dyn FnMut(web_sys::ClipboardEvent)>::new(move |ev: web_sys::ClipboardEvent| {
+        if ctx.phase.get_untracked() != Phase::Ready {
+            return;
+        }
+        // In Eingabefeldern entscheidet das Feld selbst (Notiz-Editor)
+        if let Some(t) = ev.target() {
+            if let Ok(el) = t.dyn_into::<web_sys::Element>() {
+                let tag = el.tag_name().to_lowercase();
+                if tag == "input" || tag == "textarea" {
+                    return;
+                }
+            }
+        }
+        if let Some(file) = widgets::clipboard_image(&ev) {
+            ev.prevent_default();
+            spawn_local(async move {
+                if let Some(path) = notes::upload_file(ctx, file, "04_Assets_Screenshots", Some("screenshot")).await {
+                    ctx.toast("success", "Screenshot hochgeladen. Du findest ihn unter Notizen → Bilder.");
+                    notes::open_path(path);
+                    ctx.tab.set(Tab::Notizen);
+                }
+            });
+        }
+    });
+    let _ = crate::util::document().add_event_listener_with_callback("paste", paste.as_ref().unchecked_ref());
+    paste.forget();
+}
+
+#[component]
+fn Shell() -> impl IntoView {
+    let ctx = ctx();
+    let tab_btn = move |tab: Tab, icon: &'static str, label: &'static str| {
+        view! {
+            <button
+                class="tab"
+                class:active=move || ctx.tab.get() == tab
+                on:click=move |_| ctx.tab.set(tab)
+            >
+                <span class="tab-icon">{icon}</span>
+                <span class="tab-label">{label}</span>
+            </button>
+        }
+    };
+    view! {
+        <header class="top">
+            <div class="brand">
+                <img src="app.ico" alt="" class="logo"/>
+                <span class="brand-name">"Ausbildungs-Cockpit"</span>
+            </div>
+            <nav class="tabs">
+                {tab_btn(Tab::Woche, "📒", "Berichtsheft")}
+                {tab_btn(Tab::Notizen, "🗒️", "Notizen")}
+                {tab_btn(Tab::Lernen, "🧠", "Lernen")}
+            </nav>
+            <div class="top-right">
+                <SyncBadge/>
+                {move || ctx.update_tag.get().map(|t| view! {
+                    <button class="btn small accent" on:click=move |_| ctx.settings_open.set(true)>
+                        "Update " {t.trim_start_matches('v').to_string()}
+                    </button>
+                })}
+                <button class="icon-btn" title="Einstellungen" aria-label="Einstellungen" on:click=move |_| ctx.settings_open.set(true)>"⚙️"</button>
+            </div>
+        </header>
+        <Show when=move || ctx.demo.get()>
+            <div class="demo-bar">
+                "Demo: Alles bleibt nur in deinem Browser. Eigenes Cockpit? "
+                <a href="https://github.com/n-sig/ausbildungs-cockpit#readme" target="_blank" rel="noopener">"So richtest du es ein"</a>
+                " · "
+                <button class="linklike" on:click=move |_| { ctx.start_demo(true); ctx.toast("info", "Demo zurückgesetzt."); }>"Demo zurücksetzen"</button>
+            </div>
+        </Show>
+        <main class="main">
+            <div class="view" style:display=move || if ctx.tab.get() == Tab::Woche { "" } else { "none" }>
+                <week::WeekView/>
+            </div>
+            <div class="view" style:display=move || if ctx.tab.get() == Tab::Notizen { "" } else { "none" }>
+                <notes::NotesView/>
+            </div>
+            <div class="view" style:display=move || if ctx.tab.get() == Tab::Lernen { "" } else { "none" }>
+                <learn::LearnView/>
+            </div>
+        </main>
+        <footer class="foot">
+            "Ausbildungs-Cockpit " {APP_VERSION} " · in Rust geschrieben 🦀 · "
+            <span class="muted">{move || ctx.repo.get()}</span>
+        </footer>
+        <Show when=move || ctx.settings_open.get()>
+            <settings::Settings/>
+        </Show>
+    }
+}
+
+#[component]
+fn SyncBadge() -> impl IntoView {
+    let ctx = ctx();
+    let retry = move |_| {
+        ctx.schedule_save(10);
+        spawn_local(async move { ctx.refresh().await });
+    };
+    view! {
+        {move || {
+            let (cls, txt, title) = match ctx.sync.get() {
+                SyncState::Ok => ("sync ok", "Gespeichert ✓".to_string(), "Alles liegt in deinem GitHub-Repository.".to_string()),
+                SyncState::Saving => ("sync busy", "Speichert …".to_string(), String::new()),
+                SyncState::Pending => ("sync busy", "Ungespeichert …".to_string(), "Wird gleich hochgeladen.".to_string()),
+                SyncState::Offline => ("sync warn", "Offline – wird nachgeholt".to_string(), "Deine Änderungen sind im Browser gesichert und werden hochgeladen, sobald GitHub erreichbar ist.".to_string()),
+                SyncState::Error(e) => ("sync err", "Nicht gespeichert".to_string(), e),
+            };
+            let txt = if ctx.demo.get() { "Demo – nur im Browser".to_string() } else { txt };
+            view! { <button class=cls title=title on:click=retry>{txt}</button> }
+        }}
+    }
+}
+
+#[component]
+fn Toasts() -> impl IntoView {
+    let ctx = ctx();
+    view! {
+        <div class="toasts" role="status" aria-live="polite">
+            <For
+                each=move || ctx.toasts.get()
+                key=|t| t.id
+                children=move |t| {
+                    let id = t.id;
+                    view! {
+                        <div class=format!("toast {}", t.kind) on:click=move |_| ctx.toasts.update(|v| v.retain(|x| x.id != id))>
+                            {t.text.clone()}
+                        </div>
+                    }
+                }
+            />
+        </div>
+    }
+}

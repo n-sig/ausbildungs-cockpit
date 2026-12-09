@@ -1,0 +1,340 @@
+{
+ "id": "u09",
+ "title": "Algorithmen für die Prüfung (AP1)",
+ "icon": "🎯",
+ "goal": "Du verfolgst Programme per Schreibtischtest, suchst Werte, findest Maximum und Minimum, verstehst Bubble Sort und übersetzt Pseudocode in Python.",
+ "lessons": [
+  {
+   "id": "u09l1",
+   "title": "Schreibtischtest",
+   "minutes": 10,
+   "intro": "In der Prüfung musst du oft sagen, was ein Programm ausgibt – ohne einen Computer. Dafür machst du einen **Schreibtischtest**: Du gehst den Code Zeile für Zeile durch wie der Computer und schreibst dir auf, welchen Wert jede Variable gerade hat.\n\nTipp: Mach dir eine kleine Tabelle. Eine Spalte pro Variable, eine Zeile pro **Durchlauf** (= eine Runde der Schleife). Ändere immer nur den Wert, den die Zeile wirklich ändert.\n\nBeispiel: Das Programm unten zählt `1 + 2 + 3` zusammen. Der Test sieht so aus:\n\n- Start: `summe = 0`\n- Durchlauf 1: `i = 1`, `summe = 1`\n- Durchlauf 2: `i = 2`, `summe = 3`\n- Durchlauf 3: `i = 3`, `summe = 6`\n\nIm Pseudocode sieht das genauso aus, nur mit `←` statt `=`.",
+   "example": {
+    "lang": "python",
+    "code": "summe = 0\nfor i in range(1, 4):\n    summe = summe + i\n    print(i, summe)",
+    "output": "1 1\n2 3\n3 6",
+    "note": "Jede Ausgabezeile ist eine Zeile deiner Schreibtischtest-Tabelle."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "zahl = 1\nfor i in range(3):\n    zahl = zahl * 2\nprint(zahl)",
+     "question": "Was gibt das Programm aus? Tipp: Welchen Wert hat zahl nach jedem der 3 Durchläufe?",
+     "choices": [
+      "8",
+      "6",
+      "2",
+      "16"
+     ],
+     "answer": 0,
+     "explain": "Start: 1. Nach Durchlauf 1 ist zahl = 2, nach Durchlauf 2 ist zahl = 4, nach Durchlauf 3 ist zahl = 8. range(3) bedeutet genau 3 Runden, nicht 4."
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "x ← 20\nzaehler ← 0\nSOLANGE x > 3 TUE\n    x ← x - 6\n    zaehler ← zaehler + 1\nENDE SOLANGE\nAUSGABE x, zaehler",
+     "check_python": "x = 20\nzaehler = 0\nwhile x > 3:\n    x = x - 6\n    zaehler = zaehler + 1\nprint(x, zaehler)",
+     "question": "Was gibt der Pseudocode aus (erst x, dann zaehler)?",
+     "choices": [
+      "2 3",
+      "8 2",
+      "2 4",
+      "-4 4"
+     ],
+     "answer": 0,
+     "explain": "Vor jeder Runde wird die Bedingung geprüft. x: 20, dann 14, 8, 2. Bei x = 2 ist 2 > 3 falsch, die Schleife stoppt. Es gab 3 Runden, also zaehler = 3."
+    },
+    {
+     "type": "quiz",
+     "question": "Was schreibst du in einen Schreibtischtest?",
+     "choices": [
+      "Für jeden Durchlauf die aktuellen Werte der Variablen",
+      "Nur das Endergebnis, den Rest rechnet man im Kopf",
+      "Den Code noch einmal in anderen Worten",
+      "Nur die Variablen, die sich nie ändern"
+     ],
+     "answer": 0,
+     "explain": "Der Trick ist, jeden Durchlauf einzeln festzuhalten. Wer nur das Endergebnis raten will, verrechnet sich schnell. Die Tabelle zeigt dir auch, wo ein Fehler im Programm steckt."
+    },
+    {
+     "type": "fill",
+     "prompt": "Zwei Werte vertauscht man klassisch mit einer Hilfsvariablen (so liest du es auch im Pseudocode). Welche Variable muss in die Lücke, damit b am Ende den alten Wert von a hat?",
+     "code": "a = 3\nb = 8\nhilf = a\na = b\nb = ___\nprint(a, b)",
+     "answers": [
+      [
+       "hilf"
+      ]
+     ],
+     "output": "8 3",
+     "explain": "Schreibtischtest: Nach hilf = a ist hilf = 3. Nach a = b ist a = 8. Der alte Wert von a (3) steckt nur noch in hilf. Würdest du b = a schreiben, bekämen beide die 8."
+    },
+    {
+     "type": "parsons",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit 7 ausgegeben wird.",
+     "lines": [
+      "x = 5",
+      "x = x * 2",
+      "x = x - 3",
+      "print(x)"
+     ],
+     "output": "7",
+     "explain": "Erst 5, dann mal 2 = 10, dann minus 3 = 7. Vertauschst du die mittleren Zeilen, kommt (5 - 3) * 2 = 4 heraus. Die Reihenfolge der Zeilen ändert das Ergebnis."
+    },
+    {
+     "type": "write",
+     "prompt": "Berechne mit einer for-Schleife die Summe der Zahlen 1 bis 5. Gib in jeder Runde die aktuelle summe aus. Am Ende soll die Variable summe den Wert 15 haben.",
+     "starter": "summe = 0\n# Dein Code hier\n",
+     "solution": "summe = 0\nfor i in range(1, 6):\n    summe = summe + i\n    print(summe)\n",
+     "tests": [
+      {
+       "name": "summe ist am Ende 15",
+       "code": "assert summe == 15, 'Am Ende sollte summe 15 sein, bei dir ist es ' + str(summe)"
+      },
+      {
+       "name": "Jede Runde wird ausgegeben (1, 3, 6, 10, 15)",
+       "code": "assert __out__.split() == ['1', '3', '6', '10', '15'], 'Erwartet: 1, 3, 6, 10, 15 (jeweils in einer Zeile). Gib die summe in jeder Runde aus, nach dem Addieren.'"
+      }
+     ],
+     "hints": [
+      "Du brauchst eine Schleife, die i nacheinander die Werte 1, 2, 3, 4, 5 gibt. Denk daran: Bei range ist das Ende nicht dabei.",
+      "range(1, 6) liefert 1 bis 5. Im Schleifenkörper addierst du i zu summe und gibst summe aus.",
+      "for i in range(1, 6):\n    summe = summe + i\n    print(summe)"
+     ],
+     "explain": "Genau der Ablauf aus deinem Schreibtischtest: summe wird 1, 3, 6, 10, 15. Wenn du die Zahlen vorher aufgeschrieben hast, siehst du sofort, ob dein Programm stimmt."
+    }
+   ],
+   "merke": "Schreibtischtest: Pro Durchlauf eine Tabellenzeile, und ändere nur die Variablen, die die Zeile wirklich ändert.",
+   "fehler": "Typischer Fehler: Eine Runde zu viel oder zu wenig zählen, weil range(1, 4) nur 1, 2, 3 liefert (Ende ist nicht dabei). Schreib die Werte von i einzeln auf, dann siehst du es."
+  },
+  {
+   "id": "u09l2",
+   "title": "Suchen, Maximum und Minimum",
+   "minutes": 12,
+   "intro": "Ob ein Port offen ist, welcher Ping am höchsten war oder ob ein Benutzer in einer Liste steht: Das sind alles Suchaufgaben. Die **lineare Suche** prüft die Elemente der Reihe nach, bis sie das gesuchte findet.\n\nFür das **Maximum** (größter Wert) merkst du dir den bisher größten Wert in einer Variablen. Startwert ist das **erste Element** der Liste, nicht 0. Dann vergleichst du jedes weitere Element damit. Für das **Minimum** drehst du das Vergleichszeichen um.\n\nIm Pseudocode:\n\n```pseudo\nmaximum ← zahlen[0]\nFÜR i VON 1 BIS LÄNGE(zahlen) - 1 TUE\n    WENN zahlen[i] > maximum DANN\n        maximum ← zahlen[i]\n    ENDE WENN\nENDE FÜR\n```",
+   "example": {
+    "lang": "python",
+    "code": "ports = [22, 80, 443]\ngesucht = 80\nfor i in range(len(ports)):\n    if ports[i] == gesucht:\n        print(\"gefunden an Index\", i)",
+    "output": "gefunden an Index 1",
+    "note": "Der Index zählt ab 0: Die 22 hat Index 0, die 80 hat Index 1."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "ports = [22, 80, 443, 3389]\ngesucht = 443\nposition = -1\nfor i in range(len(ports)):\n    if ports[i] == gesucht:\n        position = i\nprint(position)",
+     "question": "Was gibt das Programm aus?",
+     "choices": [
+      "2",
+      "3",
+      "-1",
+      "443"
+     ],
+     "answer": 0,
+     "explain": "Die 443 steht an dritter Stelle, aber der Index zählt ab 0: 22 = 0, 80 = 1, 443 = 2. Der Startwert -1 bedeutet nur nicht gefunden und wird hier überschrieben."
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "zahlen ← [4, 9, 2, 7]\nmaximum ← zahlen[0]\nFÜR i VON 1 BIS LÄNGE(zahlen) - 1 TUE\n    WENN zahlen[i] > maximum DANN\n        maximum ← zahlen[i]\n    ENDE WENN\nENDE FÜR\nAUSGABE maximum",
+     "check_python": "zahlen = [4, 9, 2, 7]\nmaximum = zahlen[0]\nfor i in range(1, len(zahlen)):\n    if zahlen[i] > maximum:\n        maximum = zahlen[i]\nprint(maximum)",
+     "question": "Was gibt der Pseudocode aus?",
+     "choices": [
+      "9",
+      "4",
+      "7",
+      "22"
+     ],
+     "answer": 0,
+     "explain": "maximum startet bei 4. Dann: 9 > 4, also maximum = 9. 2 > 9 stimmt nicht. 7 > 9 stimmt nicht. Am Ende bleibt 9. Die 4 wäre nur das Ergebnis, wenn nie ein größerer Wert käme."
+    },
+    {
+     "type": "quiz",
+     "question": "Du suchst den kleinsten Ping in der Liste [23, 41, 18, 30] und setzt zu Beginn kleinster = 0. Was passiert?",
+     "choices": [
+      "Das Ergebnis ist 0, obwohl 0 gar nicht in der Liste steht",
+      "Das Ergebnis ist 18, die Schleife findet es trotzdem",
+      "Python meldet einen Fehler wegen der 0",
+      "Das Ergebnis ist 23, weil es das erste Element ist"
+     ],
+     "answer": 0,
+     "explain": "Kein Ping ist kleiner als 0, deshalb wird kleinster nie ersetzt und bleibt 0. Der Startwert muss ein echter Wert aus der Liste sein: kleinster = pings[0]."
+    },
+    {
+     "type": "bug",
+     "prompt": "Das Programm soll das Maximum (hier 9) ausgeben, gibt aber etwas anderes aus. In welcher Zeile steckt der Fehler?",
+     "code": "zahlen = [4, 9, 2, 7]\nmaximum = zahlen[0]\nfor zahl in zahlen:\n    if zahl < maximum:\n        maximum = zahl\nprint(maximum)",
+     "line": 4,
+     "fix": "    if zahl > maximum:",
+     "output": "9",
+     "explain": "Mit < sucht das Programm den kleinsten Wert und gibt 2 aus. Für das Maximum brauchst du >: Ersetze maximum nur, wenn der neue Wert größer ist."
+    },
+    {
+     "type": "parsons",
+     "lang": "pseudo",
+     "prompt": "Bring die Zeilen in die richtige Reihenfolge, damit das Maximum 8 ausgegeben wird.",
+     "lines": [
+      "zahlen ← [3, 8, 5]",
+      "maximum ← zahlen[0]",
+      "FÜR i VON 1 BIS LÄNGE(zahlen) - 1 TUE",
+      "    WENN zahlen[i] > maximum DANN",
+      "        maximum ← zahlen[i]",
+      "    ENDE WENN",
+      "ENDE FÜR",
+      "AUSGABE maximum"
+     ],
+     "check_python": "zahlen = [3, 8, 5]\nmaximum = zahlen[0]\nfor i in range(1, len(zahlen)):\n    if zahlen[i] > maximum:\n        maximum = zahlen[i]\nprint(maximum)",
+     "output": "8",
+     "explain": "Zuerst die Liste, dann der Startwert aus der Liste. Dann die Schleife mit der WENN-Prüfung darin. Die Ausgabe kommt erst nach ENDE FÜR, sonst würde jede Runde etwas ausgegeben."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe eine Funktion finde(liste, gesucht). Sie gibt den Index des ersten Treffers zurück. Steht gesucht nicht in der Liste, gibt sie -1 zurück.",
+     "starter": "def finde(liste, gesucht):\n    for i in range(len(liste)):\n        pass  # Dein Code hier: ist liste[i] der gesuchte Wert?\n    return -1\n",
+     "solution": "def finde(liste, gesucht):\n    for i in range(len(liste)):\n        if liste[i] == gesucht:\n            return i\n    return -1\n",
+     "tests": [
+      {
+       "name": "finde([5, 8, 2], 8) gibt 1 zurück",
+       "code": "assert finde([5, 8, 2], 8) == 1, 'finde([5, 8, 2], 8) sollte 1 sein (Index ab 0), ist aber ' + str(finde([5, 8, 2], 8))"
+      },
+      {
+       "name": "Nicht gefunden gibt -1 zurück",
+       "code": "assert finde([5, 8, 2], 9) == -1, 'Wenn der Wert nicht in der Liste steht, soll -1 zurückkommen'"
+      },
+      {
+       "name": "Erster Treffer zählt",
+       "code": "assert finde([7, 3, 7], 7) == 0, 'Bei mehreren Treffern soll der erste Index (0) zurückkommen'"
+      },
+      {
+       "name": "Leere Liste",
+       "code": "assert finde([], 1) == -1, 'Bei einer leeren Liste soll -1 zurückkommen'"
+      }
+     ],
+     "hints": [
+      "Die Schleife läuft schon. Frag dich in jeder Runde: Ist liste[i] gleich gesucht?",
+      "Wenn ja, gib sofort den Index i zurück. Mit return verlässt du die Funktion, die Schleife endet dann auch.",
+      "if liste[i] == gesucht:\n    return i"
+     ],
+     "explain": "Das return -1 steht nach der Schleife (eine Ebene weiter links): Es wird nur erreicht, wenn die Schleife nichts gefunden hat. Das ist die lineare Suche."
+    }
+   ],
+   "merke": "Maximum und Minimum starten immer mit dem ersten Element der Liste, nie mit 0.",
+   "fehler": "Typischer Fehler: return -1 steht innerhalb der Schleife. Dann endet die Suche schon nach dem ersten Element und es kommt fast immer -1 zurück. Das return -1 gehört hinter die Schleife."
+  },
+  {
+   "id": "u09l3",
+   "title": "Bubble Sort und Pseudocode übersetzen",
+   "minutes": 14,
+   "intro": "Sortierte Listen findest du überall: Logdateien nach Zeit, Tickets nach Priorität. **Bubble Sort** ist ein einfacher Weg dahin. Er vergleicht immer zwei **Nachbarn**. Ist der linke Wert größer als der rechte, werden beide getauscht (mit einer Hilfsvariablen).\n\nEin **Durchlauf** geht einmal von links nach rechts durch die Liste. Danach steht der größte Wert ganz hinten, wie eine Blase, die nach oben steigt. Für eine Liste mit n Elementen brauchst du höchstens n - 1 Durchläufe.\n\nBeispiel mit einem Durchlauf über [5, 2, 9, 1]:\n\n- 5 und 2 tauschen: [2, 5, 9, 1]\n- 5 und 9 bleiben\n- 9 und 1 tauschen: [2, 5, 1, 9]\n\nMit `zahlen[0] = 7` überschreibst du das erste Element der Liste.",
+   "example": {
+    "lang": "python",
+    "code": "zahlen = [5, 2, 9, 1]\nfor i in range(len(zahlen) - 1):\n    if zahlen[i] > zahlen[i + 1]:\n        hilf = zahlen[i]\n        zahlen[i] = zahlen[i + 1]\n        zahlen[i + 1] = hilf\nprint(zahlen)",
+    "output": "[2, 5, 1, 9]",
+    "note": "Nur ein Durchlauf: Die 9 ist ganz hinten, die Liste ist noch nicht fertig sortiert."
+   },
+   "steps": [
+    {
+     "type": "predict",
+     "code": "zahlen = [4, 3, 1, 2]\nfor i in range(len(zahlen) - 1):\n    if zahlen[i] > zahlen[i + 1]:\n        hilf = zahlen[i]\n        zahlen[i] = zahlen[i + 1]\n        zahlen[i + 1] = hilf\nprint(zahlen)",
+     "question": "Das ist ein einziger Durchlauf. Was gibt das Programm aus?",
+     "choices": [
+      "[3, 1, 2, 4]",
+      "[1, 2, 3, 4]",
+      "[3, 4, 1, 2]",
+      "[4, 3, 1, 2]"
+     ],
+     "answer": 0,
+     "explain": "4 > 3: tauschen, [3, 4, 1, 2]. 4 > 1: tauschen, [3, 1, 4, 2]. 4 > 2: tauschen, [3, 1, 2, 4]. Die 4 ist nach hinten gewandert, aber ein Durchlauf sortiert nicht alles."
+    },
+    {
+     "type": "predict",
+     "lang": "pseudo",
+     "code": "zahlen ← [4, 2, 3, 1]\nFÜR runde VON 1 BIS 2 TUE\n    FÜR i VON 0 BIS 2 TUE\n        WENN zahlen[i] > zahlen[i + 1] DANN\n            hilf ← zahlen[i]\n            zahlen[i] ← zahlen[i + 1]\n            zahlen[i + 1] ← hilf\n        ENDE WENN\n    ENDE FÜR\nENDE FÜR\nAUSGABE zahlen",
+     "check_python": "zahlen = [4, 2, 3, 1]\nfor runde in range(1, 3):\n    for i in range(0, 3):\n        if zahlen[i] > zahlen[i + 1]:\n            hilf = zahlen[i]\n            zahlen[i] = zahlen[i + 1]\n            zahlen[i + 1] = hilf\nprint(zahlen)",
+     "question": "Der Pseudocode macht 2 Durchläufe. Was gibt er aus?",
+     "choices": [
+      "[2, 1, 3, 4]",
+      "[1, 2, 3, 4]",
+      "[2, 3, 1, 4]",
+      "[2, 4, 3, 1]"
+     ],
+     "answer": 0,
+     "explain": "Nach Durchlauf 1: [2, 3, 1, 4]. Durchlauf 2: 2 und 3 bleiben, 3 und 1 tauschen, 3 und 4 bleiben, ergibt [2, 1, 3, 4]. Für 4 Elemente braucht man 3 Durchläufe, zwei reichen hier noch nicht."
+    },
+    {
+     "type": "quiz",
+     "question": "Was gilt nach dem ersten Durchlauf von Bubble Sort immer?",
+     "choices": [
+      "Der größte Wert steht ganz hinten",
+      "Die ganze Liste ist sortiert",
+      "Der kleinste Wert steht ganz vorn",
+      "Die Liste ist unverändert"
+     ],
+     "answer": 0,
+     "explain": "Der größte Wert wird bei jedem Vergleich weitergetauscht, bis er hinten liegt. Der kleinste Wert wandert dagegen nur einen Platz pro Durchlauf nach vorn, deshalb braucht man mehrere Durchläufe."
+    },
+    {
+     "type": "fill",
+     "lang": "pseudo",
+     "prompt": "Tausche a und b, wenn a größer ist. Was gehört in die zwei Lücken? Tipp: In der ersten Lücke steht der neue Wert für a, in der zweiten der neue Wert für b.",
+     "code": "a ← 7\nb ← 2\nWENN a > b DANN\n    hilf ← a\n    a ← ___\n    b ← ___\nENDE WENN\nAUSGABE a, b",
+     "check_python": "a = 7\nb = 2\nif a > b:\n    hilf = a\n    a = b\n    b = hilf\nprint(a, b)",
+     "answers": [
+      [
+       "b"
+      ],
+      [
+       "hilf"
+      ]
+     ],
+     "output": "2 7",
+     "explain": "Erst wird der alte Wert von a in hilf gesichert. Dann bekommt a den Wert von b. Zuletzt bekommt b den gesicherten Wert aus hilf. So geht nichts verloren."
+    },
+    {
+     "type": "fill",
+     "prompt": "Übersetze den Pseudocode aus den Kommentaren in Python. Was gehört in die Lücke? Achtung: BIS ist im Pseudocode inklusive, range hört dagegen vor dem Ende auf.",
+     "code": "# summe ← 0\nsumme = 0\n# FÜR i VON 1 BIS 4 TUE\nfor i in range(1, ___):\n    # summe ← summe + i\n    summe = summe + i\n# AUSGABE summe\nprint(summe)",
+     "answers": [
+      [
+       "5",
+       "4 + 1",
+       "4+1"
+      ]
+     ],
+     "output": "10",
+     "explain": "FÜR i VON 1 BIS 4 heißt: i ist 1, 2, 3 und 4. In Python hört range(1, 5) bei 4 auf, weil das Ende nicht dabei ist. Die Summe ist 1 + 2 + 3 + 4 = 10."
+    },
+    {
+     "type": "write",
+     "prompt": "Schreibe die Funktion sortiere(zahlen) nach diesem Pseudocode. Die Schleifen stehen schon im Startcode. Du ergänzt den Teil in der Mitte. Die Vorlage dafür steht als Pseudocode in den Kommentaren.",
+     "starter": "def sortiere(zahlen):\n    for runde in range(len(zahlen) - 1):\n        for i in range(len(zahlen) - 1):\n            # WENN zahlen[i] > zahlen[i + 1] DANN\n            #     hilf ← zahlen[i]\n            #     zahlen[i] ← zahlen[i + 1]\n            #     zahlen[i + 1] ← hilf\n            # ENDE WENN\n            pass  # Dein Code hier\n    return zahlen\n",
+     "solution": "def sortiere(zahlen):\n    for runde in range(len(zahlen) - 1):\n        for i in range(len(zahlen) - 1):\n            if zahlen[i] > zahlen[i + 1]:\n                hilf = zahlen[i]\n                zahlen[i] = zahlen[i + 1]\n                zahlen[i + 1] = hilf\n    return zahlen\n",
+     "tests": [
+      {
+       "name": "[5, 2, 9, 1] wird [1, 2, 5, 9]",
+       "code": "r = sortiere([5, 2, 9, 1])\nassert r == [1, 2, 5, 9], 'sortiere([5, 2, 9, 1]) sollte [1, 2, 5, 9] ergeben, ergibt aber ' + str(r)"
+      },
+      {
+       "name": "Umgekehrte Liste [4, 3, 2, 1]",
+       "code": "r = sortiere([4, 3, 2, 1])\nassert r == [1, 2, 3, 4], 'sortiere([4, 3, 2, 1]) sollte [1, 2, 3, 4] ergeben, ergibt aber ' + str(r)"
+      },
+      {
+       "name": "Schon sortierte Liste bleibt gleich",
+       "code": "assert sortiere([1, 2, 3]) == [1, 2, 3], 'Eine sortierte Liste darf sich nicht ändern'"
+      },
+      {
+       "name": "Leere Liste",
+       "code": "assert sortiere([]) == [], 'Eine leere Liste bleibt leer'"
+      }
+     ],
+     "hints": [
+      "Übersetze den Pseudocode Zeile für Zeile. WENN ... DANN wird zu if ...:, und ← wird zu =.",
+      "Du brauchst eine if-Zeile mit zahlen[i] > zahlen[i + 1]. Darunter, eingerückt, stehen die drei Zeilen für den Tausch mit hilf.",
+      "if zahlen[i] > zahlen[i + 1]:\n    hilf = zahlen[i]\n    zahlen[i] = zahlen[i + 1]\n    zahlen[i + 1] = hilf"
+     ],
+     "explain": "Die äußere Schleife sind die Durchläufe, die innere Schleife vergleicht die Nachbarn. Weil du genau nach dem Pseudocode übersetzt hast, ist es ein vollständiger Bubble Sort. Pseudocode in Python zu übersetzen ist typisch für die Prüfung."
+    }
+   ],
+   "merke": "Bubble Sort: Nachbarn vergleichen, bei Bedarf tauschen, und nach jedem Durchlauf liegt der größte Wert ganz hinten.",
+   "fehler": "Typischer Fehler: Tauschen mit a = b und danach b = a. Dann haben beide denselben Wert, denn der alte Wert von a ist schon überschrieben. Sichere ihn vorher in einer Hilfsvariablen."
+  }
+ ]
+}
