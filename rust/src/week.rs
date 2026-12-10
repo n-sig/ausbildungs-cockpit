@@ -308,6 +308,65 @@ pub fn review(w: &Week) -> Review {
     Review { open, empty }
 }
 
+// ---------------------------------------------------------------------------
+// Eintraege verschieben, loeschen, zuruecklegen (fuer „Rueckgaengig“)
+// ---------------------------------------------------------------------------
+
+/// Eintrag entfernen (jeden mit dieser id). Gibt Tag, Stelle und Eintrag fuer „Rueckgaengig“ zurueck.
+pub fn remove_entry(w: &mut Week, id: &str) -> Option<(usize, usize, Entry)> {
+    let mut found = None;
+    for (d, day) in w.days.iter_mut().enumerate() {
+        while let Some(p) = day.entries.iter().position(|e| e.id == id) {
+            let e = day.entries.remove(p);
+            if found.is_none() {
+                found = Some((d, p, e));
+            }
+        }
+    }
+    found
+}
+
+/// Eintrag an seine alte Stelle zuruecklegen (gleiche id). Steht die id schon in der Woche: nichts.
+pub fn restore_entry(w: &mut Week, day: usize, pos: usize, e: Entry) -> bool {
+    if day >= w.days.len() || w.days.iter().any(|d| d.entries.iter().any(|x| x.id == e.id)) {
+        return false;
+    }
+    let list = &mut w.days[day].entries;
+    list.insert(pos.min(list.len()), e);
+    true
+}
+
+/// Eintrag ans Ende eines anderen Tages verschieben. Danach gibt es genau einen Eintrag mit
+/// dieser id. Gleicher Tag: bleibt, wo er ist (false).
+pub fn move_entry(w: &mut Week, id: &str, to: usize) -> bool {
+    if to >= w.days.len() {
+        return false;
+    }
+    match remove_entry(w, id) {
+        Some((d, p, e)) if d == to => {
+            restore_entry(w, d, p, e);
+            false
+        }
+        Some((_, _, e)) => {
+            w.days[to].entries.push(e);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Eintrag am Tag um eine Stelle nach oben (-1) oder unten (+1)
+pub fn shift_entry(w: &mut Week, day: usize, id: &str, delta: i32) -> bool {
+    let Some(list) = w.days.get_mut(day).map(|d| &mut d.entries) else { return false };
+    let Some(p) = list.iter().position(|e| e.id == id) else { return false };
+    let q = p as i64 + delta as i64;
+    if q < 0 || q >= list.len() as i64 {
+        return false;
+    }
+    list.swap(p, q as usize);
+    true
+}
+
 /// Tage, an denen noch Stunden fehlen: „Do, Fr“ (leer: alle erfuellt)
 pub fn open_days(w: &Week) -> String {
     w.days.iter().enumerate().take(5).filter(|(_, d)| !day_met(d)).map(|(i, _)| DAY_SHORT[i]).collect::<Vec<_>>().join(", ")
@@ -1185,6 +1244,62 @@ Zeile zwei".into();
         assert_eq!(review(&t).open[0].label(), "Thema der Woche fehlt");
         t.topic_text = "Text".into();
         assert_eq!(review(&t).open[0].label(), "Thema der Woche – Titel fehlt");
+    }
+
+    #[test]
+    fn move_remove_restore_entries() {
+        let mut w = Week::empty(2026, 50, &T);
+        let e = |id: &str, t: &str| Entry { id: id.into(), text: t.into(), hours: 1.0 };
+        w.days[0].entries = vec![e("a", "Eins"), e("b", "Zwei"), e("c", "Drei")];
+        w.days[1].entries = vec![e("d", "Vier")];
+        let orig = w.clone();
+
+        // loeschen und an derselben Stelle mit derselben id zuruecklegen
+        let (d, p, x) = remove_entry(&mut w, "b").unwrap();
+        assert_eq!((d, p, x.id.as_str()), (0, 1, "b"));
+        assert_eq!(w.days[0].entries.len(), 2);
+        assert!(restore_entry(&mut w, d, p, x.clone()));
+        assert_eq!(w, orig);
+        // doppelt zuruecklegen geht nicht
+        assert!(!restore_entry(&mut w, d, p, x));
+        assert_eq!(w, orig);
+        // Stelle hinter dem Ende (inzwischen geloescht): ans Ende
+        let (d, p, x) = remove_entry(&mut w, "c").unwrap();
+        w.days[0].entries.clear();
+        assert!(restore_entry(&mut w, d, p, x));
+        assert_eq!(w.days[0].entries[0].id, "c");
+
+        // verschieben ergibt genau einen Eintrag am Zieltag
+        let mut w = orig.clone();
+        assert!(move_entry(&mut w, "a", 3));
+        let count = |w: &Week, id: &str| w.days.iter().flat_map(|d| &d.entries).filter(|e| e.id == id).count();
+        assert_eq!(count(&w, "a"), 1);
+        assert_eq!(w.days[3].entries[0].text, "Eins");
+        assert_eq!(w.days[0].entries.len(), 2);
+        // gleicher Tag: bleibt an seiner Stelle
+        let mut s = orig.clone();
+        assert!(!move_entry(&mut s, "b", 0));
+        assert_eq!(s, orig);
+        // ungueltiger Tag oder unbekannte id: nichts
+        assert!(!move_entry(&mut s, "b", 5));
+        assert!(!move_entry(&mut s, "zz", 1));
+        assert_eq!(s, orig);
+        // doppelte id (z. B. nach einem Zusammenfuehren): danach genau einer
+        let mut dup = orig.clone();
+        dup.days[2].entries.push(e("a", "Eins"));
+        assert!(move_entry(&mut dup, "a", 4));
+        assert_eq!(count(&dup, "a"), 1);
+        assert_eq!(dup.days[4].entries.len(), 1);
+
+        // nach oben / unten
+        let mut u = orig.clone();
+        assert!(shift_entry(&mut u, 0, "b", -1));
+        assert_eq!(u.days[0].entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["b", "a", "c"]);
+        assert!(!shift_entry(&mut u, 0, "b", -1));
+        assert!(shift_entry(&mut u, 0, "b", 1));
+        assert!(shift_entry(&mut u, 0, "b", 1));
+        assert!(!shift_entry(&mut u, 0, "b", 1));
+        assert_eq!(u.days[0].entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "c", "b"]);
     }
 
     #[test]

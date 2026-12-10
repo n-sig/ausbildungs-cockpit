@@ -254,18 +254,40 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .entries { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .entry { display: grid; grid-template-columns: minmax(0, 1fr) 72px 36px; column-gap: 8px; align-items: start; min-height: 40px; padding-left: 12px; border-radius: 10px; }
 .entry:hover { background: var(--hover); }
-.e-text { padding: 9px 0; line-height: 22px; overflow-wrap: anywhere; cursor: text; }
+/* Eintragstext ist ein Knopf: per Tab erreichbar, Enter oder F2 oeffnet das Bearbeiten */
+button.e-text { display: block; width: 100%; padding: 9px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 22px; text-align: left;
+  white-space: normal; overflow-wrap: anywhere; cursor: text; }
+button.e-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .e-hours { padding: 9px 10px 9px 0; line-height: 22px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: text; }
 .e-more { width: 36px; height: 36px; margin-top: 2px; padding: 0; border-radius: 10px; color: var(--muted); }
 .entry .more-btn { opacity: 0; }
 .entry:hover .more-btn, .entry:focus-within .more-btn, .entry .more-btn[aria-expanded="true"] { opacity: 1; }
 /* ohne Maus (Handy, Tablet) gibt es kein Hover: Menue immer zeigen */
 @media (hover: none) { .entry .more-btn { opacity: 1; } }
-/* Bearbeiten: Text ueber die ganze Zeile, das Feld waechst mit; Stunden und Haken darunter */
-.entry.editing { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 6px; background: var(--card2); }
-/* overflow-y: auto als Sicherheitsnetz: lieber ein Scrollbalken als unsichtbar abgeschnittener Text */
-.e-text-in { flex: 1 1 100%; width: 100%; min-width: 0; min-height: 0; resize: none; overflow-y: auto; field-sizing: content; }
-.e-hours-in { width: 64px; }
+/* Bearbeiten-Karte an Ort und Stelle: dieselben Spalten, der Text steht pixelgleich, die Stunden
+   bleiben in ihrer Spalte. Darunter Tag, Loeschen, Abbrechen, Fertig. */
+.entry.editing { display: block; padding: 0; background: none; }
+.e-card { display: grid; grid-template-columns: minmax(0, 1fr) 72px 36px; column-gap: 8px; align-items: start; padding: 0 0 8px 12px; border-radius: 12px;
+  background: var(--card); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+/* waechst von 1 bis 10 Zeilen, danach scrollt es selbst (lieber ein Balken als abgeschnittener Text) */
+.e-card textarea.e-text-in { grid-column: 1; display: block; width: 100%; min-width: 0; min-height: 40px; max-height: calc(10 * 22px + 18px); padding: 9px 0;
+  border: 0; border-radius: 0; background: transparent; line-height: 22px; resize: none; overflow-y: auto; field-sizing: content; }
+.e-card textarea.e-text-in:focus { outline: none; }
+.e-hbox { grid-column: 2; margin-top: 2px; }
+.e-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; padding-right: 8px; }
+.e-keys { color: var(--muted); font-size: 12px; }
+.e-keys kbd { font-size: 11px; }
+.rest-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--card2); color: var(--text-2);
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.e-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.e-acts .btn { min-height: 32px; padding: 4px 12px; }
+.e-card select.e-day { height: 32px; padding: 0 8px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.e-del { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; color: var(--muted); }
+.e-del .ico { font-size: 18px; }
+.e-del:hover { background: var(--bad-soft); color: var(--bad); }
+.e-hint { grid-column: 1 / -1; margin: 6px 8px 0 0; color: var(--muted); font-size: 12px; }
+.e-hint:empty { display: none; }
+@media (pointer: coarse) { .e-keys { display: none; } }
 .absence { margin: 2px 0 0 12px; color: var(--muted); font-style: italic; }
 .add { display: grid; grid-template-columns: minmax(0, 1fr) 72px 36px; column-gap: 8px; align-items: start; }
 .add input.add-text { height: 36px; padding: 0 12px; border-color: var(--border-input); border-radius: 10px; background: var(--card2); }
@@ -369,14 +391,22 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
   .dayrow.today { box-shadow: inset 3px 0 0 var(--accent), var(--shadow); }
   .entry, .add { grid-template-columns: minmax(0, 1fr) 64px 44px; }
   .entry { min-height: 48px; }
-  .e-text, .e-hours { padding-top: 12px; padding-bottom: 12px; }
+  button.e-text, .e-hours { padding-top: 12px; padding-bottom: 12px; }
+  .e-card { grid-template-columns: minmax(0, 1fr) 64px 44px; }
+  .e-card textarea.e-text-in { padding: 10px 0; font-size: 16px; line-height: 24px; min-height: 44px; }
+  .e-acts .btn, .e-card select.e-day { min-height: 44px; }
+  .e-del { width: 44px; height: 44px; }
+  /* Handy: Tag und Papierkorb in einer Zeile, darunter Abbrechen und Fertig je halb */
+  .e-acts { flex: 1 1 100%; margin-left: 0; }
+  .e-card select.e-day { flex: 0 0 calc(100% - 50px); min-width: 0; }
+  .e-acts .btn { flex: 1 1 calc(50% - 3px); }
   .e-more, .add-btn { width: 44px; height: 44px; }
   .add input.add-text, .hbox input { height: 44px; font-size: 16px; }
   .kind-chip { height: 36px; }
   .day-copy { width: 44px; height: 44px; }
 }
 @media (max-width: 360px) {
-  .entry, .add { grid-template-columns: minmax(0, 1fr) 56px 44px; }
+  .entry, .add, .e-card { grid-template-columns: minmax(0, 1fr) 56px 44px; }
 }
 
 /* Notizen */

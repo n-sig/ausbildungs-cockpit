@@ -439,81 +439,187 @@ fn short(t: &str) -> String {
     }
 }
 
+/// Nach Speichern, Verschieben oder Rueckgaengig: Fokus auf den Textknopf des Eintrags, sobald die
+/// Woche neu gezeichnet ist (die Zeile kann dabei neu entstehen oder umgehaengt werden; beides
+/// nimmt dem Knopf den Fokus).
+fn want_focus(id: &str) {
+    let id = id.to_string();
+    request_animation_frame(move || {
+        let doc = crate::util::document();
+        let Ok(list) = doc.query_selector_all(".sheet .entry[data-eid]") else { return };
+        for i in 0..list.length() {
+            let Some(li) = list.item(i).and_then(|n| n.dyn_into::<web_sys::Element>().ok()) else { continue };
+            if li.get_attribute("data-eid").as_deref() == Some(id.as_str()) {
+                if let Some(b) = li.query_selector("button.e-text").ok().flatten().and_then(|b| b.dyn_into::<web_sys::HtmlElement>().ok()) {
+                    let _ = b.focus();
+                }
+                return;
+            }
+        }
+    });
+}
+
+/// Nach dem Loeschen: Fokus auf den Eintrag, der jetzt an der Stelle steht, sonst auf das Eingabefeld
+fn focus_after_remove(day: usize, pos: usize) {
+    request_animation_frame(move || {
+        let doc = crate::util::document();
+        let list = doc.query_selector_all(&format!("#day-{} .entry button.e-text", day)).ok();
+        let n = list.as_ref().map(|l| l.length()).unwrap_or(0);
+        let target = if n > 0 { list.and_then(|l| l.item((pos as u32).min(n - 1))) } else { doc.query_selector(&format!("#day-{} .add-text", day)).ok().flatten().map(Into::into) };
+        if let Some(el) = target.and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok()) {
+            let _ = el.focus();
+        }
+    });
+}
+
+/// Eintrag loeschen, mit „Rückgängig“ (gleiche Stelle, gleiche id)
+fn delete_entry(ctx: Ctx, key: String, id: String) {
+    let mut removed = None;
+    ctx.edit_week(&key, |w| removed = remove_entry(w, &id));
+    let Some((day, pos, e)) = removed else { return };
+    focus_after_remove(day, pos);
+    ctx.toast_undo("info", "Eintrag gelöscht.", move || {
+        let e = e.clone();
+        want_focus(&e.id);
+        ctx.edit_week(&key, |w| {
+            restore_entry(w, day, pos, e);
+        });
+    });
+}
+
+/// Eintrag auf einen anderen Tag, mit „Rückgängig“ (zurueck an die alte Stelle)
+fn move_to_day(ctx: Ctx, key: String, id: String, to: usize) {
+    let mut from = None;
+    ctx.edit_week(&key, |w| {
+        let at = w.days.iter().enumerate().find_map(|(d, day)| day.entries.iter().position(|e| e.id == id).map(|p| (d, p)));
+        if move_entry(w, &id, to) {
+            from = at;
+        }
+    });
+    let Some((day, pos)) = from else { return };
+    want_focus(&id);
+    ctx.toast_undo("info", format!("Auf {} verschoben.", DAY_NAMES[to]), move || {
+        want_focus(&id);
+        ctx.edit_week(&key, |w| {
+            if let Some((_, _, e)) = remove_entry(w, &id) {
+                restore_entry(w, day, pos, e);
+            }
+        });
+    });
+}
+
+/// Ein Eintrag. In Ruhe: Text als Knopf (Tab, Enter oder F2 oeffnen), Stunden, Menue „…“.
+/// Beim Bearbeiten an derselben Stelle eine Karte: Text waechst mit, Stunden in ihrer Spalte,
+/// darunter Tag, Loeschen, Abbrechen, Fertig.
 #[component]
 fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView {
     let ctx = ctx();
     let editing = RwSignal::new(false);
     let text = RwSignal::new(entry.text.clone());
     let hours = RwSignal::new(fmt_h(entry.hours));
+    let to_day = RwSignal::new(idx);
     let id = entry.id.clone();
     let label = format!("Aktionen zu „{}“", short(&entry.text));
+    let (orig_text, orig_hours) = (entry.text.clone(), entry.hours);
+    let empty = Memo::new(move |_| text.with(|t| single_line(t).is_empty()));
 
+    let kr = key.clone();
+    let idr = id.clone();
+    // Rest bis zum Tagessoll ohne diesen Eintrag
+    let rest = Memo::new(move |_| {
+        ctx.weeks.with(|m| {
+            let d = &m.get(&kr)?.week.days[idx];
+            if d.kind.is_absence() || d.target <= 0.0 {
+                return None;
+            }
+            let others: f64 = d.entries.iter().filter(|e| e.id != idr).map(|e| e.hours).sum();
+            Some((d.target - others).max(0.0))
+        })
+    });
+
+    let open_edit = move || {
+        to_day.set(idx);
+        editing.set(true);
+    };
+    let reset = {
+        let (t, h) = (orig_text.clone(), orig_hours);
+        move || {
+            text.set(t.clone());
+            hours.set(fmt_h(h));
+            to_day.set(idx);
+        }
+    };
+    // Schliessen ohne Speichern (Esc, Abbrechen, leerer Text beim Verlassen)
+    let cancel = {
+        let reset = reset.clone();
+        let id = id.clone();
+        move |refocus: bool| {
+            reset();
+            editing.set(false);
+            if refocus {
+                want_focus(&id);
+            }
+        }
+    };
+    // Speichern: Text einzeilig, Stunden nur wenn lesbar, Tag atomar im selben edit_week
     let k1 = key.clone();
     let id1 = id.clone();
-    let (orig_text, orig_hours) = (entry.text.clone(), entry.hours);
-    let commit = move || {
-        // Eintraege sind einzeilig: eingefuegte Zeilenumbrueche werden zu Leerzeichen
-        let t = single_line(&text.get_untracked());
-        let h = parse_hours(&hours.get_untracked());
-        editing.set(false);
-        // leerer Text oder unlesbare Stunden: alten Wert wieder anzeigen
-        if h.is_none() {
-            hours.set(fmt_h(orig_hours));
-        }
-        if t.is_empty() {
-            text.set(orig_text.clone());
-            return;
-        }
-        let id = id1.clone();
-        ctx.edit_week(&k1, |w| {
-            if let Some(e) = w.days[idx].entries.iter_mut().find(|e| e.id == id) {
-                e.text = t;
-                if let Some(h) = h {
-                    e.hours = h;
-                }
+    let save = {
+        let cancel = cancel.clone();
+        let orig_text = orig_text.clone();
+        move |refocus: bool| {
+            let t = single_line(&text.get_untracked());
+            if t.is_empty() {
+                // leer loescht nie: dafuer gibt es den Papierkorb
+                return;
             }
-        });
-    };
-    let commit2 = commit.clone();
-    let k2 = key.clone();
-    let id2 = id.clone();
-    let remove = move || {
-        let id = id2.clone();
-        ctx.edit_week(&k2, |w| w.days[idx].entries.retain(|e| e.id != id));
-    };
-    let k3 = key.clone();
-    let id3 = id.clone();
-    let move_up = move || {
-        let id = id3.clone();
-        ctx.edit_week(&k3, |w| {
-            let list = &mut w.days[idx].entries;
-            if let Some(p) = list.iter().position(|e| e.id == id) {
-                if p > 0 {
-                    list.swap(p, p - 1);
-                }
+            let h = parse_hours(&hours.get_untracked());
+            let to = to_day.get_untracked();
+            let changed = t != orig_text || h.is_some_and(|h| (h - orig_hours).abs() > 1e-9) || to != idx;
+            if !changed {
+                cancel(refocus);
+                return;
             }
-        });
-    };
-    let on_key = move |ev: web_sys::KeyboardEvent| {
-        // Enter bestaetigt eine laufende Eingabe (IME, z. B. Japanisch) und speichert nicht.
-        // Safari meldet dieses Enter nach compositionend ohne isComposing, aber mit keyCode 229.
-        if ev.is_composing() || ev.key_code() == 229 {
-            return;
-        }
-        // Enter speichert, auch mit Umschalt: ein Eintrag hat keine Zeilenumbrueche
-        if ev.key() == "Enter" {
-            ev.prevent_default();
-            commit2();
-        } else if ev.key() == "Escape" {
-            text.set(entry.text.clone());
-            hours.set(fmt_h(entry.hours));
+            if h.is_none() {
+                hours.set(fmt_h(orig_hours));
+            }
             editing.set(false);
+            let id = id1.clone();
+            let mut moved = None;
+            ctx.edit_week(&k1, |w| {
+                if let Some(e) = w.days[idx].entries.iter_mut().find(|e| e.id == id) {
+                    e.text = t;
+                    if let Some(h) = h {
+                        e.hours = h;
+                    }
+                }
+                if to != idx {
+                    let pos = w.days[idx].entries.iter().position(|e| e.id == id);
+                    if move_entry(w, &id, to) {
+                        moved = pos;
+                    }
+                }
+            });
+            if refocus || moved.is_some() {
+                want_focus(&id);
+            }
+            if let Some(pos) = moved {
+                let (key, id) = (k1.clone(), id.clone());
+                ctx.toast_undo("info", format!("Auf {} verschoben.", DAY_NAMES[to]), move || {
+                    want_focus(&id);
+                    ctx.edit_week(&key, |w| {
+                        if let Some((_, _, e)) = remove_entry(w, &id) {
+                            restore_entry(w, idx, pos, e);
+                        }
+                    });
+                });
+            }
         }
     };
-    let on_key2 = on_key.clone();
-    let commit3 = commit.clone();
-    // Bearbeiten: Feld waechst mit, der ganze Text ist sichtbar, der Cursor steht am Ende
+
+    let card = NodeRef::<html::Div>::new();
     let field = NodeRef::<html::Textarea>::new();
+    // Bearbeiten: Feld waechst mit, der ganze Text ist sichtbar, der Cursor steht am Ende
     Effect::new(move |_| {
         if let Some(el) = field.get() {
             // erst wenn das Feld im Dokument steht und seinen Text hat
@@ -522,42 +628,182 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
                 let _ = el.focus();
                 let end = el.value().encode_utf16().count() as u32;
                 let _ = el.set_selection_range(end, end);
+                // am Handy die Karte in die Mitte holen (Tastatur)
+                if crate::util::window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|m| m.matches()) {
+                    let o = web_sys::ScrollIntoViewOptions::new();
+                    o.set_block(web_sys::ScrollLogicalPosition::Center);
+                    el.scroll_into_view_with_scroll_into_view_options(&o);
+                }
             });
         }
     });
-    let menu = Callback::new(move |_: ()| {
-        let mut items = vec![];
-        let up = move_up.clone();
-        items.push(Item::new("Nach oben", "arrow-up", move || up()));
-        let rm = remove.clone();
-        items.push(Item::new("Löschen", "trash", move || rm()).danger());
-        items
-    });
-    view! {
-        <li class="entry" class:editing=move || editing.get()>
-            {move || if editing.get() {
-                let ok = on_key.clone();
-                let ok2 = on_key2.clone();
-                let c = commit3.clone();
-                // Enter speichert: das sagen Name und Tastatur-Beschriftung (enterkeyhint),
-                // sonst erwarten Screenreader und Handy-Tastatur bei einer textarea einen Zeilenumbruch
-                view! {
+    // Tasten in Text- und Stundenfeld: Enter (auch mit Strg/Umschalt) speichert, Esc verwirft
+    let on_key = {
+        let save = save.clone();
+        let cancel = cancel.clone();
+        move |ev: web_sys::KeyboardEvent| {
+            // Enter bestaetigt eine laufende Eingabe (IME, z. B. Japanisch) und speichert nicht.
+            // Safari meldet dieses Enter nach compositionend ohne isComposing, aber mit keyCode 229.
+            if ev.is_composing() || ev.key_code() == 229 {
+                return;
+            }
+            match ev.key().as_str() {
+                "Enter" => {
+                    ev.prevent_default();
+                    save(true);
+                }
+                "Escape" => {
+                    ev.prevent_default();
+                    cancel(true);
+                }
+                _ => {}
+            }
+        }
+    };
+    // Fokus verlaesst die Karte: speichern, wenn sich etwas geaendert hat (leer: alter Stand)
+    let on_focusout = {
+        let save = save.clone();
+        let cancel = cancel.clone();
+        move |ev: web_sys::FocusEvent| {
+            let inside = move |n: Option<web_sys::Node>| n.zip(card.get_untracked()).map(|(n, c)| c.contains(Some(&n))).unwrap_or(false);
+            if inside(ev.related_target().and_then(|t| t.dyn_into::<web_sys::Node>().ok())) {
+                return;
+            }
+            let (save, cancel) = (save.clone(), cancel.clone());
+            // erst schauen, wo der Fokus landet: anderes Fenster (Alt+Tab) laesst die Karte offen
+            set_timeout(
+                move || {
+                    // Zeile inzwischen neu gezeichnet (gespeichert): nichts mehr zu tun
+                    if !editing.try_get_untracked().unwrap_or(false) {
+                        return;
+                    }
+                    let doc = crate::util::document();
+                    if !doc.has_focus().unwrap_or(true) || inside(doc.active_element().map(Into::into)) {
+                        return;
+                    }
+                    if empty.try_get_untracked().unwrap_or(true) {
+                        cancel(false);
+                    } else {
+                        save(false);
+                    }
+                },
+                std::time::Duration::ZERO,
+            );
+        }
+    };
+
+    let kd = key.clone();
+    let idd = id.clone();
+    let menu = {
+        let (key, id) = (key.clone(), id.clone());
+        Callback::new(move |_: ()| {
+            let (pos, len) = ctx.weeks.with_untracked(|m| {
+                let list = m.get(&key).map(|s| s.week.days[idx].entries.clone()).unwrap_or_default();
+                (list.iter().position(|e| e.id == id).unwrap_or(0), list.len())
+            });
+            let mut items = vec![Item::new("Bearbeiten", "pencil", open_edit)];
+            for (delta, label, icon, ok) in [(-1, "Nach oben", "arrow-up", pos > 0), (1, "Nach unten", "arrow-down", pos + 1 < len)] {
+                if ok {
+                    let (key, id) = (key.clone(), id.clone());
+                    items.push(Item::new(label, icon, move || {
+                        want_focus(&id);
+                        ctx.edit_week(&key, |w| {
+                            shift_entry(w, idx, &id, delta);
+                        });
+                    }));
+                }
+            }
+            for to in (0..5).filter(|d| *d != idx) {
+                let (key, id) = (key.clone(), id.clone());
+                let mut it = Item::new(DAY_NAMES[to], "", move || move_to_day(ctx, key.clone(), id.clone(), to)).aria(format!("Auf {} verschieben", DAY_NAMES[to]));
+                if items.len() == 1 + (pos > 0) as usize + (pos + 1 < len) as usize {
+                    it = it.group("Auf anderen Tag verschieben");
+                }
+                items.push(it);
+            }
+            let (key, id) = (key.clone(), id.clone());
+            items.push(Item::new("Löschen", "trash", move || delete_entry(ctx, key.clone(), id.clone())).danger());
+            items
+        })
+    };
+
+    let hint_id = format!("eh-{}", id);
+    let view_card = {
+        let save = save.clone();
+        let cancel = cancel.clone();
+        let on_key = on_key.clone();
+        let (kd, idd) = (kd.clone(), idd.clone());
+        move || {
+            let (s1, c1, k1, k2) = (save.clone(), cancel.clone(), on_key.clone(), on_key.clone());
+            let (kd, idd) = (kd.clone(), idd.clone());
+            let hint_id = hint_id.clone();
+            // Knoepfe nehmen den Fokus nicht (pointerdown ohne Standard): sonst speichert das Verlassen
+            // des Textfelds schon vor „Abbrechen“
+            let keep = |ev: web_sys::PointerEvent| ev.prevent_default();
+            view! {
+                <div class="e-card" node_ref=card on:focusout=on_focusout.clone()>
+                    // Enter speichert: das sagen Name und Tastatur-Beschriftung (enterkeyhint),
+                    // sonst erwarten Screenreader und Handy-Tastatur bei einer textarea einen Zeilenumbruch
                     <textarea class="e-text-in" rows="1" node_ref=field prop:value=text.get_untracked()
-                        aria-label="Eintrag bearbeiten, Enter speichert" enterkeyhint="done"
+                        aria-label="Eintrag bearbeiten, Enter speichert, Esc verwirft" enterkeyhint="done" aria-describedby=hint_id.clone()
                         on:input=move |ev| {
                             text.set(event_target_value(&ev));
                             if let Some(el) = field.get_untracked() { super::widgets::autosize(&el); }
                         }
-                        on:keydown=ok></textarea>
-                    <input class="e-hours-in" type="text" inputmode="decimal" prop:value=hours.get_untracked()
-                        aria-label="Stunden" enterkeyhint="done"
-                        on:input=move |ev| hours.set(event_target_value(&ev)) on:keydown=ok2/>
-                    <button class="icon-btn small" title="Übernehmen" on:click=move |_| c()>"✓"</button>
-                }.into_any()
+                        on:keydown=k1></textarea>
+                    <span class="hbox e-hbox">
+                        <input class="e-hours-in" type="text" inputmode="decimal" prop:value=hours.get_untracked()
+                            aria-label="Stunden" enterkeyhint="done" title="Stunden (z. B. 1,5 oder 1:30)"
+                            on:input=move |ev| hours.set(event_target_value(&ev)) on:keydown=k2/>
+                        <span class="h-unit" aria-hidden="true">"h"</span>
+                    </span>
+                    <div class="e-bar">
+                        <span class="e-keys" aria-hidden="true"><kbd>"Enter"</kbd>" speichert · "<kbd>"Esc"</kbd>" verwirft"</span>
+                        {move || rest.get().map(|r| view! { <span class="rest-chip">{format!("Rest {} h", fmt_h(r))}</span> })}
+                        <span class="e-acts">
+                            <select class="e-day" aria-label="Tag" title="Auf einen anderen Tag verschieben"
+                                prop:value=move || to_day.get().to_string()
+                                on:change=move |ev| to_day.set(event_target_value(&ev).parse().unwrap_or(idx))
+                                on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Escape" { ev.prevent_default(); }>
+                                {(0..5).map(|d| view! { <option value=d.to_string()>{DAY_NAMES[d]}</option> }).collect_view()}
+                            </select>
+                            <button type="button" class="icon-btn e-del" aria-label="Eintrag löschen" title="Löschen"
+                                on:pointerdown=keep on:click=move |_| delete_entry(ctx, kd.clone(), idd.clone())>
+                                <Icon name="trash"/>
+                            </button>
+                            <button type="button" class="btn ghost" on:pointerdown=keep on:click=move |_| c1(true)>"Abbrechen"</button>
+                            <button type="button" class="btn primary" on:pointerdown=keep disabled=move || empty.get() on:click=move |_| s1(true)>"Fertig"</button>
+                        </span>
+                    </div>
+                    <p class="e-hint" id=hint_id>
+                        {move || if empty.get() {
+                            "Leer – zum Löschen den Papierkorb nehmen.".to_string()
+                        } else if text.with(|t| t.chars().count()) >= 160 {
+                            "Lange Beschreibungen passen gut ins Thema der Woche.".to_string()
+                        } else {
+                            String::new()
+                        }}
+                    </p>
+                </div>
+            }
+        }
+    };
+
+    let on_text_key = move |ev: web_sys::KeyboardEvent| {
+        if ev.key() == "F2" {
+            ev.prevent_default();
+            open_edit();
+        }
+    };
+    view! {
+        <li class="entry" class:editing=move || editing.get() data-eid=id.clone()>
+            {move || if editing.get() {
+                view_card().into_any()
             } else {
                 view! {
-                    <span class="e-text" title="Klicken zum Bearbeiten" on:click=move |_| editing.set(true)>{text.get_untracked()}</span>
-                    <span class="e-hours" on:click=move |_| editing.set(true)>{format!("{} h", hours.get_untracked())}</span>
+                    <button type="button" class="e-text" title="Bearbeiten (Enter oder F2)"
+                        on:click=move |_| open_edit() on:keydown=on_text_key>{text.get_untracked()}</button>
+                    <span class="e-hours" on:click=move |_| open_edit()>{format!("{} h", hours.get_untracked())}</span>
                     <MoreMenu label=label.clone() items=menu class="icon-btn e-more"/>
                 }.into_any()
             }}
