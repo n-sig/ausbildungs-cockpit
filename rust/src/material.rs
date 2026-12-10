@@ -2,6 +2,13 @@
 //! Handy-Bot (oder du selbst) in die Notiz-Ordner gelegt hat. Datum und Uhrzeit stehen im
 //! Dateinamen (img_2026-12-11_094213_a3f1.jpg). Hier nur die Logik ohne Oberflaeche, damit
 //! sie sich ohne Browser pruefen laesst; die Ansicht steht in `ui/material.rs`.
+//!
+//! Datum und Uhrzeit kommen 1:1 aus dem Namen, also mit der Uhr des Geraets, das die Datei
+//! angelegt hat: Namen aus dem Cockpit (Screenshot einfuegen) in Ortszeit, der Handy-Bot bisher
+//! mit der Serveruhr in UTC (im Winter 1 h, im Sommer 2 h vor der Ortszeit; Dateien kurz nach
+//! Mitternacht landen dann am Vortag). Umgerechnet wird bewusst nicht: nach der Korrektur im
+//! Bot waere sonst doppelt verschoben, und die alten Namen bleiben, wie sie sind. Deshalb
+//! schreibt „Ans Thema“ nur das Datum dauerhaft ins Berichtsheft, keine Uhrzeit.
 
 use crate::fs::FileEntry;
 use crate::md::{md_dest, relative_path, resolve};
@@ -227,16 +234,22 @@ fn dir_of(path: &str) -> &str {
     path.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
 }
 
-/// Name der Anlage. Bot-Dateien ohne eigenen Titel bekommen Datum und Uhrzeit dazu,
-/// sonst hiessen drei Fotos alle „Foto“.
-pub fn attachment_name(i: &NoteItem) -> String {
+/// Name der Anlage. Bot-Dateien ohne eigenen Titel bekommen das Datum dazu („Foto vom
+/// 11.12.2026“); haengt am Thema schon eine Anlage mit dem Namen, wird gezaehlt („Foto 2 vom
+/// 11.12.2026“), sonst hiessen drei Fotos gleich. Ohne Uhrzeit, siehe Modulkopf.
+pub fn attachment_name(i: &NoteItem, topic: &str) -> String {
     let t: String = i.title.chars().filter(|c| !matches!(c, '[' | ']')).collect();
     let t = t.trim();
     match i.date {
-        Some(d) if is_auto_title(t) => match i.time {
-            Some(tm) => format!("{} vom {}, {:02}:{:02}", t, de_date(d), tm.hour(), tm.minute()),
-            None => format!("{} vom {}", t, de_date(d)),
-        },
+        Some(d) if is_auto_title(t) => {
+            let mut name = format!("{} vom {}", t, de_date(d));
+            let mut n = 2;
+            while topic.contains(&format!("[{}]", name)) {
+                name = format!("{} {} vom {}", t, n, de_date(d));
+                n += 1;
+            }
+            name
+        }
         _ if t.is_empty() => i.path.rsplit('/').next().unwrap_or("Anlage").replace(['[', ']'], ""),
         _ => t.to_string(),
     }
@@ -244,8 +257,9 @@ pub fn attachment_name(i: &NoteItem) -> String {
 
 /// Zeile fuer das Thema der Woche: „- Anlage: [Titel](../../04_Assets_Screenshots/…)“,
 /// relativ zur Wochendatei, damit der Link auch auf GitHub stimmt.
-pub fn attachment_line(i: &NoteItem, week_path: &str) -> String {
-    format!("- Anlage: [{}]({})", attachment_name(i), md_dest(&relative_path(dir_of(week_path), &i.path)))
+/// `topic`: das bisherige Thema (fuer die Zaehlung gleicher Namen).
+pub fn attachment_line(i: &NoteItem, week_path: &str, topic: &str) -> String {
+    format!("- Anlage: [{}]({})", attachment_name(i, topic), md_dest(&relative_path(dir_of(week_path), &i.path)))
 }
 
 /// Ziel eines Markdown-Links direkt hinter „](“ und wo es endet: `<ziel>` oder ein Ziel ohne
@@ -671,12 +685,22 @@ mod tests {
         let week = "01_Berichtsheft/Ausbildungsjahr_1/KW50_2026.md";
         let foto = item("04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg");
         assert_eq!(
-            attachment_line(&foto, week),
-            "- Anlage: [Foto vom 11.12.2026, 09:42](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)"
+            attachment_line(&foto, week, ""),
+            "- Anlage: [Foto vom 11.12.2026](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)"
         );
+        // weitere Fotos vom selben Tag werden gezaehlt, damit die Namen unterscheidbar bleiben
+        let foto2 = item("04_Assets_Screenshots/img_2026-12-11_103847_4d9f.jpg");
+        let foto3 = item("04_Assets_Screenshots/img_2026-12-11_111500_77ab.jpg");
+        let topic = append_attachment("Thema", &attachment_line(&foto, week, "Thema"));
+        assert_eq!(attachment_name(&foto2, &topic), "Foto 2 vom 11.12.2026");
+        let topic = append_attachment(&topic, &attachment_line(&foto2, week, &topic));
+        assert_eq!(attachment_name(&foto3, &topic), "Foto 3 vom 11.12.2026");
+        // andere Art oder anderer Tag: eigene Zaehlung
+        assert_eq!(attachment_name(&item("05_Transfer_Inbox/voice_2026-12-11_101502_4f2a.md"), &topic), "Sprachnotiz vom 11.12.2026");
+        assert_eq!(attachment_name(&item("04_Assets_Screenshots/img_2026-12-10_101502_4f2a.jpg"), &topic), "Foto vom 10.12.2026");
         // Leerzeichen, Klammern, Raute und Prozent im Namen; eckige Klammern im Titel
         let odd = item("03_Betrieb_Notizen/2026-12-11_0930_Lötstelle (rechts) #2 100% [neu].md");
-        let line = attachment_line(&odd, week);
+        let line = attachment_line(&odd, week, "");
         assert_eq!(
             line,
             "- Anlage: [Lötstelle (rechts) #2 100% neu](../../03_Betrieb_Notizen/2026-12-11_0930_L\u{f6}tstelle%20%28rechts%29%20%232%20100%25%20[neu].md)"
@@ -686,12 +710,12 @@ mod tests {
         assert_eq!(resolve("01_Berichtsheft/Ausbildungsjahr_1", dest).as_deref(), Some(odd.path.as_str()));
         // aeltere Wochendatei ohne Jahr, direkt im Jahrgangsordner
         assert_eq!(
-            attachment_line(&foto, "01_Berichtsheft/Ausbildungsjahr_1/KW50.md"),
-            "- Anlage: [Foto vom 11.12.2026, 09:42](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)"
+            attachment_line(&foto, "01_Berichtsheft/Ausbildungsjahr_1/KW50.md", ""),
+            "- Anlage: [Foto vom 11.12.2026](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)"
         );
         // Datei ohne Bot-Namen behaelt ihren Titel
-        assert_eq!(attachment_name(&item("02_Berufsschule/Netzplan.svg")), "Netzplan");
-        assert_eq!(attachment_name(&item("04_Assets_Screenshots/2026-12-11_Foto.jpg")), "Foto vom 11.12.2026");
+        assert_eq!(attachment_name(&item("02_Berufsschule/Netzplan.svg"), ""), "Netzplan");
+        assert_eq!(attachment_name(&item("04_Assets_Screenshots/2026-12-11_Foto.jpg"), ""), "Foto vom 11.12.2026");
     }
 
     #[test]
@@ -701,12 +725,12 @@ mod tests {
         let odd = item("03_Betrieb_Notizen/2026-12-11_0930_Lötstelle (rechts).md");
         let topic = "Ausgangslage: defekte Platine.";
         assert!(!has_attachment(topic, &foto.path, week));
-        let t1 = append_attachment(topic, &attachment_line(&foto, week));
-        assert_eq!(t1, format!("Ausgangslage: defekte Platine.\n\n{}", attachment_line(&foto, week)));
+        let t1 = append_attachment(topic, &attachment_line(&foto, week, topic));
+        assert_eq!(t1, format!("Ausgangslage: defekte Platine.\n\n{}", attachment_line(&foto, week, topic)));
         assert!(has_attachment(&t1, &foto.path, week));
         assert!(!has_attachment(&t1, &odd.path, week));
         // zweite Anlage direkt darunter, ohne Leerzeile
-        let t2 = append_attachment(&format!("{}\n\n", t1), &attachment_line(&odd, week));
+        let t2 = append_attachment(&format!("{}\n\n", t1), &attachment_line(&odd, week, &t1));
         assert_eq!(t2.matches("\n- Anlage:").count(), 2);
         assert!(t2.contains(".jpg)\n- Anlage: [Lötstelle (rechts)]"));
         assert!(has_attachment(&t2, &odd.path, week));

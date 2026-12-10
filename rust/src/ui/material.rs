@@ -365,9 +365,9 @@ fn MatRow(
             ctx.toast("info", "Diese Datei hängt schon am Thema der Woche.");
             return;
         }
-        let line = material::attachment_line(&i, &wpath);
+        let line = material::attachment_line(&i, &wpath, &topic);
         ctx.edit_week(&k, |w| w.topic_text = material::append_attachment(&w.topic_text, &line));
-        ctx.toast("success", format!("Ans Thema der Woche angehängt: {}", material::attachment_name(&i)));
+        ctx.toast("success", format!("Ans Thema der Woche angehängt: {}", material::attachment_name(&i, &topic)));
     };
     let open_note = move |_| {
         let p = it.with_value(|i| i.path.clone());
