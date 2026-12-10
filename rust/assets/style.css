@@ -204,7 +204,8 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .wseg { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; border-radius: 4px; background: none;
   color: var(--muted); text-align: left; cursor: pointer; }
 .wseg-track { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.wseg-track i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+/* Blau heisst im Blatt nur „heute“: angefangene Tage sind bernsteinfarben wie „offen“ */
+.wseg-track i { display: block; height: 100%; border-radius: 4px; background: var(--warn); }
 .wseg.met .wseg-track i { background: var(--ok); }
 .wseg.absent .wseg-track i { background: repeating-linear-gradient(135deg, var(--kc) 0 3px, color-mix(in srgb, var(--kc) 35%, transparent) 3px 6px); }
 .wseg-l { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -257,12 +258,12 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 /* das Auswahlfeld liegt unsichtbar ueber der ganzen Kapsel: ein Klick irgendwo oeffnet es */
 .kind-chip select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .kind-chip:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.kind-chip:hover { border-color: var(--accent); }
+.kind-chip:hover { border-color: var(--border-input); }
 .day-sum { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .day-sum.met { color: var(--ok); } .day-sum.part { color: var(--warn); }
 .day-sum .ico { font-size: 14px; }
 .day-meter { width: 48px; height: 4px; margin-top: -4px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.day-meter i { display: block; height: 100%; background: var(--accent); }
+.day-meter i { display: block; height: 100%; background: var(--warn); }
 .day-meter.met i { background: var(--ok); }
 .day-tools { display: flex; align-items: center; gap: 4px; margin-top: auto; }
 .day-tools:not(:has(.mat-btn)) { margin-left: -6px; }
