@@ -14,11 +14,13 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 - „Thema der Woche“ für den ausführlichen Bericht.
 - Die Jahresleiste zeigt, welche Wochen fertig sind und welche fehlen.
 - Drucken als Ausbildungsnachweis oder als PDF speichern, Woche als Text kopieren.
+- **Importieren:** Prompt für den Copilot deines Betriebs kopieren, Antwort einfügen oder als Datei laden (`.txt`, `.md`, `.docx`), Vorschau prüfen, übernehmen. Übernommen wird immer als Entwurf. Ob du Copilot dafür nutzen darfst, klärst du mit deiner Ausbilderin oder deinem Ausbilder.
 
 **Notizen**
 - Mitschriften aus Schule und Betrieb als Markdown, dazu Bilder, PDFs und Sprachnachrichten.
 - **Strg + V** irgendwo im Cockpit lädt einen Screenshot hoch, Dateien ziehst du unter **Notizen** in die Liste.
 - Volltextsuche, Inbox für alles vom Handy.
+- Dateien umbenennen und in andere Ordner verschieben. Verweise in deinen Notizen werden mit angepasst.
 - Aus jeder Notiz mit einem Klick einen Eintrag fürs Berichtsheft machen.
 
 **Lernen**: Programmieren in kleinen Schritten, mit Python und dem Pseudocode aus der Abschlussprüfung Teil 1 (AP1)
