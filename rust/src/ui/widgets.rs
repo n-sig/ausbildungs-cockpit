@@ -378,6 +378,28 @@ pub fn CodeEditor(
 }
 
 // ---------------------------------------------------------------------------
+// Mitwachsende Textfelder
+// ---------------------------------------------------------------------------
+
+/// Hoehe eines Textfelds an den Inhalt anpassen, wo der Browser
+/// `field-sizing: content` nicht kennt (z. B. Safari auf dem iPhone).
+pub fn autosize(el: &web_sys::HtmlTextAreaElement) {
+    let native = crate::util::window()
+        .get_computed_style(el)
+        .ok()
+        .flatten()
+        .and_then(|cs| cs.get_property_value("field-sizing").ok())
+        .is_some_and(|v| v == "content");
+    if native {
+        return;
+    }
+    let st = web_sys::HtmlElement::style(el);
+    let _ = st.set_property("height", "auto");
+    let border = el.offset_height() - el.client_height();
+    let _ = st.set_property("height", &format!("{}px", el.scroll_height() + border));
+}
+
+// ---------------------------------------------------------------------------
 // Zwischenablage
 // ---------------------------------------------------------------------------
 

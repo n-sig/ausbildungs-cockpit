@@ -255,7 +255,8 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
     let id1 = id.clone();
     let (orig_text, orig_hours) = (entry.text.clone(), entry.hours);
     let commit = move || {
-        let t = text.get_untracked().trim().to_string();
+        // Eintraege sind einzeilig: eingefuegte Zeilenumbrueche werden zu Leerzeichen
+        let t = single_line(&text.get_untracked());
         let h = parse_hours(&hours.get_untracked());
         editing.set(false);
         // leerer Text oder unlesbare Stunden: alten Wert wieder anzeigen
@@ -297,6 +298,10 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
         });
     };
     let on_key = move |ev: web_sys::KeyboardEvent| {
+        if ev.is_composing() {
+            return;
+        }
+        // Enter speichert, auch mit Umschalt: ein Eintrag hat keine Zeilenumbrueche
         if ev.key() == "Enter" {
             ev.prevent_default();
             commit2();
@@ -308,15 +313,32 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
     };
     let on_key2 = on_key.clone();
     let commit3 = commit.clone();
+    // Bearbeiten: Feld waechst mit, der ganze Text ist sichtbar, der Cursor steht am Ende
+    let field = NodeRef::<html::Textarea>::new();
+    Effect::new(move |_| {
+        if let Some(el) = field.get() {
+            // erst wenn das Feld im Dokument steht und seinen Text hat
+            request_animation_frame(move || {
+                super::widgets::autosize(&el);
+                let _ = el.focus();
+                let end = el.value().encode_utf16().count() as u32;
+                let _ = el.set_selection_range(end, end);
+            });
+        }
+    });
     view! {
-        <li class="entry">
+        <li class="entry" class:editing=move || editing.get()>
             {move || if editing.get() {
                 let ok = on_key.clone();
                 let ok2 = on_key2.clone();
                 let c = commit3.clone();
                 view! {
-                    <input class="e-text-in" type="text" prop:value=text.get_untracked()
-                        on:input=move |ev| text.set(event_target_value(&ev)) on:keydown=ok autofocus=true/>
+                    <textarea class="e-text-in" rows="1" node_ref=field prop:value=text.get_untracked()
+                        on:input=move |ev| {
+                            text.set(event_target_value(&ev));
+                            if let Some(el) = field.get_untracked() { super::widgets::autosize(&el); }
+                        }
+                        on:keydown=ok></textarea>
                     <input class="e-hours-in" type="text" inputmode="decimal" prop:value=hours.get_untracked()
                         on:input=move |ev| hours.set(event_target_value(&ev)) on:keydown=ok2/>
                     <button class="icon-btn small" title="Übernehmen" on:click=move |_| c()>"✓"</button>
@@ -345,13 +367,21 @@ fn Topic(key: String) -> impl IntoView {
     let k1 = key.clone();
     let k2 = key.clone();
     let chars = move || text.with(|t| t.chars().count());
+    // waechst mit dem Text (field-sizing, sonst per Skript), nichts wird abgeschnitten
+    let area = NodeRef::<html::Textarea>::new();
+    Effect::new(move |_| {
+        text.track();
+        if let Some(el) = area.get() {
+            request_animation_frame(move || super::widgets::autosize(&el));
+        }
+    });
     view! {
         <section class="card topic">
             <h3>"Thema der Woche" <span class="muted small">" (Arbeitsvorgang / ausführlicher Bericht)"</span></h3>
             <input class="topic-title" type="text" placeholder="Worum ging es diese Woche vor allem?"
                 prop:value=move || title.get()
                 on:input=move |ev| { let v = event_target_value(&ev); ctx.edit_week(&k1, |w| w.topic_title = v); }/>
-            <textarea class="topic-text" rows="6"
+            <textarea class="topic-text" rows="9" node_ref=area
                 placeholder="Beschreib in eigenen Worten: Ausgangslage, was du gemacht hast, was du gelernt hast. Stichpunkte reichen."
                 prop:value=move || text.get()
                 on:input=move |ev| {

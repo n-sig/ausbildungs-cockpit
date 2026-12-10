@@ -298,6 +298,12 @@ fn yaml_str(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())
 }
 
+/// Eintragstext beim Speichern: Eintraege sind einzeilig (Markdown, Druck, Kopie
+/// fuer e-bizA), eingefuegte Zeilenumbrueche werden zu Leerzeichen.
+pub fn single_line(s: &str) -> String {
+    s.split(['\r', '\n']).map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 /// Eine Zeile Markdown-sicher machen (kein Zeilenumbruch, keine Ueberschrift).
 fn md_inline(s: &str) -> String {
     s.replace(['\r', '\n'], " ").trim().to_string()
@@ -816,6 +822,14 @@ mod tests {
         assert_eq!(parse_week_path("01_Berichtsheft/Ausbildungsjahr_1/KW02.md", start()), Some((2027, 2)));
         assert_eq!(parse_week_path("02_Berufsschule/KW43_2026.md", start()), None);
         assert_eq!(training_week_number(start(), 2026, 43), 8);
+    }
+
+    #[test]
+    fn single_line_entries() {
+        assert_eq!(single_line("  Server gepatcht  "), "Server gepatcht");
+        assert_eq!(single_line("Server\r\ngepatcht\n\n  und neu gestartet\n"), "Server gepatcht und neu gestartet");
+        assert_eq!(single_line("\n \n"), "");
+        assert_eq!(single_line("alt\rneu"), "alt neu");
     }
 
     #[test]
