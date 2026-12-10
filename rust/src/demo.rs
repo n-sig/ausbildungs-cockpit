@@ -44,6 +44,13 @@ pub fn files() -> Vec<(String, Vec<u8>)> {
     cur.days[2].entries = vec![e("d8", "Netzwerkdose im Büro 2.14 durchgemessen und dokumentiert", 1.5)];
     cur.topic_title = "Einrichtung eines Arbeitsplatzrechners".into();
     cur.topic_text = "Ausgangslage: Eine neue Kollegin brauchte einen fertig eingerichteten Laptop.\n\n1. Gerät aus dem Lager geholt und in der Inventarliste erfasst\n2. Windows 11 über das Firmen-Image installiert\n3. Standardsoftware und Drucker eingerichtet\n4. Funktionstest mit der Kollegin, Übergabeprotokoll unterschrieben\n\nGelernt: Wie ein Image-Deployment abläuft und warum eine Checkliste Fehler vermeidet.".into();
+    // zwei Anlagen aus den Notizen weiter unten: ein Bild und eine Notiz
+    let wp = week_path(start, y, kw);
+    let vlan = format!("03_Betrieb_Notizen/{}_1015_VLAN-einrichten.md", iso_date(t - Duration::days(1)));
+    cur.topic_text = crate::attach::join(
+        &cur.topic_text,
+        &[crate::attach::Att::new("Netzplan Büro", "04_Assets_Screenshots/Netzplan.svg", &wp), crate::attach::Att::new("VLAN einrichten", &vlan, &wp)],
+    );
 
     let mut w1 = Week::empty(y1, kw1, &targets);
     w1.days[0].entries = vec![e("c1", "Active Directory: Benutzer angelegt und Gruppen zugewiesen", 4.0), e("c2", "Patchday vorbereitet, Testgruppe definiert", 4.0)];
