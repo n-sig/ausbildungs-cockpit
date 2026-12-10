@@ -10,9 +10,13 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 ## Funktionen
 
 **Berichtsheft**
-- Pro Tag Einträge mit Stunden, dazu Betrieb, Schule, Urlaub, Feiertag oder Krank.
+- Pro Tag Einträge mit Stunden, dazu Betrieb, Schule, Urlaub, Feiertag oder Krank. Der Balken oben zeigt, wie viele Stunden die Woche hat und welche Tage noch offen sind.
+- Beim Tippen schlägt das Cockpit vor, was du schon mal eingetragen hast, samt Stunden vom letzten Mal.
+- Ein Klick auf einen Eintrag (oder **Enter**, **F2**) öffnet ihn zum Bearbeiten. Über **…** verschiebst du ihn auf einen anderen Tag oder löschst ihn; **Rückgängig** (auch **Strg + Z**) holt ihn zurück.
 - „Thema der Woche“ für den ausführlichen Bericht.
-- **Material zum Tag:** Trägt eine Datei unter Notizen das Datum eines Tages im Namen, zum Beispiel ein Foto vom Handy-Bot, zeigt die Tageskarte einen kleinen Knopf mit der Anzahl. Dahinter stehen die Dateien des Tages nach Uhrzeit, Dateien aus den 7 Tagen davor und danach und eine Suche über alle Notizen. Mit einem Klick wird eine Datei zum Eintrag an diesem Tag oder zur Anlage im Thema der Woche.
+- **Woche abschließen** zeigt vorher, was noch fehlt, und springt mit einem Klick dorthin. Urlaub, Feiertag und Krank zählen als erfüllt.
+- **← / →** blättern außerhalb von Textfeldern durch die Wochen.
+- **Material zum Tag:** Trägt eine Datei unter Notizen das Datum eines Tages im Namen, zum Beispiel ein Foto vom Handy-Bot, zeigt der Tag einen kleinen Knopf mit der Anzahl. Dahinter stehen die Dateien des Tages nach Uhrzeit, Dateien aus den 7 Tagen davor und danach und eine Suche über alle Notizen. Mit einem Klick wird eine Datei zum Eintrag an diesem Tag oder zur Anlage im Thema der Woche.
 - Die Jahresleiste zeigt, welche Wochen fertig sind und welche fehlen.
 - Drucken als Ausbildungsnachweis oder als PDF speichern, Woche als Text kopieren.
 - **Importieren:** Copilot-Prompt kopieren und in Copilot Chat einfügen, die Antwort einfügen oder als Datei laden (`.txt`, `.md`, `.docx`), Vorschau prüfen, mit **Strg + Enter** ergänzen oder übernehmen. Mehrfach eingefügte Antworten zählen einmal. Übernommen wird immer als Entwurf. Ob du Copilot dafür nutzen darfst, klärst du mit deiner Ausbilderin oder deinem Ausbilder.

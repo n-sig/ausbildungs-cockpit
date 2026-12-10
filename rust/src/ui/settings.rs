@@ -204,6 +204,10 @@ pub fn Settings() -> impl IntoView {
                         <li><kbd>"Strg"</kbd>" + "<kbd>"Enter"</kbd>" Code ausführen, im Import übernehmen"</li>
                         <li><kbd>"Strg"</kbd>" + "<kbd>"S"</kbd>" Notiz speichern"</li>
                         <li><kbd>"Enter"</kbd>" Eintrag im Berichtsheft hinzufügen"</li>
+                        <li><kbd>"Enter"</kbd>" oder "<kbd>"F2"</kbd>" Eintrag bearbeiten, "<kbd>"Esc"</kbd>" verwirft"</li>
+                        <li><kbd>"↑"</kbd>" "<kbd>"↓"</kbd>" Vorschläge beim Tippen auswählen"</li>
+                        <li><kbd>"←"</kbd>" "<kbd>"→"</kbd>" Vorige / nächste Woche (außerhalb von Textfeldern)"</li>
+                        <li><kbd>"Strg"</kbd>" + "<kbd>"Z"</kbd>" Löschen oder Verschieben rückgängig machen (außerhalb von Textfeldern)"</li>
                         <li><kbd>"Esc"</kbd>" Fenster schließen"</li>
                     </ul>
                 </section>
