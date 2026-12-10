@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
-  Ausbildungs-Cockpit 2.0.3 - Berichtsheft, Notizen, Programmieren lernen.
+  Ausbildungs-Cockpit 2.0.4 - Berichtsheft, Notizen, Programmieren lernen.
   Geschrieben in Rust, laeuft als WebAssembly (cockpit_bg.wasm).
   Quellcode: Ordner rust/ in https://github.com/n-sig/ausbildungs-cockpit
 
   Content-Security-Policy: Skripte nur aus dieser Seite (per Hash), Netzwerk
   nur zur GitHub-API. Der Token kann also nirgendwo anders hin.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-636Ta9Ely5m+Uta9c2DbhU61AiI0nt/y9sgHuaEiU7g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https://api.github.com; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-XbqxHjG0QrvY8szr17a/scwonCdSodI+/7FOGmx42/8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https://api.github.com; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>Ausbildungs-Cockpit</title>
@@ -47,6 +47,9 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/* Platz fuer die Bildlaufleiste immer freihalten: sonst springt die Seite seitlich, wenn ein Dialog
+   sie sperrt oder man in einen Bereich ohne Scrollen wechselt (klassische Leisten unter Windows) */
+@media screen { html { scrollbar-gutter: stable; } }
 body { background: var(--bg); color: var(--text); font: 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
 a { color: var(--accent); }
 h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 .4em; }
@@ -137,6 +140,9 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .loading, .empty { color: var(--muted); padding: 12px; text-align: center; }
 
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
+/* Im Import-Dialog kleben die Knoepfe unten am Fensterrand: Meldungen stehen dort oben, sonst
+   verdeckten sie die Knoepfe. Nur dort: in anderen Dialogen laegen sie oben ueber Schliessen und Suche */
+html:has(.modal.imp) .toasts { top: 16px; bottom: auto; }
 .toast { padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); cursor: pointer; animation: pop .2s ease-out; border-left: 4px solid var(--accent); }
 .toast.success { border-left-color: var(--ok); } .toast.error { border-left-color: var(--bad); } .toast.warn { border-left-color: var(--warn); }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
@@ -162,6 +168,8 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .sq.future { background: var(--card2); }
 .sq.sel { outline: 2px solid var(--text); outline-offset: 1px; }
 .days { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-bottom: 14px; }
+/* sonst machen Eingabefelder die Tageskarte und damit die Seite auf schmalen Handys (320 px) breiter */
+.days > * { min-width: 0; }
 .day { margin: 0; display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--line); }
 .day.kind-betrieb { border-top-color: var(--accent); } .day.kind-schule { border-top-color: #8b5cf6; }
 .day.kind-urlaub, .day.kind-feiertag { border-top-color: var(--ok); } .day.kind-krank { border-top-color: var(--warn); }
@@ -177,14 +185,23 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .e-hours { font-weight: 700; font-size: .85rem; color: var(--muted); cursor: text; white-space: nowrap; }
 .e-tools { opacity: 0; transition: opacity .15s; white-space: nowrap; }
 .entry:hover .e-tools, .entry:focus-within .e-tools { opacity: 1; }
-.e-text-in { flex: 1; }
+/* ohne Maus (Handy, Tablet) gibt es kein Hover: Werkzeuge immer zeigen */
+@media (hover: none) { .e-tools { opacity: 1; } }
+/* Bearbeiten: Text ueber die ganze Zeile, das Feld waechst mit; Stunden und Haken darunter */
+.entry.editing { flex-wrap: wrap; justify-content: flex-end; }
+/* overflow-y: auto als Sicherheitsnetz: lieber ein Scrollbalken als unsichtbar abgeschnittener Text */
+.e-text-in { flex: 1 1 100%; width: 100%; min-width: 0; min-height: 0; resize: none; overflow-y: auto; field-sizing: content; }
 .e-hours-in { width: 64px; }
 .absence { color: var(--muted); font-style: italic; margin: 2px 0; }
 .add { display: flex; gap: 6px; align-items: center; margin-top: auto; }
 .add input[type="text"]:first-child { flex: 1; }
+/* Pfeil der Vorschlagsliste (datalist) ausblenden: sah wie ein Fehler aus, die Vorschlaege beim Tippen bleiben */
+.add input::-webkit-calendar-picker-indicator { display: none !important; }
 .add .h, .to-report .h { width: 52px; text-align: right; }
 .topic h3 { margin-bottom: 8px; }
 .topic-title { width: 100%; font-weight: 650; margin-bottom: 8px; }
+/* Thema waechst mit dem Text, mindestens 9 Zeilen; nichts wird abgeschnitten */
+.topic-text { display: block; min-width: 0; min-height: 220px; min-height: calc(9lh + 16px); field-sizing: content; }
 
 /* Notizen */
 .notes { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; border-radius: var(--radius); }
@@ -350,7 +367,15 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .release-notes summary { cursor: pointer; font-weight: 600; }
 
 /* Woche aus Copilot importieren */
-.modal.imp { max-width: 760px; }
+/* Der Dialog passt ins Fenster und scrollt innen; die Seite dahinter bleibt stehen */
+.modal.imp { max-width: 760px; display: flex; flex-direction: column; max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px);
+  overflow-y: auto; overscroll-behavior: contain; }
+.modal.imp > * { flex: none; }
+/* Seite hinter dem Dialog sperren; die Breite bleibt dank scrollbar-gutter gleich. Der freie
+   Streifen der Leiste bekommt dieselbe Abdunklung wie .modal-back, sonst bliebe er hell */
+@media screen {
+  html:has(.modal-back) { overflow: hidden; background-color: color-mix(in srgb, rgb(2, 6, 23) 55%, var(--bg)); }
+}
 .imp h3 { margin: 0 0 6px; font-size: 1rem; }
 .imp p { margin: 0 0 8px; }
 .imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -360,7 +385,7 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .imp-more li { margin: 4px 0; }
 .imp-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; margin: 6px 0 0; padding: 10px 12px;
   background: var(--card2); border: 1px solid var(--line); border-radius: 10px; font-family: var(--mono); font-size: .78rem; }
-.imp-text { display: block; width: 100%; box-sizing: border-box; min-height: 150px; margin-bottom: 8px; resize: vertical;
+.imp-text { display: block; width: 100%; box-sizing: border-box; min-height: 150px; max-height: 40vh; margin-bottom: 8px; resize: vertical;
   font-family: var(--mono); font-size: .82rem; }
 .imp-text.dragging { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .imp-err { color: var(--bad); font-weight: 600; }
@@ -382,7 +407,76 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .imp-notes { margin: 0 0 10px; padding: 8px 12px 8px 28px; border-radius: 10px; background: var(--warn-soft); font-size: .88rem; }
 .imp-notes li { margin: 3px 0; }
 .imp-sign { padding: 8px 12px; border-radius: 10px; background: var(--info-soft); }
-.imp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+/* Knoepfe bleiben unten im Dialog sichtbar, auch wenn die Vorschau lang ist */
+.imp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center;
+  position: sticky; bottom: -20px; z-index: 1; margin: 0 -22px -20px; padding: 10px 22px 20px; background: var(--card);
+  border-top: 1px solid var(--line); border-radius: 0 0 18px 18px; }
+
+/* Material zu einem Tag (Fotos, Sprachnachrichten, Notizen vom Handy-Bot) */
+.ico { display: inline-flex; line-height: 0; }
+.ico svg { width: 1em; height: 1em; display: block; }
+/* Knopf an der Tageskarte: kleines Schildchen auf der oberen Kante. Absolut gesetzt, damit die
+   Kopfzeile der Karte bei keiner Breite umbricht oder sich verschiebt. */
+.day { position: relative; }
+.mat-btn { position: absolute; top: -13px; right: 16px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--muted); font-size: .75rem; font-weight: 700;
+  line-height: 1; cursor: pointer; white-space: nowrap; }
+.mat-btn .ico { font-size: 12px; }
+.mat-btn:hover { border-color: var(--accent); color: var(--accent); }
+.mat-btn:focus-visible { color: var(--accent); }
+/* auf dem Handy groessere Trefferflaeche, ohne etwas zu verschieben */
+@media (pointer: coarse) { .mat-btn::after { content: ""; position: absolute; inset: -11px -6px; } }
+/* Fenster: Kopf, Suche und Fuss stehen fest, nur die Liste scrollt */
+.modal.mat { max-width: 720px; padding: 0; display: flex; flex-direction: column; overflow: hidden;
+  max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px); }
+.modal.mat:focus { outline: none; }
+.mat-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 8px 20px; }
+.mat-head h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.mat-x { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; font-size: 20px; color: var(--muted); }
+.mat-x:hover { color: var(--text); }
+.mat-search { flex: none; padding: 0 20px 12px; border-bottom: 1px solid var(--line); }
+.mat-search input { width: 100%; }
+.mat-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 14px; }
+.mat-sec { margin: 14px 0 2px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.mat-list { list-style: none; margin: 0; padding: 0; }
+.mat-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+.mat-list > .mat-row:first-child { border-top: 0; }
+.mat-thumb { flex: none; width: 56px; height: 56px; border-radius: 9px; border: 1px solid var(--line); background: var(--card2); color: var(--muted);
+  display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 24px; padding: 0; }
+.mat-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+button.mat-thumb { cursor: pointer; }
+button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
+.mat-thumb.play { color: var(--accent); font-size: 22px; }
+.mat-ph { width: 100%; height: 100%; background: linear-gradient(90deg, var(--card2) 25%, var(--line) 50%, var(--card2) 75%); background-size: 200% 100%; animation: mat-shimmer 1.2s linear infinite; }
+@keyframes mat-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .mat-ph { animation: none; } }
+.mat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mat-title { font-weight: 650; overflow-wrap: anywhere; }
+.mat-meta { font-size: .8rem; color: var(--muted); }
+.mat-sum { font-size: .88rem; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; }
+.mat-audio { width: 100%; max-width: 360px; height: 36px; margin-top: 6px; }
+.mat-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.mat-actions .to-report { margin: 0; padding: 0; border: 0; }
+/* offenes Formular: eigene Zeile unter den Knoepfen */
+.mat-entry:has(form) { order: 5; flex-basis: 100%; }
+.mat-entry .to-report-form .grow { min-width: 0; flex: 1 1 200px; }
+.mat-actions .btn[aria-disabled="true"] { opacity: .6; cursor: default; border-color: var(--line); }
+.mat-empty { color: var(--muted); margin: 14px 0; }
+.mat-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--line); }
+@media (max-width: 760px) {
+  /* Handy: Fenster fast vollflaechig, Ziele mindestens 44 px */
+  .mat-back { padding: 8px; }
+  .modal.mat { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); border-radius: 14px; }
+  .mat-head { padding: 8px 6px 6px 14px; }
+  .mat-x { min-width: 44px; min-height: 44px; }
+  .mat-search { padding: 0 14px 10px; }
+  .mat-search input { min-height: 44px; }
+  .mat-body { padding: 2px 14px 12px; }
+  .mat-foot { padding: 8px 14px; }
+  .mat-foot .btn, .mat-actions .btn, .mat-entry input { min-height: 44px; }
+  button.mat-thumb { min-height: 56px; }
+}
+@media print { .mat-btn, .mat-back { display: none !important; } }
 
 /* Handy / schmale Fenster */
 @media (max-width: 760px) {
@@ -396,7 +490,9 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
   .notes-list { position: static; max-height: 46vh; }
   .notes-tools .search { flex: 1 1 6rem; }
   .parsons { grid-template-columns: 1fr; }
-  .days { grid-template-columns: 1fr; }
+  /* minmax(0, …): sonst bestimmt die Mindestbreite des Eingabefelds die Spalte, und bei 320 px
+     wird die ganze Seite breiter als das Display (Fenster und Knoepfe rechts abgeschnitten) */
+  .days { grid-template-columns: minmax(0, 1fr); }
   .own-form { grid-template-columns: 1fr; }
   .stats { gap: 14px; }
   .imp-table th, .imp-table td { display: block; width: auto; }
@@ -571,6 +667,10 @@ function __wbg_get_imports() {
             const ret = arg0 === undefined;
             return ret;
         },
+        __wbg___wbindgen_jsval_eq_38d7bfbe4cc84039: function(arg0, arg1) {
+            const ret = arg0 === arg1;
+            return ret;
+        },
         __wbg___wbindgen_string_get_7ce8eee7fd327545: function(arg0, arg1) {
             const obj = arg1;
             const ret = typeof(obj) === 'string' ? obj : undefined;
@@ -584,6 +684,10 @@ function __wbg_get_imports() {
         },
         __wbg__wbg_cb_unref_09736879a3f67559: function(arg0) {
             arg0._wbg_cb_unref();
+        },
+        __wbg_activeElement_6c30fe7fda33ef51: function(arg0) {
+            const ret = arg0.activeElement;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
         },
         __wbg_addEventListener_847fd86b8c33ec43: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             arg0.addEventListener(getStringFromWasm0(arg1, arg2), arg3);
@@ -650,6 +754,14 @@ function __wbg_get_imports() {
         },
         __wbg_click_c6eff13daacf9806: function(arg0) {
             arg0.click();
+        },
+        __wbg_clientHeight_b40e8971aed9fa2b: function(arg0) {
+            const ret = arg0.clientHeight;
+            return ret;
+        },
+        __wbg_clientWidth_269ea87f17b863bf: function(arg0) {
+            const ret = arg0.clientWidth;
+            return ret;
         },
         __wbg_clipboardData_40289949920202d6: function(arg0) {
             const ret = arg0.clipboardData;
@@ -788,6 +900,10 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
+        __wbg_getComputedStyle_3be93eadae0000a9: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.getComputedStyle(arg1);
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        }, arguments); },
         __wbg_getData_a7ee5645c60062ce: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg1.getData(getStringFromWasm0(arg2, arg3));
             const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -803,6 +919,13 @@ function __wbg_get_imports() {
             const ret = arg1.getItem(getStringFromWasm0(arg2, arg3));
             var ptr1 = isLikeNone(ret) ? 0 : passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             var len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
+        }, arguments); },
+        __wbg_getPropertyValue_c0aae8b8341401f1: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+            const ret = arg1.getPropertyValue(getStringFromWasm0(arg2, arg3));
+            const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len1 = WASM_VECTOR_LEN;
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         }, arguments); },
@@ -877,6 +1000,26 @@ function __wbg_get_imports() {
             const ret = result;
             return ret;
         },
+        __wbg_instanceof_HtmlElement_ea32ea7121e0a496: function(arg0) {
+            let result;
+            try {
+                result = arg0 instanceof HTMLElement;
+            } catch (_) {
+                result = false;
+            }
+            const ret = result;
+            return ret;
+        },
+        __wbg_instanceof_HtmlTextAreaElement_37c6efee878106d5: function(arg0) {
+            let result;
+            try {
+                result = arg0 instanceof HTMLTextAreaElement;
+            } catch (_) {
+                result = false;
+            }
+            const ret = result;
+            return ret;
+        },
         __wbg_instanceof_Response_5b0b4f7f1daeae51: function(arg0) {
             let result;
             try {
@@ -907,6 +1050,14 @@ function __wbg_get_imports() {
             const ret = result;
             return ret;
         },
+        __wbg_isComposing_b1e74068b6ff27e2: function(arg0) {
+            const ret = arg0.isComposing;
+            return ret;
+        },
+        __wbg_isSameNode_1eda96b84821596e: function(arg0, arg1) {
+            const ret = arg0.isSameNode(arg1);
+            return ret;
+        },
         __wbg_is_2248ff2b575d60c7: function(arg0, arg1) {
             const ret = Object.is(arg0, arg1);
             return ret;
@@ -917,6 +1068,10 @@ function __wbg_get_imports() {
         },
         __wbg_items_37c99e94f307e5a6: function(arg0) {
             const ret = arg0.items;
+            return ret;
+        },
+        __wbg_keyCode_8de649c9821071f4: function(arg0) {
+            const ret = arg0.keyCode;
             return ret;
         },
         __wbg_key_76125a528069feff: function(arg0, arg1) {
@@ -955,6 +1110,14 @@ function __wbg_get_imports() {
         }, arguments); },
         __wbg_location_7320782274fc691b: function(arg0) {
             const ret = arg0.location;
+            return ret;
+        },
+        __wbg_matchMedia_b53687d22ec43649: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = arg0.matchMedia(getStringFromWasm0(arg1, arg2));
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        }, arguments); },
+        __wbg_matches_a47c420646498c64: function(arg0) {
+            const ret = arg0.matches;
             return ret;
         },
         __wbg_metaKey_33c588e07fd74724: function(arg0) {
@@ -1042,10 +1205,18 @@ function __wbg_get_imports() {
             const ret = Date.now();
             return ret;
         },
+        __wbg_offsetHeight_91ca9e2be23502e5: function(arg0) {
+            const ret = arg0.offsetHeight;
+            return ret;
+        },
         __wbg_open_df8f03ea7b6074f9: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
             const ret = arg0.open(getStringFromWasm0(arg1, arg2), getStringFromWasm0(arg3, arg4), getStringFromWasm0(arg5, arg6));
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
         }, arguments); },
+        __wbg_parentElement_300cdd39ce1d95f8: function(arg0) {
+            const ret = arg0.parentElement;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        },
         __wbg_parentNode_fe15bcc26df42856: function(arg0) {
             const ret = arg0.parentNode;
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
@@ -1066,9 +1237,17 @@ function __wbg_get_imports() {
             const ret = arg0.push(arg1);
             return ret;
         },
+        __wbg_querySelectorAll_6c1bd81d448fb480: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = arg0.querySelectorAll(getStringFromWasm0(arg1, arg2));
+            return ret;
+        }, arguments); },
         __wbg_querySelectorAll_bd785907acdf7800: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = arg0.querySelectorAll(getStringFromWasm0(arg1, arg2));
             return ret;
+        }, arguments); },
+        __wbg_querySelector_1555c239948f2bf0: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = arg0.querySelector(getStringFromWasm0(arg1, arg2));
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
         }, arguments); },
         __wbg_querySelector_72201b7c62dc196b: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = arg0.querySelector(getStringFromWasm0(arg1, arg2));
@@ -1106,6 +1285,10 @@ function __wbg_get_imports() {
         __wbg_remove_b28d816f9e896ff9: function(arg0) {
             arg0.remove();
         },
+        __wbg_requestAnimationFrame_9ba49d36a19ca83c: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.requestAnimationFrame(arg1);
+            return ret;
+        }, arguments); },
         __wbg_resolve_dbf78ab4942478b0: function(arg0) {
             const ret = Promise.resolve(arg0);
             return ret;
@@ -1116,11 +1299,22 @@ function __wbg_get_imports() {
         __wbg_revokeObjectURL_52940372bc4245cf: function() { return handleError(function (arg0, arg1) {
             URL.revokeObjectURL(getStringFromWasm0(arg0, arg1));
         }, arguments); },
+        __wbg_scrollHeight_4e4f6d0987910b5b: function(arg0) {
+            const ret = arg0.scrollHeight;
+            return ret;
+        },
+        __wbg_scrollIntoView_2d57abe5fc53ada3: function(arg0, arg1) {
+            arg0.scrollIntoView(arg1);
+        },
         __wbg_scrollIntoView_e87dbe8c70be0efb: function(arg0) {
             arg0.scrollIntoView();
         },
         __wbg_scrollTo_8447b4fdf830d055: function(arg0, arg1, arg2) {
             arg0.scrollTo(arg1, arg2);
+        },
+        __wbg_scrollTop_23cacc894823db89: function(arg0) {
+            const ret = arg0.scrollTop;
+            return ret;
         },
         __wbg_scrollX_7432c8b671bd7d88: function() { return handleError(function (arg0) {
             const ret = arg0.scrollX;
@@ -1154,6 +1348,9 @@ function __wbg_get_imports() {
         __wbg_setProperty_3fe74e09d53acb0b: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4) {
             arg0.setProperty(getStringFromWasm0(arg1, arg2), getStringFromWasm0(arg3, arg4));
         }, arguments); },
+        __wbg_setSelectionRange_91701b04a0d05454: function() { return handleError(function (arg0, arg1, arg2) {
+            arg0.setSelectionRange(arg1 >>> 0, arg2 >>> 0);
+        }, arguments); },
         __wbg_setSelectionRange_b8e9440b4c74a17b: function() { return handleError(function (arg0, arg1, arg2) {
             arg0.setSelectionRange(arg1 >>> 0, arg2 >>> 0);
         }, arguments); },
@@ -1168,6 +1365,12 @@ function __wbg_get_imports() {
         __wbg_set_bcb0ec2400cfa22e: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4) {
             arg0.set(getStringFromWasm0(arg1, arg2), getStringFromWasm0(arg3, arg4));
         }, arguments); },
+        __wbg_set_behavior_35185ae6de68bf84: function(arg0, arg1) {
+            arg0.behavior = __wbindgen_enum_ScrollBehavior[arg1];
+        },
+        __wbg_set_block_a5fb74a86e30b7a1: function(arg0, arg1) {
+            arg0.block = __wbindgen_enum_ScrollLogicalPosition[arg1];
+        },
         __wbg_set_body_877d5251e78ca815: function(arg0, arg1) {
             arg0.body = arg1;
         },
@@ -1194,6 +1397,9 @@ function __wbg_get_imports() {
         },
         __wbg_set_nodeValue_7e9217115013d873: function(arg0, arg1, arg2) {
             arg0.nodeValue = arg1 === 0 ? undefined : getStringFromWasm0(arg1, arg2);
+        },
+        __wbg_set_scrollTop_a01ea28563affafe: function(arg0, arg1) {
+            arg0.scrollTop = arg1;
         },
         __wbg_set_type_609b0cea6429d7bb: function(arg0, arg1, arg2) {
             arg0.type = getStringFromWasm0(arg1, arg2);
@@ -1329,42 +1535,42 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 2445, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 2854, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 2601, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 3012, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_7f6785e665ad8c54___JsError___true_);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("ClipboardEvent")], shim_idx: 390, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("ClipboardEvent")], shim_idx: 429, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_ClipboardEvent__ClipboardEvent______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 2431, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 2840, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_CloseEvent__CloseEvent______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 2445, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 2854, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue______true__16);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 2431, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 2840, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_CloseEvent__CloseEvent______true__17);
             return ret;
         },
         __wbindgen_generic_0000000000000007: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 2430, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 2839, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke_______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000008: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 2444, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 2853, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke_______true__1_);
             return ret;
         },
@@ -1437,6 +1643,12 @@ const __wbindgen_enum_ReadableStreamType = ["bytes"];
 
 
 const __wbindgen_enum_RequestCache = ["default", "no-store", "reload", "no-cache", "force-cache", "only-if-cached"];
+
+
+const __wbindgen_enum_ScrollBehavior = ["auto", "instant", "smooth"];
+
+
+const __wbindgen_enum_ScrollLogicalPosition = ["start", "center", "end", "nearest"];
 
 
 const __wbindgen_enum_VisibilityState = ["hidden", "visible"];
@@ -1765,7 +1977,7 @@ async function __wbg_init_once(module_or_path) {
 document.documentElement.dataset.theme = localStorage.getItem('cockpit2_theme') || 'auto';
 (async () => {
   try {
-    const res = await fetch('cockpit_bg.wasm?v=2.0.3', { cache: 'no-cache' });
+    const res = await fetch('cockpit_bg.wasm?v=2.0.4', { cache: 'no-cache' });
     if (!res.ok) throw new Error('cockpit_bg.wasm: HTTP ' + res.status);
     await __wbg_init({ module_or_path: await res.arrayBuffer() });
   } catch (err) {
