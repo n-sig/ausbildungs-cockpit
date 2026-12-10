@@ -581,7 +581,16 @@ impl Ctx {
     pub fn select_week(&self, y: i32, kw: u32) {
         self.sel.set((y, kw));
         let ctx = *self;
-        spawn_local(async move { ctx.ensure_week(y, kw).await });
+        spawn_local(async move {
+            ctx.ensure_week(y, kw).await;
+            // Nachbarwochen vorladen: ← und → zeigen sie dann sofort (vorgeladen heisst nie geaendert)
+            if ctx.sel.get_untracked() == (y, kw) {
+                let (py, pk) = prev_week(y, kw);
+                let (ny, nk) = next_week(y, kw);
+                ctx.ensure_week(ny, nk).await;
+                ctx.ensure_week(py, pk).await;
+            }
+        });
     }
 
     /// Aenderung an einer Woche: sofort sichtbar, nach kurzer Pause gespeichert.

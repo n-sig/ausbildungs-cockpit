@@ -1,14 +1,27 @@
-//! Berichtsheft: eine Woche, fuenf Tage, Thema der Woche. Speichert von selbst.
+//! Berichtsheft als Wochenblatt: Kopf mit Navigation und Wochenbalken, Jahresleiste, eine Flaeche
+//! mit fuenf Tageszeilen (Tagesspalte | Eintraege) und das Thema der Woche. Speichert von selbst.
+//! Die Stundenspalte ist an allen Tagen gleich breit und fluchtet von Montag bis Freitag.
 
+use super::icons::Icon;
+use super::menu::{Item, MoreMenu};
 use crate::state::*;
 use crate::util::*;
 use crate::week::*;
+use chrono::Datelike;
 use leptos::html;
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 
 fn sel_key(ctx: Ctx) -> String {
     let (y, k) = ctx.sel.get();
     week_key(y, k)
+}
+
+/// Zum Tag scrollen (Wochenbalken, Pruefliste)
+pub(crate) fn scroll_to_day(idx: usize) {
+    if let Some(el) = crate::util::document().get_element_by_id(&format!("day-{}", idx)) {
+        el.scroll_into_view();
+    }
 }
 
 #[component]
@@ -43,6 +56,36 @@ pub fn WeekView() -> impl IntoView {
         }
     });
 
+    // ← und → wechseln die Woche, solange kein Feld, Menue oder Fenster die Tasten braucht.
+    // (Kein Alt+←: das ist im Edge-App-Fenster „Zurueck“.)
+    let keys = window_event_listener(leptos::ev::keydown, move |ev| {
+        if ev.default_prevented() || ev.alt_key() || ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.is_composing() {
+            return;
+        }
+        let delta = match ev.key().as_str() {
+            "ArrowLeft" => -1,
+            "ArrowRight" => 1,
+            _ => return,
+        };
+        if ctx.phase.get_untracked() != Phase::Ready || ctx.tab.get_untracked() != Tab::Woche || ctx.modals.get_untracked() > 0 {
+            return;
+        }
+        if super::in_field(&ev) {
+            return;
+        }
+        let busy = ev
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .and_then(|e| e.closest(".strip-cells, [role=menu], [role=listbox], [role=dialog], dialog").ok().flatten())
+            .is_some();
+        if busy {
+            return;
+        }
+        ev.prevent_default();
+        go(delta);
+    });
+    on_cleanup(move || keys.remove());
+
     let info = move || {
         let (y, k) = ctx.sel.get();
         let start = ctx.shared.with(|s| s.start_date());
@@ -53,75 +96,158 @@ pub fn WeekView() -> impl IntoView {
             format!("{}. Ausbildungsjahr · Woche {}", ty, training_week_number(start, y, k))
         }
     };
+    let done = move || week.with(|w| w.as_ref().map(|w| w.status == Status::Fertig).unwrap_or(false));
 
-    let copy_week = move |_| {
+    let copy_week = move || {
         if let Some(w) = week.get_untracked() {
             copy_text(&week_plain(&w));
             ctx.toast("success", "Woche als Text kopiert, zum Beispiel für e-bizA oder eine Mail.");
         }
     };
-    let print = move |_| {
-        let _ = crate::util::window().print();
-    };
-    let toggle_status = move |_| {
+    let reopen = move || {
         let k = key.get_untracked();
-        ctx.edit_week(&k, |w| {
-            w.status = if w.status == Status::Fertig { Status::Entwurf } else { Status::Fertig };
-        });
+        ctx.edit_week(&k, |w| w.status = Status::Entwurf);
+        let (_, kw) = ctx.sel.get_untracked();
+        ctx.toast("info", format!("KW {} ist wieder offen.", kw));
     };
+    let week_menu = Callback::new(move |_: ()| {
+        let mut items = vec![Item::new("Woche als Text kopieren", "copy", copy_week)];
+        if done() {
+            items.push(Item::new("Wieder öffnen", "pencil", reopen));
+        }
+        items
+    });
 
     view! {
-        <div class="week-head card">
-            <div class="week-nav">
-                <button class="icon-btn" title="Vorige Woche" on:click=move |_| go(-1)>"‹"</button>
-                <div class="week-title">
-                    <h2>{move || { let (_, k) = ctx.sel.get(); format!("KW {}", k) }}</h2>
-                    <div class="muted">{move || { let (y, k) = ctx.sel.get(); range_label(y, k) }} " · " {info}</div>
+        <div class="wk-head">
+            <div class="wk-row1">
+                <div class="wk-titlebox">
+                    <h2 class="wk-title">{move || format!("KW {}", ctx.sel.get().1)}</h2>
+                    <span class="wk-range">
+                        <span class="long">{move || { let (y, k) = ctx.sel.get(); range_long(y, k) }}</span>
+                        <span class="short">{move || { let (y, k) = ctx.sel.get(); range_compact(y, k) }}</span>
+                    </span>
                 </div>
-                <button class="icon-btn" title="Nächste Woche" on:click=move |_| go(1)>"›"</button>
-                <Show when=move || !is_current()>
-                    <button class="btn small" on:click=today>"Heute"</button>
-                </Show>
+                <div class="wk-nav" role="group" aria-label="Woche wechseln">
+                    <button type="button" class="wk-prev" on:click=move |_| go(-1)
+                        aria-label=move || { let (y, k) = ctx.sel.get(); format!("Vorige Woche, KW {}", prev_week(y, k).1) }
+                        title="Vorige Woche (←)">
+                        <Icon name="chevron-left"/>
+                    </button>
+                    <button type="button" class="wk-today" on:click=today disabled=is_current
+                        title=move || if is_current() { "Du bist in der aktuellen Woche" } else { "Zur aktuellen Woche" }>"Heute"</button>
+                    <button type="button" class="wk-next" on:click=move |_| go(1)
+                        aria-label=move || { let (y, k) = ctx.sel.get(); format!("Nächste Woche, KW {}", next_week(y, k).1) }
+                        title="Nächste Woche (→)">
+                        <Icon name="chevron-right"/>
+                    </button>
+                </div>
             </div>
-            <div class="week-sum">
-                {move || week.get().map(|w| {
-                    let total = w.total();
-                    let target = w.target().max(0.01);
-                    let pct = (total / target * 100.0).min(100.0);
-                    view! {
-                        <div class="sum-line"><strong>{fmt_h(total)}</strong>" von "{fmt_h(w.target())}" h"</div>
-                        <div class="bar"><div class="bar-fill" style:width=format!("{:.0}%", pct)></div></div>
-                    }
-                })}
+            <div class="wk-row2">
+                <div class="wk-meta">
+                    <span>{info}</span>
+                    {move || week.get().map(|w| {
+                        let fin = w.status == Status::Fertig;
+                        view! { <span class="status-chip" class:done=fin>{if fin { "Abgeschlossen" } else { "Entwurf" }}</span> }
+                    })}
+                </div>
+                <div class="wk-actions">
+                    <button type="button" class="btn" on:click=move |_| imp_open.set(true)
+                        title="Woche aus einer Antwort von Copilot oder aus einer Datei übernehmen">
+                        <Icon name="tray-in"/>"Importieren"
+                    </button>
+                    <button type="button" class="btn wk-print" class:when-done=done on:click=move |_| print_week()
+                        title="Als Ausbildungsnachweis drucken oder als PDF speichern (Strg+P)">
+                        <Icon name="printer"/>"Drucken"
+                    </button>
+                    <MoreMenu label="Weitere Aktionen zur Woche" items=week_menu class="btn icon-only"/>
+                    <DoneButton key=key week=week class="wk-done-top"/>
+                </div>
             </div>
-            <div class="week-actions">
-                {move || week.get().map(|w| {
-                    let done = w.status == Status::Fertig;
-                    view! {
-                        <button class=if done { "btn small ok" } else { "btn small" } on:click=toggle_status
-                            title="Fertige Wochen sind in der Jahresleiste grün.">
-                            {if done { "✓ Fertig" } else { "Als fertig markieren" }}
-                        </button>
-                    }
-                })}
-                <button class="btn small" on:click=move |_| imp_open.set(true)
-                    title="Woche aus einer Antwort von Copilot oder aus einer Datei übernehmen">"Importieren"</button>
-                <button class="btn small" on:click=copy_week title="Ganze Woche als Text kopieren">"Kopieren"</button>
-                <button class="btn small" on:click=print title="Als Ausbildungsnachweis drucken oder als PDF speichern">"Drucken"</button>
-            </div>
+            <WeekBar week=week/>
         </div>
         <YearStrip/>
         {move || {
             let k = key.get();
             view! { <WeekBody key=k/> }
         }}
-        <PrintSheet/>
+        <div class="wk-done-bottom">
+            <DoneButton key=key week=week class="wide"/>
+        </div>
         <Show when=move || imp_open.get()>
             <super::import::ImportDialog open=imp_open text=imp_text/>
         </Show>
         <datalist id="recent-entries">
             {move || recent_texts(ctx).into_iter().map(|t| view! { <option value=t></option> }).collect_view()}
         </datalist>
+    }
+}
+
+fn print_week() {
+    let _ = crate::util::window().print();
+}
+
+/// „Woche abschließen“; bei abgeschlossener Woche „Drucken oder PDF“.
+#[component]
+fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: String) -> impl IntoView {
+    let ctx = ctx();
+    let done = move || week.with(|w| w.as_ref().map(|w| w.status == Status::Fertig).unwrap_or(false));
+    let close_week = move |_| {
+        let k = key.get_untracked();
+        ctx.edit_week(&k, |w| w.status = Status::Fertig);
+    };
+    view! {
+        <span class=format!("done-wrap {}", class)>
+            {move || if done() {
+                view! {
+                    <button type="button" class="btn primary" on:click=move |_| print_week()
+                        title="Als Ausbildungsnachweis drucken oder als PDF speichern (Strg+P)">
+                        <Icon name="printer"/>"Drucken oder PDF"
+                    </button>
+                }.into_any()
+            } else {
+                view! {
+                    <button type="button" class="btn primary" on:click=close_week disabled=move || week.with(|w| w.is_none())>
+                        <Icon name="check"/>"Woche abschließen"
+                    </button>
+                }.into_any()
+            }}
+        </span>
+    }
+}
+
+/// Summe und Balken aus fuenf Segmenten (Breite nach Soll, Fuellung nach Stunden)
+#[component]
+fn WeekBar(week: Memo<Option<Week>>) -> impl IntoView {
+    view! {
+        <div class="wk-row3">
+            {move || week.get().map(|w| {
+                let open = open_days(&w);
+                let met = open.is_empty();
+                view! {
+                    <div class="wk-sum">
+                        <strong>{format!("{} von {} h", fmt_h(w.total()), fmt_h(w.target()))}</strong>
+                        <span class="wk-open" class:met=met>{if met { "Soll erreicht".to_string() } else { format!("{} offen", open) }}</span>
+                    </div>
+                    <div class="wk-bar">
+                        {(0..5).map(|i| {
+                            let d = w.days[i].clone();
+                            let pct = if d.target > 0.0 { (d.total() / d.target * 100.0).min(100.0) } else { 100.0 };
+                            let state = if d.kind.is_absence() { "absent" } else if day_met(&d) { "met" } else if d.total() > 0.0 { "part" } else { "empty" };
+                            let label = format!("{} {}/{}", DAY_SHORT[i], fmt_h(d.total()), fmt_h(d.target));
+                            let aria = format!("{}: {} von {} h, zum Tag springen", DAY_NAMES[i], fmt_h(d.total()), fmt_h(d.target));
+                            view! {
+                                <button type="button" class=format!("wseg {} kind-{}", state, d.kind.key()) style:flex-grow=format!("{}", d.target.max(1.0))
+                                    aria-label=aria on:click=move |_| scroll_to_day(i)>
+                                    <span class="wseg-track"><i style:width=format!("{:.0}%", pct)></i></span>
+                                    <span class="wseg-l">{label}</span>
+                                </button>
+                            }
+                        }).collect_view()}
+                    </div>
+                }
+            })}
+        </div>
     }
 }
 
@@ -154,17 +280,33 @@ fn WeekBody(key: String) -> impl IntoView {
     let loaded = Memo::new(move |_| ctx.weeks.with(|m| m.get(&k).map(|s| s.loaded || s.dirty).unwrap_or(false)));
     let k2 = key.clone();
     view! {
-        <Show when=move || loaded.get() fallback=|| view! { <div class="card loading">"Woche wird geladen …"</div> }>
-            <div class="days">
-                {(0..5).map(|i| view! { <DayCard key=k2.clone() idx=i/> }).collect_view()}
+        <Show when=move || loaded.get() fallback=|| view! { <Skeleton/> }>
+            <div class="sheet">
+                {(0..5).map(|i| view! { <DayRow key=k2.clone() idx=i/> }).collect_view()}
             </div>
             <Topic key=k2.clone()/>
         </Show>
     }
 }
 
+/// Platzhalter in der Form des Wochenblatts, solange die Woche laedt
 #[component]
-fn DayCard(key: String, idx: usize) -> impl IntoView {
+fn Skeleton() -> impl IntoView {
+    view! {
+        <div class="sheet skel" aria-busy="true">
+            <span class="sr-only" role="status">"Woche wird geladen"</span>
+            {(0..5).map(|_| view! {
+                <div class="dayrow" aria-hidden="true">
+                    <div class="day-col"><i class="sk sk-name"></i><i class="sk sk-date"></i><i class="sk sk-chip"></i></div>
+                    <div class="ent-col"><i class="sk sk-line"></i><i class="sk sk-line sk-short"></i><i class="sk sk-add"></i></div>
+                </div>
+            }).collect_view()}
+        </div>
+    }
+}
+
+#[component]
+fn DayRow(key: String, idx: usize) -> impl IntoView {
     let ctx = ctx();
     let k = key.clone();
     let day = Memo::new(move |_| ctx.weeks.with(|m| m.get(&k).map(|s| s.week.days[idx].clone()).unwrap_or_default()));
@@ -192,7 +334,6 @@ fn DayCard(key: String, idx: usize) -> impl IntoView {
             let _ = i.focus();
         }
     };
-    let add2 = add.clone();
 
     let k_kind = key.clone();
     let set_kind = move |ev| {
@@ -209,50 +350,92 @@ fn DayCard(key: String, idx: usize) -> impl IntoView {
     };
 
     let k_rows = key.clone();
+    let name = DAY_NAMES[idx];
     view! {
-        <section class=move || format!("day card kind-{}{}", day.get().kind.key(), if is_today { " today" } else { "" })>
-            <header class="day-head">
-                <div class="day-name">
-                    <strong>{DAY_NAMES[idx]}</strong>
-                    <span class="muted">" " {de_short(date)}</span>
-                    {is_today.then(|| view! { <span class="pill">"heute"</span> })}
-                    <super::material::MaterialButton key=key.clone() idx=idx/>
+        <section class=move || format!("dayrow kind-{}{}", day.get().kind.key(), if is_today { " today" } else { "" })
+            id=format!("day-{}", idx) aria-labelledby=format!("dn-{}", idx)>
+            <div class="day-col">
+                <div class="day-top">
+                    <h3 class="day-name" id=format!("dn-{}", idx)>{name}</h3>
+                    {is_today.then(|| view! { <span class="today-badge">"Heute"</span> })}
+                    <span class="day-date">{de_short(date)}</span>
                 </div>
-                <select class="kind" on:change=set_kind prop:value=move || day.get().kind.key().to_string() title="Art des Tages">
-                    {DayKind::ALL.iter().map(|k| view! { <option value=k.key()>{k.label()}</option> }).collect_view()}
-                </select>
-                <span class="day-sum" class:met=move || { let d = day.get(); d.total() + 0.001 >= d.target }>
-                    {move || { let d = day.get(); format!("{} / {} h", fmt_h(d.total()), fmt_h(d.target)) }}
-                </span>
-                <button class="icon-btn small" title="Tag als Text kopieren" on:click=copy_day>"📋"</button>
-            </header>
-            <ul class="entries">
-                <For
-                    each=move || day.get().entries
-                    key=|e| format!("{}|{}|{}", e.id, e.text, e.hours)
-                    children=move |e| view! { <EntryRow key=k_rows.clone() idx=idx entry=e/> }
-                />
-            </ul>
-            {move || {
-                let d = day.get();
-                (d.entries.is_empty() && d.kind.is_absence()).then(|| view! {
-                    <p class="absence">{format!("{}: zählt mit {} h", d.kind.label(), fmt_h(d.target))}</p>
-                })
-            }}
-            <form class="add" on:submit=move |ev| { ev.prevent_default(); add2(); }>
-                <input
-                    node_ref=input
-                    type="text"
-                    list="recent-entries"
-                    placeholder=move || if day.get().kind == DayKind::Schule { "Fach / Lernfeld und Thema …" } else { "Was hast du gemacht?" }
-                    on:input=move |ev| text.set(event_target_value(&ev))
-                />
-                <input class="h" type="text" inputmode="decimal" title="Stunden (z. B. 1,5 oder 1:30)"
-                    prop:value=move || hours.get() on:input=move |ev| hours.set(event_target_value(&ev))/>
-                <span class="h-unit">"h"</span>
-                <button class="btn small primary" type="submit" title="Eintrag hinzufügen">"+"</button>
-            </form>
+                <label class="kind-chip" title="Art des Tages">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span class="kind-l" aria-hidden="true">{move || day.get().kind.label()}</span>
+                    <select on:change=set_kind prop:value=move || day.get().kind.key().to_string() aria-label=format!("Art des Tages am {}", name)>
+                        {DayKind::ALL.iter().map(|k| view! { <option value=k.key()>{k.label()}</option> }).collect_view()}
+                    </select>
+                    <Icon name="chevron-down"/>
+                </label>
+                {move || {
+                    let d = day.get();
+                    let met = day_met(&d);
+                    let part = !met && d.total() > 0.0;
+                    let pct = if d.target > 0.0 { (d.total() / d.target * 100.0).min(100.0) } else { 100.0 };
+                    view! {
+                        <div class="day-sum" class:met=met class:part=part>
+                            {met.then(|| view! { <Icon name="check"/> })}
+                            {part.then(|| view! { <Icon name="alert-triangle"/> })}
+                            <span>{format!("{} / {} h", fmt_h(d.total()), fmt_h(d.target))}</span>
+                        </div>
+                        <div class="day-meter" class:met=met aria-hidden="true"><i style:width=format!("{:.0}%", pct)></i></div>
+                    }
+                }}
+                <div class="day-tools">
+                    <super::material::MaterialButton key=key.clone() idx=idx/>
+                    <button type="button" class="icon-btn day-copy" on:click=copy_day
+                        aria-label=format!("{} als Text kopieren", name) title=format!("{} als Text kopieren", name)>
+                        <Icon name="copy"/>
+                    </button>
+                </div>
+            </div>
+            <div class="ent-col">
+                <ul class="entries">
+                    <For
+                        each=move || day.get().entries
+                        key=|e| format!("{}|{}|{}", e.id, e.text, e.hours)
+                        children=move |e| view! { <EntryRow key=k_rows.clone() idx=idx entry=e/> }
+                    />
+                </ul>
+                {move || {
+                    let d = day.get();
+                    (d.entries.is_empty() && d.kind.is_absence()).then(|| view! {
+                        <p class="absence">{format!("{}: zählt mit {} h", d.kind.label(), fmt_h(d.target))}</p>
+                    })
+                }}
+                <form class="add" on:submit=move |ev| { ev.prevent_default(); add(); }>
+                    <input
+                        node_ref=input
+                        class="add-text"
+                        type="text"
+                        list="recent-entries"
+                        aria-label=format!("Neuer Eintrag am {}", name)
+                        placeholder=move || if day.get().kind == DayKind::Schule { "Fach / Lernfeld und Thema …" } else { "Was hast du gemacht?" }
+                        on:input=move |ev| text.set(event_target_value(&ev))
+                    />
+                    <span class="hbox">
+                        <input class="add-h" type="text" inputmode="decimal" aria-label=format!("Stunden für den neuen Eintrag am {}", name)
+                            title="Stunden (z. B. 1,5 oder 1:30)"
+                            prop:value=move || hours.get() on:input=move |ev| hours.set(event_target_value(&ev))/>
+                        <span class="h-unit" aria-hidden="true">"h"</span>
+                    </span>
+                    <button class="add-btn" type="submit" aria-label=format!("Eintrag am {} hinzufügen", name) title="Eintrag hinzufügen (Enter)">
+                        <Icon name="plus"/>
+                    </button>
+                </form>
+            </div>
         </section>
+    }
+}
+
+/// Kurzform eines Eintrags fuer Vorlesetexte
+fn short(t: &str) -> String {
+    let t = t.trim();
+    if t.chars().count() > 40 {
+        format!("{} …", t.chars().take(38).collect::<String>().trim_end())
+    } else {
+        t.to_string()
     }
 }
 
@@ -263,6 +446,7 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
     let text = RwSignal::new(entry.text.clone());
     let hours = RwSignal::new(fmt_h(entry.hours));
     let id = entry.id.clone();
+    let label = format!("Aktionen zu „{}“", short(&entry.text));
 
     let k1 = key.clone();
     let id1 = id.clone();
@@ -293,13 +477,13 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
     let commit2 = commit.clone();
     let k2 = key.clone();
     let id2 = id.clone();
-    let remove = move |_| {
+    let remove = move || {
         let id = id2.clone();
         ctx.edit_week(&k2, |w| w.days[idx].entries.retain(|e| e.id != id));
     };
     let k3 = key.clone();
     let id3 = id.clone();
-    let move_up = move |_| {
+    let move_up = move || {
         let id = id3.clone();
         ctx.edit_week(&k3, |w| {
             let list = &mut w.days[idx].entries;
@@ -341,6 +525,14 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
             });
         }
     });
+    let menu = Callback::new(move |_: ()| {
+        let mut items = vec![];
+        let up = move_up.clone();
+        items.push(Item::new("Nach oben", "arrow-up", move || up()));
+        let rm = remove.clone();
+        items.push(Item::new("Löschen", "trash", move || rm()).danger());
+        items
+    });
     view! {
         <li class="entry" class:editing=move || editing.get()>
             {move || if editing.get() {
@@ -366,10 +558,7 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
                 view! {
                     <span class="e-text" title="Klicken zum Bearbeiten" on:click=move |_| editing.set(true)>{text.get_untracked()}</span>
                     <span class="e-hours" on:click=move |_| editing.set(true)>{format!("{} h", hours.get_untracked())}</span>
-                    <span class="e-tools">
-                        <button class="icon-btn tiny" title="Nach oben" on:click=move_up.clone()>"↑"</button>
-                        <button class="icon-btn tiny danger" title="Löschen" on:click=remove.clone()>"×"</button>
-                    </span>
+                    <MoreMenu label=label.clone() items=menu class="icon-btn e-more"/>
                 }.into_any()
             }}
         </li>
@@ -395,24 +584,32 @@ fn Topic(key: String) -> impl IntoView {
         }
     });
     view! {
-        <section class="card topic">
-            <h3>"Thema der Woche" <span class="muted small">" (Arbeitsvorgang / ausführlicher Bericht)"</span></h3>
-            <input class="topic-title" type="text" placeholder="Worum ging es diese Woche vor allem?"
-                prop:value=move || title.get()
-                on:input=move |ev| { let v = event_target_value(&ev); ctx.edit_week(&k1, |w| w.topic_title = v); }/>
-            <textarea class="topic-text" rows="9" node_ref=area
-                placeholder="Beschreib in eigenen Worten: Ausgangslage, was du gemacht hast, was du gelernt hast. Stichpunkte reichen."
-                prop:value=move || text.get()
-                on:input=move |ev| {
-                    let v = event_target_value(&ev);
-                    ctx.edit_week(&k2, |w| w.topic_text = v);
-                }></textarea>
-            <div class="muted small right">{move || format!("{} Zeichen", chars())}</div>
+        <section class="topic" id="topic" aria-labelledby="topic-h">
+            <div class="topic-in">
+            <div class="topic-side">
+                <h3 id="topic-h">"Thema der Woche"</h3>
+                <p class="topic-sub">"Arbeitsvorgang · erscheint im Nachweis"</p>
+                <p class="topic-count">{move || format!("{} Zeichen", chars())}</p>
+            </div>
+            <div class="topic-main">
+                <input class="topic-title" type="text" placeholder="Worum ging es diese Woche vor allem?" aria-label="Titel des Themas"
+                    prop:value=move || title.get()
+                    on:input=move |ev| { let v = event_target_value(&ev); ctx.edit_week(&k1, |w| w.topic_title = v); }/>
+                <textarea class="topic-text" rows="9" node_ref=area aria-label="Bericht zum Thema"
+                    placeholder="Beschreib in eigenen Worten: Ausgangslage, was du gemacht hast, was du gelernt hast. Stichpunkte reichen."
+                    prop:value=move || text.get()
+                    on:input=move |ev| {
+                        let v = event_target_value(&ev);
+                        ctx.edit_week(&k2, |w| w.topic_text = v);
+                    }></textarea>
+            </div>
+            </div>
         </section>
     }
 }
 
-/// Leiste mit allen Wochen des aktuellen Ausbildungsjahres.
+/// Jahresleiste: alle Wochen des Ausbildungsjahres in einer Zeile mit Monatsachse.
+/// Ein Tabstopp, Pfeiltasten wandern (roving tabindex), Enter waehlt.
 #[component]
 fn YearStrip() -> impl IntoView {
     let ctx = ctx();
@@ -454,40 +651,115 @@ fn YearStrip() -> impl IntoView {
         }
         (ty, out)
     });
-    let missing = move || data.get().1.iter().filter(|(_, _, s)| *s == "missing").count();
+    let count = move |st: &str| data.with(|d| d.1.iter().filter(|(_, _, s)| *s == st).count());
+    // Monatsachse: Monat des Donnerstags (ISO), Beschriftung ueber der ersten Woche des Monats
+    let months = Memo::new(move |_| {
+        let weeks = data.get().1;
+        let mut starts = vec![];
+        let mut last = 0;
+        for (i, (y, k, _)) in weeks.iter().enumerate() {
+            let m = day_date(*y, *k, 3).month0() as usize + 1;
+            if m != last {
+                starts.push((i, MONTHS_SHORT[m - 1]));
+                last = m;
+            }
+        }
+        // Breite bis zum naechsten Monat (kurzer erster Monat: keine Ueberlappung)
+        (0..starts.len())
+            .map(|j| {
+                let end = starts.get(j + 1).map(|n| n.0).unwrap_or(weeks.len());
+                (starts[j].0, (end - starts[j].0).max(1), starts[j].1)
+            })
+            .collect::<Vec<_>>()
+    });
+    // roving tabindex: der Tabstopp liegt auf der zuletzt fokussierten, sonst auf der gewaehlten Woche
+    let focus_idx = RwSignal::new(None::<usize>);
+    Effect::new(move |_| {
+        ctx.sel.track();
+        focus_idx.set(None);
+    });
+    let cells = NodeRef::<html::Div>::new();
+    let on_key = move |ev: web_sys::KeyboardEvent| {
+        let k = ev.key();
+        if !matches!(k.as_str(), "ArrowLeft" | "ArrowRight" | "Home" | "End") || ev.alt_key() || ev.ctrl_key() || ev.meta_key() {
+            return;
+        }
+        let Some(c) = cells.get_untracked() else { return };
+        let Ok(list) = c.query_selector_all("button.sq") else { return };
+        let all: Vec<web_sys::HtmlElement> = (0..list.length()).filter_map(|i| list.item(i)).filter_map(|n| n.dyn_into().ok()).collect();
+        if all.is_empty() {
+            return;
+        }
+        let active = crate::util::document().active_element();
+        let cur = all.iter().position(|e| active.as_ref().map(|a| a.is_same_node(Some(e.as_ref()))).unwrap_or(false)).unwrap_or(0);
+        let next = match k.as_str() {
+            "ArrowLeft" => cur.saturating_sub(1),
+            "ArrowRight" => (cur + 1).min(all.len() - 1),
+            "Home" => 0,
+            _ => all.len() - 1,
+        };
+        ev.prevent_default();
+        focus_idx.set(Some(next));
+        let _ = all[next].focus();
+    };
+    let first_missing = move || data.with(|d| d.1.iter().find(|(_, _, s)| *s == "missing").map(|(y, k, _)| (*y, *k)));
     view! {
         <div class="strip card">
             <div class="strip-head">
-                <span>{move || format!("{}. Ausbildungsjahr", data.get().0)}</span>
+                <span class="strip-title">{move || format!("{}. Ausbildungsjahr", data.get().0)}</span>
+                <span class="legend">
+                    <span><i class="lg done"></i>{move || format!("{} fertig", count("done"))}</span>
+                    <span><i class="lg draft"></i>{move || format!("{} angefangen", count("draft"))}</span>
+                    <span><i class="lg missing"></i>{move || format!("{} fehlt", count("missing"))}</span>
+                </span>
                 {move || {
-                    let n = missing();
-                    (n > 0).then(|| view! { <span class="pill warn">{format!("{} {} ohne Eintrag", n, if n == 1 { "Woche" } else { "Wochen" })}</span> })
+                    let n = count("missing");
+                    (n > 0).then(|| view! {
+                        <button type="button" class="strip-missing" title="Zur ersten Woche ohne Eintrag"
+                            on:click=move |_| if let Some((y, k)) = first_missing() { ctx.select_week(y, k) }>
+                            <Icon name="alert-triangle"/>
+                            {format!("{} {} ohne Eintrag", n, if n == 1 { "Woche" } else { "Wochen" })}
+                        </button>
+                    })
                 }}
-                <span class="legend"><i class="sq done"></i>"fertig" <i class="sq draft"></i>"angefangen" <i class="sq missing"></i>"fehlt"</span>
             </div>
-            <div class="strip-cells">
+            <div class="strip-cells" role="group" node_ref=cells on:keydown=on_key
+                aria-label=move || format!("Wochen im {}. Ausbildungsjahr, Pfeiltasten wählen", data.get().0)
+                style=move || data.with(|d| format!("--n:{}", d.1.len()))>
                 {move || {
                     let sel = ctx.sel.get();
-                    data.get().1.into_iter().map(|(y, k, st)| {
-                        let title = format!("KW {} ({}) – {}", k, range_label(y, k), match st { "done" => "fertig", "draft" => "angefangen", "missing" => "fehlt", _ => "kommt noch" });
+                    let list = data.get().1;
+                    let sel_i = list.iter().position(|(y, k, _)| (*y, *k) == sel).unwrap_or(0);
+                    let stop = focus_idx.get().unwrap_or(sel_i);
+                    list.into_iter().enumerate().map(|(i, (y, k, st))| {
+                        let what = match st { "done" => "fertig", "draft" => "angefangen", "missing" => "fehlt", _ => "kommt noch" };
+                        let label = format!("KW {}, {}: {}", k, range_long(y, k), what);
+                        let is_sel = (y, k) == sel;
                         view! {
-                            <button class=format!("sq {}", st) class:sel=(y, k) == sel title=title on:click=move |_| ctx.select_week(y, k)>
+                            <button type="button" class=format!("sq {}", st) class:sel=is_sel tabindex=if i == stop { "0" } else { "-1" }
+                                aria-label=label.clone() title=label aria-current=is_sel.then_some("true") data-kw=k.to_string()
+                                on:focus=move |_| focus_idx.set(Some(i))
+                                on:click=move |_| ctx.select_week(y, k)>
                                 <span>{k}</span>
                             </button>
                         }
                     }).collect_view()
                 }}
             </div>
+            <div class="strip-months" aria-hidden="true" style=move || data.with(|d| format!("--n:{}", d.1.len()))>
+                {move || months.get().into_iter().map(|(i, n, m)| view! { <span style:grid-column=format!("{} / span {}", i + 1, n)>{m}</span> }).collect_view()}
+            </div>
         </div>
     }
 }
 
-/// Druckansicht: Ausbildungsnachweis der gewaehlten Woche.
+/// Druckansicht: Ausbildungsnachweis der gewaehlten Woche. Steht in `.print-root` der Shell,
+/// damit Strg+P auch aus Notizen und Lernen den Nachweis druckt.
 #[component]
-fn PrintSheet() -> impl IntoView {
+pub fn PrintSheet() -> impl IntoView {
     let ctx = ctx();
     view! {
-        <div class="print-only">
+        <div class="print-sheet">
             {move || {
                 let (y, k) = ctx.sel.get();
                 let w = ctx.weeks.with(|m| m.get(&week_key(y, k)).map(|s| s.week.clone()))?;

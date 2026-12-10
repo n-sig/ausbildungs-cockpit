@@ -4,6 +4,7 @@ pub mod icons;
 pub mod import;
 pub mod learn;
 pub mod material;
+pub mod menu;
 pub mod modal;
 pub mod notes;
 pub mod settings;
@@ -218,6 +219,10 @@ fn Shell() -> impl IntoView {
             "Ausbildungs-Cockpit " {APP_VERSION} " · "
             <span class="muted">{move || ctx.repo.get()}</span>
         </footer>
+        // Ausbildungsnachweis fuer den Druck: aus jedem Bereich (Strg+P in Notizen druckt ihn auch)
+        <div class="print-root">
+            <week::PrintSheet/>
+        </div>
         <Show when=move || ctx.settings_open.get()>
             <settings::Settings/>
         </Show>
