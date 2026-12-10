@@ -28,7 +28,7 @@ Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen
    | `03_Betrieb_Notizen` | Betrieb |
 
 2. **Nie in `01_Berichtsheft/` oder in Dateien im Hauptordner schreiben.** Dort arbeitet das Cockpit selbst.
-3. **Jeder Dateiname nur einmal**, zum Beispiel `2026-09-26_14-30-05.jpg`. Keine Doppelpunkte, keine Zeichen `\ / * ? " < > | #` und kein Punkt am Anfang. Sonst kann Windows die Datei nicht anlegen oder das Cockpit blendet sie aus. Gibt es den Namen im Ordner schon, lehnt GitHub die Datei ab.
+3. **Jeder Dateiname nur einmal**, zum Beispiel `2026-09-26_143005.jpg`. Keine Doppelpunkte, keine Zeichen `\ / * ? " < > | #` und kein Punkt am Anfang. Sonst kann Windows die Datei nicht anlegen oder das Cockpit blendet sie aus. Gibt es den Namen im Ordner schon, lehnt GitHub die Datei ab.
 4. **Nur du darfst deinen Bot benutzen.** Sonst kann jeder, der ihn findet, in deine Kopie schreiben.
 5. **Tokens gehören nie ins Repository.** Ist doch einer hineingeraten: Token sofort löschen und einen neuen erstellen.
 
@@ -78,7 +78,7 @@ Ziel: Der Bot nimmt Fotos, Dateien und Notizen von meinem Handy an und legt sie 
 Regeln:
 - Ordner: 02_Berufsschule, 03_Betrieb_Notizen, 04_Assets_Screenshots, 05_Transfer_Inbox oder neue Ordner (nur A–Z, a–z, 0–9, _ und -)
 - Nie in 01_Berichtsheft/ oder in Dateien im Hauptordner schreiben
-- Jeder Dateiname nur einmal, zum Beispiel 2026-09-26_14-30-05.jpg (keine Doppelpunkte, keine Zeichen \ / * ? " < > | #, kein Punkt am Anfang)
+- Jeder Dateiname nur einmal, zum Beispiel 2026-09-26_143005.jpg (keine Doppelpunkte, keine Zeichen \ / * ? " < > | #, kein Punkt am Anfang)
 - Nur meine Telegram-User-ID darf den Bot benutzen
 - Keine Tokens im Code oder im Repository
 
