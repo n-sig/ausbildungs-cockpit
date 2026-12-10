@@ -344,14 +344,18 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
                 let ok = on_key.clone();
                 let ok2 = on_key2.clone();
                 let c = commit3.clone();
+                // Enter speichert: das sagen Name und Tastatur-Beschriftung (enterkeyhint),
+                // sonst erwarten Screenreader und Handy-Tastatur bei einer textarea einen Zeilenumbruch
                 view! {
                     <textarea class="e-text-in" rows="1" node_ref=field prop:value=text.get_untracked()
+                        aria-label="Eintrag bearbeiten, Enter speichert" enterkeyhint="done"
                         on:input=move |ev| {
                             text.set(event_target_value(&ev));
                             if let Some(el) = field.get_untracked() { super::widgets::autosize(&el); }
                         }
                         on:keydown=ok></textarea>
                     <input class="e-hours-in" type="text" inputmode="decimal" prop:value=hours.get_untracked()
+                        aria-label="Stunden" enterkeyhint="done"
                         on:input=move |ev| hours.set(event_target_value(&ev)) on:keydown=ok2/>
                     <button class="icon-btn small" title="Übernehmen" on:click=move |_| c()>"✓"</button>
                 }.into_any()
