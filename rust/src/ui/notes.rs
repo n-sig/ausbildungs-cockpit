@@ -213,8 +213,26 @@ pub fn renamed(name: &str, input: &str) -> Result<String, String> {
     if prefix.is_empty() && reserved {
         return Err(format!("„{}“ ist unter Windows als Dateiname verboten.", clean));
     }
-    let stem = if prefix.is_empty() { clean } else { format!("{}_{}", prefix, clean) };
-    Ok(if ext.is_empty() { stem } else { format!("{}.{}", stem, ext) })
+    let join = |c: &str| {
+        let stem = if prefix.is_empty() { c.to_string() } else { format!("{}_{}", prefix, c) };
+        if ext.is_empty() { stem } else { format!("{}.{}", stem, ext) }
+    };
+    let out = join(&clean);
+    // Ziffern direkt hinter dem Datum wuerden sonst als Uhrzeit gelesen ("2024_Netzplan")
+    if !prefix.is_empty() && rename_parts(&out).0 != prefix {
+        let n = clean.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if n >= clean.len() {
+            return Err("Nur Ziffern hinter dem Datum würden als Uhrzeit gelesen. Ergänze ein Wort.".into());
+        }
+        let mut c = clean.clone();
+        c.replace_range(n..n + 1, " ");
+        let out = join(c.trim_end());
+        if rename_parts(&out).0 != prefix {
+            return Err("Nur Ziffern hinter dem Datum würden als Uhrzeit gelesen. Ergänze ein Wort.".into());
+        }
+        return Ok(out);
+    }
+    Ok(out)
 }
 
 impl NoteItem {
@@ -1110,6 +1128,13 @@ mod tests {
         assert_eq!(n, "2026-12-09_2024 Netzplan.png");
         assert_eq!(rename_parts(&n), ("2026-12-09".into(), "2024 Netzplan".into(), "png".into()));
         assert_eq!(rename_parts(&renamed("2026-12-09_x.png", "1000BASE-T Verkabelung").unwrap()).1, "1000BASE-T Verkabelung");
+        let n = renamed("2026-12-09_x.png", "2024_Netzplan").unwrap();
+        assert_eq!(n, "2026-12-09_2024 Netzplan.png");
+        assert_eq!(rename_parts(&n).0, "2026-12-09");
+        assert!(renamed("2026-12-09_x.png", "2024").is_err());
+        assert!(renamed("2026-12-09_x.png", "2024_").is_err());
+        assert!(renamed("2026-12-09_notiz", "2024_").is_err());
+        assert_eq!(renamed("img_2026-10-14_085335_b38d.jpg", "2024_Rack").unwrap(), "2026-10-14_085335_2024_Rack.jpg");
         // lange Endungen bleiben, eine mitgetippte Endung wird nicht verdoppelt
         assert_eq!(renamed("Netzplan.drawio", "Netzplan Etage 2").unwrap(), "Netzplan Etage 2.drawio");
         assert_eq!(renamed("mitschnitt.pcapng", "Mitschnitt VLAN").unwrap(), "Mitschnitt VLAN.pcapng");

@@ -154,12 +154,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
 
     // Einfuegen ausserhalb des Textfelds: Text uebernehmen statt Screenshot hochladen
     let on_paste = move |ev: web_sys::ClipboardEvent| {
-        let in_field = ev
-            .target()
-            .and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok())
-            .map(|el| matches!(el.tag_name().to_lowercase().as_str(), "textarea" | "input"))
-            .unwrap_or(false);
-        if in_field {
+        if in_field(ev.target()) {
             return;
         }
         ev.prevent_default();
@@ -172,16 +167,33 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     };
     // Datei irgendwo im Fenster ablegen (sonst oeffnet der Browser sie und das Cockpit ist weg)
     let on_drop = move |ev: web_sys::DragEvent| {
-        ev.prevent_default();
         drag.set(false);
-        if let Some(f) = ev.data_transfer().and_then(|d| d.files()).and_then(|f| f.get(0)) {
+        let dt = ev.data_transfer();
+        if let Some(f) = dt.as_ref().and_then(|d| d.files()).and_then(|f| f.get(0)) {
+            ev.prevent_default();
             load_file(f);
+            return;
+        }
+        // gezogener Text: im Textfeld fuegt der Browser ihn selbst ein, sonst hier uebernehmen
+        if in_field(ev.target()) {
+            return;
+        }
+        ev.prevent_default();
+        if let Some(t) = dt.and_then(|d| d.get_data("text/plain").ok()).filter(|t| !t.trim().is_empty()) {
+            text.set(t);
         }
     };
 
     view! {
         <div class="modal-back" on:click=move |_| close()
-            on:dragover=move |ev: web_sys::DragEvent| { ev.prevent_default(); drag.set(true); }
+            on:dragover=move |ev: web_sys::DragEvent| {
+                // Text ueber dem Textfeld: der Browser fuegt ihn selbst ein
+                if in_field(ev.target()) && !has_files(&ev) {
+                    return;
+                }
+                ev.prevent_default();
+                drag.set(true);
+            }
             on:dragleave=move |_| drag.set(false)
             on:drop=on_drop>
             <div class="modal imp" role="dialog" aria-modal="true" aria-label="Woche aus Copilot übernehmen" tabindex="-1" node_ref=dialog
@@ -249,6 +261,19 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             </div>
         </div>
     }
+}
+
+/// Werden Dateien gezogen?
+fn has_files(ev: &web_sys::DragEvent) -> bool {
+    ev.data_transfer().map(|d| d.types().includes(&"Files".into(), 0)).unwrap_or(false)
+}
+
+/// Liegt das Ziel eines Ereignisses in einem Eingabefeld?
+fn in_field(target: Option<web_sys::EventTarget>) -> bool {
+    target
+        .and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::Element>(t).ok())
+        .map(|el| matches!(el.tag_name().to_lowercase().as_str(), "textarea" | "input"))
+        .unwrap_or(false)
 }
 
 fn preview(

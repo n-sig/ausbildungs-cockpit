@@ -2,7 +2,7 @@
 //! Rohes HTML aus Notizen wird nie ausgefuehrt, sondern als Text gezeigt.
 
 use crate::util::escape_html;
-use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 
 /// `base_dir`: Ordner der Notiz, damit relative Bildpfade aufgeloest werden.
 pub fn render(text: &str, base_dir: &str) -> String {
@@ -176,16 +176,22 @@ fn angle_dest(path: &str) -> String {
     o
 }
 
-/// Bereiche echter Links und Bilder (ohne Code-Bloecke, Inline-Code und Fliesstext).
-fn link_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+/// Bereiche echter Links und Bilder, dazu Text und Code darin (dort ist `](` kein Linkziel).
+fn link_ranges(text: &str) -> (Vec<std::ops::Range<usize>>, Vec<std::ops::Range<usize>>) {
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
     opts.insert(Options::ENABLE_STRIKETHROUGH);
     opts.insert(Options::ENABLE_TASKLISTS);
-    Parser::new_ext(text, opts)
-        .into_offset_iter()
-        .filter_map(|(ev, r)| matches!(ev, Event::Start(Tag::Link { .. }) | Event::Start(Tag::Image { .. })).then_some(r))
-        .collect()
+    let (mut links, mut inner) = (vec![], vec![]);
+    for (ev, r) in Parser::new_ext(text, opts).into_offset_iter() {
+        match ev {
+            // Referenz-Links ("![r]") haben kein `](ziel)`
+            Event::Start(Tag::Link { link_type: LinkType::Inline, .. }) | Event::Start(Tag::Image { link_type: LinkType::Inline, .. }) => links.push(r),
+            Event::Text(_) | Event::Code(_) | Event::InlineHtml(_) | Event::Html(_) => inner.push(r),
+            _ => {}
+        }
+    }
+    (links, inner)
 }
 
 /// Verweise `](ziel)` auf `old_path` in einer Notiz auf `new_path` umstellen.
@@ -213,23 +219,29 @@ pub fn rebase_links(text: &str, old_path: &str, new_path: &str) -> Option<String
 }
 
 /// Alle Verweisziele `](ziel)` echter Links durchgehen; `f` bekommt das Ziel ohne `?`/`#`-Teil
-/// und gibt bei Bedarf ein neues (unkodiertes) Ziel zurueck. Code und Fliesstext bleiben unberuehrt.
+/// und gibt bei Bedarf ein neues (unkodiertes) Ziel zurueck. Code, Linktexte, Titel und
+/// Fliesstext bleiben unberuehrt.
 fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
     if !text.contains("](") {
         return None;
     }
-    let ranges = link_ranges(text);
+    let (links, inner) = link_ranges(text);
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
+    let mut copied = 0;
+    let mut search = 0;
     let mut changed = false;
-    while let Some(i) = rest.find("](") {
-        let at = text.len() - rest.len() + i;
-        out.push_str(&rest[..i + 2]);
-        rest = &rest[i + 2..];
-        if !ranges.iter().any(|r| r.start <= at && at + 2 < r.end) {
+    while let Some(i) = text[search..].find("](") {
+        let at = search + i;
+        search = at + 2;
+        if inner.iter().any(|r| r.start <= at && at < r.end) {
             continue;
         }
+        // der innerste Link, zu dem dieses `](` gehoert
+        let Some(link) = links.iter().filter(|r| r.start <= at && at + 2 < r.end).min_by_key(|r| r.end - r.start) else {
+            continue;
+        };
         // Ziel lesen: <mit Leerzeichen> oder bis zum Leerraum bzw. zur schliessenden Klammer
+        let rest = &text[at + 2..];
         let lead = rest.len() - rest.trim_start_matches([' ', '\t']).len();
         let body = &rest[lead..];
         let (dest, len, angle) = if let Some(b) = body.strip_prefix('<') {
@@ -257,6 +269,19 @@ fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
             }
             (&body[..end], end, false)
         };
+        // gehoert dieses `](` wirklich zum Link? Danach darf nur noch ein Titel bis zur Klammer kommen
+        let after = at + 2 + lead + len;
+        let title = text.get(after..link.end - 1).map(str::trim);
+        let fits = match title {
+            Some("") => true,
+            Some(t) => t.len() >= 2 && matches!((t.as_bytes()[0], t.as_bytes()[t.len() - 1]), (b'"', b'"') | (b'\'', b'\'') | (b'(', b')')),
+            None => false,
+        };
+        if !fits {
+            continue;
+        }
+        // den Rest des Links (Titel) nicht weiter durchsuchen
+        search = search.max(link.end);
         if dest.is_empty() || dest.contains(':') {
             continue;
         }
@@ -270,7 +295,8 @@ fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
         if target == dest[..tail_start] {
             continue;
         }
-        out.push_str(&rest[..lead]);
+        let dest_start = at + 2 + lead;
+        out.push_str(&text[copied..dest_start]);
         if angle {
             out.push('<');
         }
@@ -279,10 +305,10 @@ fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
         if angle {
             out.push('>');
         }
-        rest = &body[len..];
+        copied = dest_start + len;
         changed = true;
     }
-    out.push_str(rest);
+    out.push_str(&text[copied..]);
     changed.then_some(out)
 }
 
@@ -519,6 +545,20 @@ mod tests {
         let r = rewrite_links("[C#](C%23%20Grundlagen.md)", "02_Berufsschule", "02_Berufsschule/C# Grundlagen.md", "03_Betrieb_Notizen/C# Grundlagen.md").unwrap();
         assert_eq!(r, "[C#](../03_Betrieb_Notizen/C%23%20Grundlagen.md)");
         assert_eq!(resolve("02_Berufsschule", "../03_Betrieb_Notizen/C%23%20Grundlagen.md").as_deref(), Some("03_Betrieb_Notizen/C# Grundlagen.md"));
+        // Code und Klammern im Linktext, Titel: nur das echte Ziel aendert sich
+        let r = rebase_links("[Aufruf `ops[op](a, b)`](python.md)", a, b).unwrap();
+        assert_eq!(r, "[Aufruf `ops[op](a, b)`](../../03_Betrieb_Notizen/python.md)");
+        let r = rebase_links("[siehe [1](S. 5)](quelle.md)", a, b).unwrap();
+        assert_eq!(r, "[siehe [1](S. 5)](../../03_Betrieb_Notizen/quelle.md)");
+        let r = rebase_links("[x](a.png \"vgl. [1](S. 5)\") und [y](https://a.de \"[2](c)\")", a, b).unwrap();
+        assert_eq!(r, "[x](../../03_Betrieb_Notizen/a.png \"vgl. [1](S. 5)\") und [y](https://a.de \"[2](c)\")");
+        let r = rebase_links("[![a](b.png)](c.md)", a, b).unwrap();
+        assert_eq!(r, "[![a](../../03_Betrieb_Notizen/b.png)](../../03_Betrieb_Notizen/c.md)");
+        // Referenz-Bild im Linktext: nur das echte Ziel
+        let r = rebase_links("[r]: bild.png\n\n[![r](Stand 2024)](c.md)", a, b).unwrap();
+        assert_eq!(r, "[r]: bild.png\n\n[![r](Stand 2024)](../../03_Betrieb_Notizen/c.md)");
+        let r = rebase_links("[r]: x.md\n\n[![a](b.png)][r] und [t](<mit leer.md> 'Titel')", a, b).unwrap();
+        assert_eq!(r, "[r]: x.md\n\n[![a](../../03_Betrieb_Notizen/b.png)][r] und [t](<../../03_Betrieb_Notizen/mit leer.md> 'Titel')");
     }
 
     #[test]
