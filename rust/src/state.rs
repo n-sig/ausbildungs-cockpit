@@ -165,7 +165,12 @@ pub struct Toast {
     pub id: u32,
     pub text: String,
     pub kind: &'static str,
+    /// Meldung mit Knopf „Rückgängig“ (die Aktion liegt in `Ctx::undo_fns`)
+    pub undo: bool,
 }
+
+/// Rueckgaengig-Aktion einer Meldung
+type UndoFn = std::sync::Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct PendingWeek {
@@ -201,6 +206,8 @@ pub struct Ctx {
     /// (None = unbekannt, z. B. Lesefehler beim Start)
     shared_base: StoredValue<Option<Shared>>,
     toast_seq: StoredValue<u32>,
+    /// Rueckgaengig-Aktionen der offenen Meldungen (nach Meldungs-id)
+    undo_fns: StoredValue<Vec<(u32, UndoFn)>>,
 }
 
 pub fn ctx() -> Ctx {
@@ -233,6 +240,7 @@ impl Ctx {
             shared_timer: StoredValue::new(None),
             shared_base: StoredValue::new(None),
             toast_seq: StoredValue::new(0),
+            undo_fns: StoredValue::new(vec![]),
         }
     }
 
@@ -245,20 +253,62 @@ impl Ctx {
     // -----------------------------------------------------------------------
 
     pub fn toast(&self, kind: &'static str, text: impl Into<String>) {
+        self.push_toast(kind, text.into(), None);
+    }
+
+    /// Meldung mit „Rückgängig“ (8 s, Strg+Z ausserhalb von Feldern nimmt die letzte zurueck).
+    /// Statt vorher zu fragen: sofort ausfuehren und hier zuruecknehmen lassen.
+    pub fn toast_undo(&self, kind: &'static str, text: impl Into<String>, undo: impl Fn() + Send + Sync + 'static) {
+        self.push_toast(kind, text.into(), Some(std::sync::Arc::new(undo)));
+    }
+
+    fn push_toast(&self, kind: &'static str, text: String, undo: Option<UndoFn>) {
         let id = self.toast_seq.get_value() + 1;
         self.toast_seq.set_value(id);
-        let text = text.into();
+        let has_undo = undo.is_some();
+        if let Some(f) = undo {
+            self.undo_fns.update_value(|v| v.push((id, f)));
+        }
+        let mut dropped = vec![];
         self.toasts.update(|t| {
-            t.push(Toast { id, text, kind });
-            if t.len() > 4 {
-                t.remove(0);
+            t.push(Toast { id, text, kind, undo: has_undo });
+            while t.len() > 4 {
+                dropped.push(t.remove(0).id);
             }
         });
-        let toasts = self.toasts;
-        set_timeout(
-            move || toasts.update(|t| t.retain(|x| x.id != id)),
-            Duration::from_millis(if kind == "error" { 9000 } else { 4500 }),
-        );
+        for old in dropped {
+            self.undo_fns.update_value(|v| v.retain(|(i, _)| *i != old));
+        }
+        let ctx = *self;
+        let ms = if has_undo { 8000 } else if kind == "error" { 9000 } else { 4500 };
+        set_timeout(move || ctx.dismiss_toast(id), Duration::from_millis(ms));
+    }
+
+    /// Meldung schliessen (Klick, Zeit abgelaufen); ihr Rueckgaengig verfaellt
+    pub fn dismiss_toast(&self, id: u32) {
+        let _ = self.toasts.try_update(|t| t.retain(|x| x.id != id));
+        let _ = self.undo_fns.try_update_value(|v| v.retain(|(i, _)| *i != id));
+    }
+
+    /// „Rückgängig“ einer Meldung ausfuehren (nur einmal)
+    pub fn run_undo(&self, id: u32) -> bool {
+        let f = self.undo_fns.try_update_value(|v| v.iter().position(|(i, _)| *i == id).map(|p| v.remove(p).1)).flatten();
+        self.dismiss_toast(id);
+        match f {
+            Some(f) => {
+                f();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Strg+Z: die juengste Meldung mit „Rückgängig“
+    pub fn undo_last(&self) -> bool {
+        match self.undo_fns.with_value(|v| v.last().map(|(i, _)| *i)) {
+            Some(id) => self.run_undo(id),
+            None => false,
+        }
     }
 
     pub fn report(&self, e: &GhError) {

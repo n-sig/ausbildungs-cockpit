@@ -181,14 +181,7 @@ fn ModalToasts() -> impl IntoView {
             <For
                 each=move || ctx.toasts.get()
                 key=|t| t.id
-                children=move |t| {
-                    let id = t.id;
-                    view! {
-                        <div class=format!("toast {}", t.kind) on:click=move |_| ctx.toasts.update(|v| v.retain(|x| x.id != id))>
-                            {t.text.clone()}
-                        </div>
-                    }
-                }
+                children=move |t| view! { <super::ToastItem t=t/> }
             />
         </div>
     }

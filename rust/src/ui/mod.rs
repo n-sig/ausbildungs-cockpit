@@ -1,5 +1,6 @@
 //! Oberflaeche (Leptos). Drei flache Bereiche: Berichtsheft, Notizen, Lernen.
 
+pub mod icons;
 pub mod import;
 pub mod learn;
 pub mod material;
@@ -134,6 +135,29 @@ fn install_global_handlers(ctx: Ctx) {
     });
     let _ = crate::util::document().add_event_listener_with_callback("paste", paste.as_ref().unchecked_ref());
     paste.forget();
+
+    // Strg+Z ausserhalb von Feldern: letzte Aktion mit „Rückgängig“-Meldung zuruecknehmen
+    let undo = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(move |ev: web_sys::KeyboardEvent| {
+        if ctx.phase.get_untracked() != Phase::Ready || ev.default_prevented() || ev.alt_key() || ev.shift_key() {
+            return;
+        }
+        if !(ev.ctrl_key() || ev.meta_key()) || ev.key().to_lowercase() != "z" || in_field(&ev) {
+            return;
+        }
+        if ctx.undo_last() {
+            ev.prevent_default();
+        }
+    });
+    let _ = crate::util::window().add_event_listener_with_callback("keydown", undo.as_ref().unchecked_ref());
+    undo.forget();
+}
+
+/// Tastendruck in einem Eingabefeld (dort gelten die Tasten dem Feld)
+pub fn in_field(ev: &web_sys::KeyboardEvent) -> bool {
+    let Some(el) = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return false };
+    let tag = el.tag_name().to_lowercase();
+    matches!(tag.as_str(), "input" | "textarea" | "select" | "audio" | "video")
+        || el.closest("[contenteditable=\"true\"], [contenteditable=\"\"]").ok().flatten().is_some()
 }
 
 #[component]
@@ -231,15 +255,37 @@ fn Toasts() -> impl IntoView {
             <For
                 each=move || if ctx.modals.get() == 0 { ctx.toasts.get() } else { vec![] }
                 key=|t| t.id
-                children=move |t| {
-                    let id = t.id;
-                    view! {
-                        <div class=format!("toast {}", t.kind) on:click=move |_| ctx.toasts.update(|v| v.retain(|x| x.id != id))>
-                            {t.text.clone()}
-                        </div>
-                    }
-                }
+                children=move |t| view! { <ToastItem t=t/> }
             />
+        </div>
+    }
+}
+
+/// Eine Meldung. Klick schliesst sie; „Rückgängig“ nimmt die Aktion dahinter zurueck.
+#[component]
+pub fn ToastItem(t: Toast) -> impl IntoView {
+    let ctx = ctx();
+    let id = t.id;
+    let close = move |ev: web_sys::MouseEvent| {
+        // Klick auf „Rückgängig“ erledigt das selbst
+        let on_button = ev
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .and_then(|e| e.closest("button").ok().flatten())
+            .is_some();
+        if !on_button {
+            ctx.dismiss_toast(id);
+        }
+    };
+    view! {
+        <div class=format!("toast {}", t.kind) class:has-act=t.undo on:click=close>
+            <span class="toast-text">{t.text.clone()}</span>
+            {t.undo.then(|| view! {
+                <button type="button" class="toast-act" title="Rückgängig (Strg+Z)" on:click=move |_| { ctx.run_undo(id); }>
+                    <icons::Icon name="undo"/>
+                    "Rückgängig"
+                </button>
+            })}
         </div>
     }
 }

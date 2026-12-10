@@ -128,6 +128,14 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .toast { padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); cursor: pointer; animation: pop .2s ease-out; border-left: 4px solid var(--accent); }
 .toast.success { border-left-color: var(--ok); } .toast.error { border-left-color: var(--bad); } .toast.warn { border-left-color: var(--warn); }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
+/* Meldung mit „Rückgängig“: Text links, Knopf rechts */
+.toast.has-act { display: flex; align-items: center; gap: 12px; }
+.toast-text { flex: 1; min-width: 0; }
+.toast-act { display: inline-flex; align-items: center; gap: 6px; flex: none; margin: -6px -6px -6px 0; padding: 6px 10px; border: 0; border-radius: 8px;
+  background: none; color: var(--accent); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.toast-act:hover { background: var(--accent-soft); }
+.toast-act .ico { font-size: 16px; }
+@media (pointer: coarse) { .toast-act { min-height: 44px; } }
 
 /* Berichtsheft */
 .week-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
