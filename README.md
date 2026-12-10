@@ -12,6 +12,7 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 **Berichtsheft**
 - Pro Tag Einträge mit Stunden, dazu Betrieb, Schule, Urlaub, Feiertag oder Krank.
 - „Thema der Woche“ für den ausführlichen Bericht.
+- **Material zum Tag:** Trägt eine Datei unter Notizen das Datum eines Tages im Namen, zum Beispiel ein Foto vom Handy-Bot, zeigt die Tageskarte einen kleinen Knopf mit der Anzahl. Dahinter stehen die Dateien des Tages nach Uhrzeit, Dateien aus den 7 Tagen davor und danach und eine Suche über alle Notizen. Mit einem Klick wird eine Datei zum Eintrag an diesem Tag oder zur Anlage im Thema der Woche.
 - Die Jahresleiste zeigt, welche Wochen fertig sind und welche fehlen.
 - Drucken als Ausbildungsnachweis oder als PDF speichern, Woche als Text kopieren.
 - **Importieren:** Prompt für den Copilot deines Betriebs kopieren, Antwort einfügen oder als Datei laden (`.txt`, `.md`, `.docx`), Vorschau prüfen, übernehmen. Übernommen wird immer als Entwurf. Ob du Copilot dafür nutzen darfst, klärst du mit deiner Ausbilderin oder deinem Ausbilder.

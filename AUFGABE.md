@@ -14,7 +14,7 @@ Telegram  →  dein Bot  →  deine Kopie auf GitHub  →  Cockpit
 
 Bot und Cockpit sprechen nie direkt miteinander. Beide arbeiten mit deiner Kopie auf GitHub: Was dein Bot in einen Ordner legt, zeigt das Cockpit unter **Notizen**. Neue Dateien erscheinen, wenn du ins Cockpit-Fenster zurückwechselst, spätestens nach F5.
 
-Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen (`.md`) machst du dort mit einem Klick zum Eintrag im Berichtsheft.
+Das Cockpit zeigt Fotos und PDFs an und spielt Sprachnachrichten ab. Textnotizen (`.md`) machst du dort mit einem Klick zum Eintrag im Berichtsheft. Steht im Dateinamen ein Datum wie `2026-09-26`, findest du die Datei auch im Berichtsheft am Knopf der Tageskarte. Folgt die Uhrzeit direkt dahinter (`2026-09-26_143005.jpg`), sortiert das Cockpit nach ihr.
 
 ## 5 feste Regeln
 
