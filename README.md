@@ -13,7 +13,7 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 - Pro Tag Einträge mit Stunden, dazu Betrieb, Schule, Urlaub, Feiertag oder Krank. Der Balken oben zeigt, wie viele Stunden die Woche hat und welche Tage noch offen sind.
 - Beim Tippen schlägt das Cockpit vor, was du schon mal eingetragen hast, samt Stunden vom letzten Mal.
 - Ein Klick auf einen Eintrag (oder **Enter**, **F2**) öffnet ihn zum Bearbeiten. Über **…** verschiebst du ihn auf einen anderen Tag oder löschst ihn; **Rückgängig** (auch **Strg + Z**) holt ihn zurück.
-- „Thema der Woche“ für den ausführlichen Bericht.
+- „Thema der Woche“ für den ausführlichen Bericht. Darunter hängen **Anlagen**: Fotos, PDFs oder Notizen. Über **Anlage hinzufügen** wählst du sie aus deinen Notizen oder lädst sie vom PC hoch. Du kannst eine Datei auch auf die Themenkarte ziehen oder ein Bild mit **Strg + V** ins Thema einfügen. Bilder landen in `04_Assets_Screenshots`, alles andere in `03_Betrieb_Notizen`, bis 25 MB je Datei. Im Ausdruck stehen die Anlagen als nummerierte Liste.
 - **Woche abschließen** zeigt vorher, was noch fehlt, und springt mit einem Klick dorthin. Urlaub, Feiertag und Krank zählen als erfüllt.
 - **← / →** blättern außerhalb von Textfeldern durch die Wochen.
 - **Material zum Tag:** Trägt eine Datei unter Notizen das Datum eines Tages im Namen, zum Beispiel ein Foto vom Handy-Bot, zeigt der Tag einen kleinen Knopf mit der Anzahl. Dahinter stehen die Dateien des Tages nach Uhrzeit, Dateien aus den 7 Tagen davor und danach und eine Suche über alle Notizen. Mit einem Klick wird eine Datei zum Eintrag an diesem Tag oder zur Anlage im Thema der Woche.
@@ -23,11 +23,11 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 
 **Notizen**
 - Mitschriften aus Schule und Betrieb als Markdown, dazu Bilder, PDFs und Sprachnachrichten.
-- **Strg + V** irgendwo im Cockpit lädt einen Screenshot hoch, Dateien ziehst du unter **Notizen** in die Liste.
+- **Strg + V** irgendwo im Cockpit lädt einen Screenshot hoch (im Thema der Woche wird er gleich zur Anlage), Dateien ziehst du unter **Notizen** in die Liste.
 - Volltextsuche, Inbox für alles vom Handy.
-- Dateien umbenennen und in andere Ordner verschieben. Verweise in deinen Notizen werden mit angepasst.
+- Dateien umbenennen und in andere Ordner verschieben. Verweise in deinen Notizen und Anlagen in deinen Wochen werden im selben Schritt angepasst. Vor dem Löschen sagt das Cockpit, an welcher Woche die Datei noch als Anlage hängt.
 - Links in Notizen öffnen die verlinkte Notiz oder Woche direkt im Cockpit, `#abschnitt` springt zur Überschrift.
-- Aus jeder Notiz mit einem Klick einen Eintrag fürs Berichtsheft machen.
+- Aus jeder Notiz mit einem Klick einen Eintrag fürs Berichtsheft machen oder sie als Anlage an die gewählte Woche hängen.
 
 **Lernen**: Programmieren in kleinen Schritten, mit Python und dem Pseudocode aus der Abschlussprüfung Teil 1 (AP1)
 - Lernpfad mit 33 Lektionen in 11 Einheiten, von `print()` bis zu den typischen Prüfungsalgorithmen. Pseudocode in deutscher und englischer Schreibweise.
