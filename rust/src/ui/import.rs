@@ -346,7 +346,7 @@ fn preview(
                     <button class="btn small primary" on:click=move |_| go_to(target)>{format!("Zu KW {} wechseln", target.1)}</button>
                 </div>
             })}
-            {(!other && p.week.is_none()).then(|| view! {
+            {(!other && p.week.is_none() && p.kw.is_none()).then(|| view! {
                 <p class="small muted">{format!("Im Text steht keine Kalenderwoche. Übernommen wird in KW {} ({}).", k, range_label(y, k))}</p>
             })}
             <table class="imp-table">{days}</table>
