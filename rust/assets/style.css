@@ -28,6 +28,9 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/* Platz fuer die Bildlaufleiste immer freihalten: sonst springt die Seite seitlich, wenn ein Dialog
+   sie sperrt oder man in einen Bereich ohne Scrollen wechselt (klassische Leisten unter Windows) */
+@media screen { html { scrollbar-gutter: stable; } }
 body { background: var(--bg); color: var(--text); font: 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
 a { color: var(--accent); }
 h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 .4em; }
@@ -345,6 +348,7 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .modal.imp { max-width: 760px; display: flex; flex-direction: column; max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px);
   overflow-y: auto; overscroll-behavior: contain; }
 .modal.imp > * { flex: none; }
+/* Seite hinter dem Dialog sperren; die Breite bleibt dank scrollbar-gutter gleich */
 @media screen { html:has(.modal-back) { overflow: hidden; } }
 .imp h3 { margin: 0 0 6px; font-size: 1rem; }
 .imp p { margin: 0 0 8px; }
