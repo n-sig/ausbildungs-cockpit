@@ -75,10 +75,17 @@ pub fn Settings() -> impl IntoView {
     };
     let source = update::is_source_repo(&ctx.repo.get_untracked());
 
+    // Escape schliesst, egal wo der Fokus ist (nach dem Klick aufs Zahnrad liegt er noch dort)
+    let esc = window_event_listener(leptos::ev::keydown, move |ev| {
+        if ev.key() == "Escape" {
+            close();
+        }
+    });
+    on_cleanup(move || esc.remove());
+
     view! {
         <div class="modal-back" on:click=move |_| close()>
-            <div class="modal" role="dialog" aria-label="Einstellungen" on:click=|ev| ev.stop_propagation()
-                on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Escape" { close() }>
+            <div class="modal" role="dialog" aria-label="Einstellungen" on:click=|ev| ev.stop_propagation()>
                 <header class="modal-head">
                     <h2>"Einstellungen"</h2>
                     <button class="icon-btn" aria-label="Schließen" on:click=move |_| close()>"×"</button>
