@@ -32,19 +32,27 @@ pub async fn repo_blob_url(ctx: Ctx, path: &str) -> Option<String> {
 // Markdown
 // ---------------------------------------------------------------------------
 
-/// Zeigt Markdown an. Bilder aus dem Repository werden nachgeladen, Links
-/// oeffnen sich in einem neuen Fenster.
+/// Zeigt Markdown an. Bilder aus dem Repository werden nachgeladen. Webadressen
+/// oeffnen sich in einem neuen Fenster, Links auf Dateien im Repository im Cockpit.
 #[component]
-pub fn Markdown(#[prop(into)] text: Signal<String>, #[prop(optional, into)] base: String) -> impl IntoView {
+pub fn Markdown(
+    #[prop(into)] text: Signal<String>,
+    #[prop(optional, into)] base: String,
+    /// nur Webadressen oeffnen und keine Bilder aus dem Repository laden (Release-Notizen)
+    #[prop(optional)]
+    web_only: bool,
+) -> impl IntoView {
     let ctx = ctx();
     let node = NodeRef::<html::Div>::new();
     let b = base.clone();
+    let base_dir = StoredValue::new(base);
     let html = Memo::new(move |_| crate::md::render(&text.get(), &b));
     Effect::new(move |_| {
         html.track();
         let Some(div) = node.get() else { return };
-        // nach dem Einsetzen: Bilder laden
-        if let Ok(list) = div.query_selector_all("img[data-repo]") {
+        // nach dem Einsetzen: Bilder aus dem Repository laden (nicht in den Release-Notizen)
+        let list = if web_only { None } else { div.query_selector_all("img[data-repo]").ok() };
+        if let Some(list) = list {
             for i in 0..list.length() {
                 let Some(n) = list.item(i) else { continue };
                 let Ok(img) = n.dyn_into::<web_sys::Element>() else { continue };
@@ -62,18 +70,192 @@ pub fn Markdown(#[prop(into)] text: Signal<String>, #[prop(optional, into)] base
                 });
             }
         }
+        // Link aus einer anderen Notiz mit Sprungmarke: jetzt, wo der Text steht, anspringen.
+        // Nur die Notiz-Anzeige aus dem Ordner des Ziels nimmt die Marke, und nur wenn das Ziel offen ist.
+        if !web_only {
+            let dir = base_dir.get_value();
+            let mine = PENDING_ANCHOR.with(|p| {
+                let mut p = p.borrow_mut();
+                let open = crate::ui::notes::current_path();
+                let ok = p.as_ref().is_some_and(|(path, _)| crate::md::takes_anchor(path, &dir, open.as_deref()));
+                if ok {
+                    p.take()
+                } else {
+                    None
+                }
+            });
+            if let Some((path, frag)) = mine {
+                let name = format!("„{}“", path.rsplit('/').next().unwrap_or(&path));
+                set_timeout(
+                    move || {
+                        // inzwischen eine andere Notiz gewaehlt: still bleiben
+                        if node.try_get_untracked().flatten().is_some() {
+                            jump(ctx, node, &frag, &name);
+                        }
+                    },
+                    std::time::Duration::ZERO,
+                );
+            }
+        }
     });
-    let on_click = move |ev: web_sys::MouseEvent| {
+    // Links nie vom Browser oeffnen lassen: Webadressen in einem neuen Fenster,
+    // Dateien aus dem Repository im Cockpit selbst.
+    let follow = move |ev: &web_sys::MouseEvent| {
+        use crate::md::LinkTarget;
         let Some(t) = ev.target() else { return };
         let Ok(el) = t.dyn_into::<web_sys::Element>() else { return };
         let Ok(Some(a)) = el.closest("a") else { return };
-        let href = a.get_attribute("href").unwrap_or_default();
         ev.prevent_default();
-        if href.starts_with("http://") || href.starts_with("https://") || href.starts_with("mailto:") {
-            crate::util::open_url(&href);
+        let href = a.get_attribute("href").unwrap_or_default();
+        let target = crate::md::link_target(&base_dir.get_value(), &href);
+        if web_only && !matches!(target, LinkTarget::Web(_)) {
+            return;
+        }
+        match target {
+            LinkTarget::Web(u) => crate::util::open_url(&u),
+            LinkTarget::Anchor(frag) => jump(ctx, node, &frag, "dieser Notiz"),
+            LinkTarget::Repo(path, frag) => open_repo_link(ctx, node, &path, frag),
+            LinkTarget::Blocked => ctx.toast(
+                "warn",
+                "Diesem Link folgt das Cockpit nicht. Es öffnet nur Webadressen und Dateien aus deinem Repository, keine Windows- oder Netzwerkpfade.",
+            ),
+            LinkTarget::Outside => {
+                ctx.toast("warn", format!("Der Link zeigt aus deinem Repository heraus: {}", crate::md::readable_href(&href)))
+            }
         }
     };
-    view! { <div class="md" node_ref=node inner_html=move || html.get() on:click=on_click></div> }
+    let on_click = move |ev: web_sys::MouseEvent| follow(&ev);
+    // Mittelklick: sonst oeffnet der Browser den relativen Link als Seite des Cockpits
+    let on_aux = move |ev: web_sys::MouseEvent| {
+        if ev.button() == 1 {
+            follow(&ev);
+        }
+    };
+    view! { <div class="md" node_ref=node inner_html=move || html.get() on:click=on_click on:auxclick=on_aux></div> }
+}
+
+thread_local! {
+    /// Sprungmarke fuer die Notiz, die gerade ueber einen Link geoeffnet wird: (Pfad, Marke)
+    static PENDING_ANCHOR: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+}
+
+/// Beim Wechsel in den Notizen: eine vorgemerkte Sprungmarke fuer eine andere Datei verwerfen.
+pub fn keep_anchor_only_for(path: Option<&str>) {
+    PENDING_ANCHOR.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.as_ref().map(|(q, _)| q.as_str()) != path {
+            *p = None;
+        }
+    });
+}
+
+fn scroll_top() {
+    crate::util::window().scroll_to_with_x_and_y(0.0, 0.0);
+}
+
+/// Zur Sprungmarke springen. Leer oder "#top" ohne passende Ueberschrift: an den Anfang, wie im Browser.
+fn jump(ctx: Ctx, node: NodeRef<html::Div>, frag: &str, wo: &str) {
+    if frag.is_empty() {
+        scroll_top();
+    } else if !scroll_to_heading(node, frag) {
+        if frag.eq_ignore_ascii_case("top") {
+            scroll_top();
+        } else {
+            ctx.toast("info", format!("Die Überschrift „#{}“ gibt es in {} nicht.", frag, wo));
+        }
+    }
+}
+
+/// Zur Ueberschrift mit dieser Sprungmarke scrollen (Zaehlung wie auf GitHub).
+fn scroll_to_heading(node: NodeRef<html::Div>, frag: &str) -> bool {
+    // try_: die Anzeige kann inzwischen weg sein (Klick auf eine andere Notiz)
+    let Some(div) = node.try_get_untracked().flatten() else { return false };
+    let Ok(list) = div.query_selector_all("h1, h2, h3, h4, h5, h6") else { return false };
+    let want = frag.trim().to_lowercase();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for i in 0..list.length() {
+        let Some(n) = list.item(i) else { continue };
+        let slug = crate::md::heading_slug(&n.text_content().unwrap_or_default());
+        let count = seen.entry(slug.clone()).or_insert(0);
+        let id = if *count == 0 { slug } else { format!("{}-{}", slug, count) };
+        *count += 1;
+        if id == want {
+            // Abstand zur festen Kopfleiste kommt aus scroll-margin-top (style.css).
+            // Nur senkrecht: scrollIntoView schiebt eine zu breite Seite sonst auch zur Seite.
+            if let Ok(el) = n.dyn_into::<web_sys::Element>() {
+                let w = crate::util::window();
+                let x = w.scroll_x().unwrap_or(0.0);
+                el.scroll_into_view();
+                w.scroll_to_with_x_and_y(x, w.scroll_y().unwrap_or(0.0));
+            }
+            return true;
+        }
+    }
+    false
+}
+
+fn open_week(ctx: Ctx, y: i32, kw: u32) {
+    ctx.select_week(y, kw);
+    ctx.tab.set(crate::state::Tab::Woche);
+    scroll_top();
+}
+
+/// Verlinkte Datei aus dem Repository oeffnen: Wochen im Berichtsheft, alles andere in den Notizen.
+fn open_repo_link(ctx: Ctx, node: NodeRef<html::Div>, path: &str, frag: String) {
+    if path.is_empty() {
+        ctx.toast("info", "Der Link zeigt auf dein ganzes Repository, nicht auf eine Datei.");
+        return;
+    }
+    let lower = path.to_lowercase();
+    // genau so geschrieben, sonst eindeutig ohne Gross-/Kleinschreibung (Links aus Windows)
+    let hit = ctx.file(path).map(|e| e.path).or_else(|| {
+        ctx.files.with_untracked(|f| {
+            let mut it = f.iter().filter(|e| e.path.to_lowercase() == lower);
+            match (it.next(), it.next()) {
+                (Some(e), None) => Some(e.path.clone()),
+                _ => None,
+            }
+        })
+    });
+    let start = ctx.start_date();
+    let Some(p) = hit else {
+        // Woche ohne Datei: das Berichtsheft zeigt sie trotzdem (leer)
+        if let Some((y, kw)) = crate::week::parse_week_path(path, start) {
+            open_week(ctx, y, kw);
+            return;
+        }
+        let dir = format!("{}/", lower.trim_end_matches('/'));
+        if ctx.files.with_untracked(|f| f.iter().any(|e| e.path.to_lowercase().starts_with(&dir))) {
+            ctx.toast("info", format!("„{}“ ist ein Ordner. Wähle eine Datei daraus in der Liste.", path));
+        } else if !ctx.files_loaded.get_untracked() {
+            ctx.toast("info", "Die Dateiliste lädt noch. Klick gleich noch einmal.");
+        } else {
+            ctx.toast("warn", format!("Die verlinkte Datei gibt es nicht (mehr): {}", path));
+        }
+        return;
+    };
+    if let Some((y, kw)) = crate::week::parse_week_path(&p, start) {
+        open_week(ctx, y, kw);
+    } else if crate::ui::notes::is_note(&p) {
+        if crate::ui::notes::current_path().as_deref() == Some(p.as_str()) {
+            // Verweis auf die Notiz, die gerade offen ist
+            jump(ctx, node, &frag, "dieser Notiz");
+            return;
+        }
+        // Sprungmarken gibt es nur in Markdown-Notizen (nicht z. B. skript.pdf#page=5)
+        let md = p.to_lowercase().ends_with(".md");
+        PENDING_ANCHOR.with(|x| *x.borrow_mut() = (md && !frag.is_empty()).then(|| (p.clone(), frag)));
+        crate::ui::notes::open_path(p.clone());
+        if crate::ui::notes::current_path().as_deref() != Some(p.as_str()) {
+            // Wechsel abgebrochen (ungespeicherte Aenderungen behalten): Marke verwerfen
+            keep_anchor_only_for(None);
+            return;
+        }
+        ctx.tab.set(crate::state::Tab::Notizen);
+        scroll_top();
+    } else {
+        ctx.toast("info", format!("„{}“ zeigt das Cockpit nicht an.", p));
+    }
 }
 
 /// Code-Block mit Hervorhebung (Python oder Pseudocode).

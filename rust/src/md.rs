@@ -62,7 +62,8 @@ pub fn render(text: &str, base_dir: &str) -> String {
                 img = Some((dest_url.to_string(), String::new()));
             }
             Event::Start(Tag::Link { link_type, dest_url, title, id }) => {
-                let safe = safe_href(&dest_url);
+                // E-Mail-Autolinks (<name@host>) bekommen erst danach ein "mailto:" davor
+                let safe = if link_type == LinkType::Email { dest_url.to_string() } else { safe_href(&dest_url) };
                 out_events.push(Event::Start(Tag::Link { link_type, dest_url: CowStr::from(safe), title, id }));
             }
             Event::Html(h) | Event::InlineHtml(h) => out_events.push(Event::Text(h)),
@@ -78,12 +79,19 @@ fn safe_href(url: &str) -> String {
     let l = url.trim().to_lowercase();
     if l.starts_with("http://") || l.starts_with("https://") || l.starts_with("mailto:") || l.starts_with('#') {
         url.to_string()
-    } else if l.contains(':') || l.starts_with("//") || l.starts_with("\\\\") || l.starts_with("/\\") || l.starts_with("\\/") {
-        "#".into()
+    } else if scheme_like(&l) || l.starts_with("//") || l.starts_with("\\\\") || l.starts_with("/\\") || l.starts_with("\\/") {
+        BLOCKED_HREF.into()
     } else {
         // relativer Link auf eine Datei im Repository - wird beim Klick behandelt
         url.to_string()
     }
+}
+
+/// Steht ein ':' vor dem ersten '/', '?' oder '#'? Dann kann der Browser ein Schema lesen
+/// (javascript:, data:, C: ...); wir sperren vorsichtshalber jeden solchen Link.
+/// Ein ':' weiter hinten gehoert zu Pfad oder Sprungmarke.
+fn scheme_like(l: &str) -> bool {
+    l.split(['/', '?', '#']).next().unwrap_or("").contains(':')
 }
 
 /// Relativen Pfad gegen den Ordner der Notiz aufloesen.
@@ -109,6 +117,82 @@ pub fn resolve(base_dir: &str, rel: &str) -> Option<String> {
     } else {
         Some(parts.join("/"))
     }
+}
+
+/// So schreibt `render` Links, denen das Cockpit nie folgt (javascript:, data:, //host ...).
+/// Mit ':', den heading_slug nie erzeugt: keine Ueberschrift hat diese Marke.
+pub const BLOCKED_HREF: &str = "#cockpit:gesperrt";
+
+/// Wohin ein Link in einer Notiz fuehrt (das `href`, wie `render` es geschrieben hat).
+#[derive(Debug, PartialEq)]
+pub enum LinkTarget {
+    /// http(s) oder mailto: im Browser oeffnen
+    Web(String),
+    /// Sprungmarke in derselben Notiz, dekodiert und ohne '#' (leer = Anfang der Notiz)
+    Anchor(String),
+    /// Datei oder Ordner im Repository (leer = das ganze Repository) und die Sprungmarke dazu
+    Repo(String, String),
+    /// fremdes Schema, Windows- oder Netzwerkpfad: nie folgen
+    Blocked,
+    /// fuehrt aus dem Repository heraus
+    Outside,
+}
+
+pub fn link_target(base_dir: &str, href: &str) -> LinkTarget {
+    let h = href.trim();
+    if h == BLOCKED_HREF {
+        return LinkTarget::Blocked;
+    }
+    let l = h.to_lowercase();
+    if l.starts_with("http://") || l.starts_with("https://") || l.starts_with("mailto:") {
+        return LinkTarget::Web(h.to_string());
+    }
+    let (core, frag) = match h.split_once('#') {
+        Some((c, f)) => (c, js_decode(f)),
+        None => (h, String::new()),
+    };
+    let core = core.split('?').next().unwrap_or("");
+    if core.is_empty() {
+        return LinkTarget::Anchor(frag);
+    }
+    // erst dekodiert pruefen: render schreibt '\' als %5C, ':' kann als %3A kommen
+    let d = js_decode(core);
+    if scheme_like(&d) || d.contains('\\') || d.starts_with("//") {
+        return LinkTarget::Blocked;
+    }
+    match resolve(base_dir, core) {
+        Some(p) => LinkTarget::Repo(p, frag),
+        // genau die oberste Ebene ("/", "../..") ist kein Ausbruch
+        None if resolve(base_dir, &format!("{}/x", core.trim_end_matches('/'))).is_some() => LinkTarget::Repo(String::new(), frag),
+        None => LinkTarget::Outside,
+    }
+}
+
+/// Nimmt die Anzeige einer Notiz aus dem Ordner `view_dir` die vorgemerkte Sprungmarke fuer
+/// `target`? Nur wenn sie aus dem Ordner des Ziels kommt und das Ziel in den Notizen offen ist
+/// (es gibt immer nur eine Notiz-Anzeige; die Release-Notizen haben keinen Ordner).
+pub fn takes_anchor(target: &str, view_dir: &str, open: Option<&str>) -> bool {
+    target.rsplit_once('/').map(|(d, _)| d) == Some(view_dir) && open == Some(target)
+}
+
+/// Link so, wie man ihn lesen kann (%20 usw. dekodiert), fuer Hinweise.
+pub fn readable_href(href: &str) -> String {
+    js_decode(href.trim())
+}
+
+/// Sprungmarke einer Ueberschrift wie auf GitHub: klein, Leerzeichen werden zu '-',
+/// andere Satzzeichen fallen weg. Gleiche Ueberschriften zaehlt der Aufrufer weiter (-1, -2, ...).
+pub fn heading_slug(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            '-' | '_' => Some(c),
+            // kombinierende Akzente (zerlegtes ü) zaehlen wie auf GitHub mit
+            c if c.is_alphanumeric() || ('\u{300}'..='\u{36f}').contains(&c) => Some(c),
+            _ => None,
+        })
+        .collect()
 }
 
 fn js_decode(s: &str) -> String {
@@ -640,7 +724,7 @@ mod tests {
         let h = render("Hallo <script>alert(1)</script> [x](javascript:alert(1)) ![b](../04_Assets_Screenshots/a%20b.png)", "03_Betrieb_Notizen");
         assert!(!h.contains("<script>"), "{}", h);
         assert!(h.contains("&lt;script&gt;"));
-        assert!(h.contains("href=\"#\""));
+        assert!(h.contains("href=\"#cockpit:gesperrt\""), "{}", h);
         assert!(h.contains("data-repo=\"04_Assets_Screenshots/a b.png\""), "{}", h);
     }
 
@@ -661,5 +745,92 @@ END IF", "pseudo");
         assert!(e.contains("<span class=\"k\">IF</span>") && e.contains("<span class=\"k\">END</span>"), "{}", e);
         assert!(e.contains("<span class=\"o\">&lt;-</span>"), "{}", e);
         assert!(!highlight("if x:", "python").contains("<span class=\"k\">IF</span>"));
+    }
+
+    #[test]
+    fn links_in_notizen() {
+        use LinkTarget::*;
+        let b = "02_Berufsschule/LF02";
+        let r = |p: &str| Repo(p.to_string(), String::new());
+        // Klick liest das href so, wie render es schreibt
+        let href = |md: &str| {
+            let h = render(md, b);
+            let i = h.find("href=\"").expect(&h) + 6;
+            let v = &h[i..];
+            v[..v.find('"').unwrap()].replace("&amp;", "&").replace("&#x27;", "'")
+        };
+        let go = |md: &str| link_target(b, &href(md));
+        assert_eq!(go("[a](andere.md)"), r("02_Berufsschule/LF02/andere.md"));
+        assert_eq!(go("[a](./andere.md#abschnitt)"), Repo("02_Berufsschule/LF02/andere.md".into(), "abschnitt".into()));
+        assert_eq!(go("[a](<mit leer.md>)"), r("02_Berufsschule/LF02/mit leer.md"));
+        assert_eq!(go("[a](mit%20leer.md)"), r("02_Berufsschule/LF02/mit leer.md"));
+        assert_eq!(go("[a](<Übung & Test.md>)"), r("02_Berufsschule/LF02/Übung & Test.md"));
+        assert_eq!(go("[a](../../04_Assets_Screenshots/Switch%20(Raum%202).jpg)"), r("04_Assets_Screenshots/Switch (Raum 2).jpg"));
+        assert_eq!(go("[a](/03_Betrieb_Notizen/x.md)"), r("03_Betrieb_Notizen/x.md"));
+        assert_eq!(go("[a](../)"), r("02_Berufsschule"));
+        assert_eq!(go("[a](/)"), r(""));
+        assert_eq!(go("[a](../../)"), r(""));
+        assert_eq!(go("[a](../../01_Berichtsheft/Ausbildungsjahr_1/KW45_2026.md)"), r("01_Berichtsheft/Ausbildungsjahr_1/KW45_2026.md"));
+        assert_eq!(go("[a](../../../draussen.md)"), Outside);
+        assert_eq!(go("[a](#vlan-konfiguration)"), Anchor("vlan-konfiguration".into()));
+        assert_eq!(go("[a](#übersicht)"), Anchor("übersicht".into()));
+        assert_eq!(go("[a](#)"), Anchor(String::new()));
+        assert_eq!(go("[a](?x#y)"), Anchor("y".into()));
+        assert_eq!(go("[a](https://example.org/a)"), Web("https://example.org/a".into()));
+        assert_eq!(go("<https://example.org/auto>"), Web("https://example.org/auto".into()));
+        assert_eq!(go("[a](MAILTO:a@example.org)"), Web("MAILTO:a@example.org".into()));
+        // "Link in neuem Tab oeffnen" und Ziehen gehen am Klick vorbei: schon das href muss harmlos sein
+        for bad in [
+            "[a](javascript:alert(1))",
+            "[a](data:text/html,x)",
+            "[a](file:///C:/x)",
+            "[a](//evil.example/x)",
+            "[a](<//evil.example/x>)",
+            r"[a](/\evil.example)",
+            "[a](C:/Users/x.md)",
+            "[a](vbscript:x)",
+            "<javascript:alert(1)>",
+            "<data:text/html,x>",
+        ] {
+            assert_eq!(href(bad), BLOCKED_HREF, "{}", bad);
+            assert_eq!(go(bad), Blocked, "{}", bad);
+        }
+        // Windows- und Netzwerkpfade: render kodiert '\' als %5C, der Klick sperrt sie
+        for bad in [
+            r"[a](\\fs01\daten)",
+            r"[a](<\\server\share>)",
+            r"[a](..\04_Assets_Screenshots\Netzplan.svg)",
+            "[a](C%3A%5CUsers%5Cx.md)",
+        ] {
+            let h = href(bad);
+            assert!(!h.starts_with("//") && !h.contains('\\'), "{} -> {}", bad, h);
+            assert_eq!(go(bad), Blocked, "{} -> {}", bad, h);
+        }
+        assert_eq!(go("<a.b@example.org>"), Web("mailto:a.b@example.org".into()));
+        // E-Mail-Autolinks laufen nicht durch safe_href (sonst "mailto:#cockpit:gesperrt")
+        assert_eq!(href("<//x@example.org>"), "mailto://x@example.org");
+        // ':' nach dem ersten '/' oder in der Sprungmarke ist kein Schema
+        assert_eq!(go("[a](notiz.md#teil:2)"), Repo("02_Berufsschule/LF02/notiz.md".into(), "teil:2".into()));
+        assert_eq!(go("[a](ordner/x:y.md)"), r("02_Berufsschule/LF02/ordner/x:y.md"));
+        assert_eq!(go("[a](./x:y.md)"), r("02_Berufsschule/LF02/x:y.md"));
+        // kodierter ':' vor dem ersten '/' wird nach dem Dekodieren gesperrt
+        assert_eq!(go("[a](x%3Ay.md)"), Blocked);
+        assert_eq!(go("[a](javascript%3Aalert(1))"), Blocked);
+        assert_eq!(go("[a](#cockpit:gesperrt)"), Blocked);
+        assert_eq!(go("[a](#Cockpit-gesperrt)"), Anchor("Cockpit-gesperrt".into()));
+        assert_eq!(readable_href("../../../%C3%9Cbersicht.md"), "../../../Übersicht.md");
+        // Sprungmarken wie auf GitHub
+        assert_eq!(heading_slug("VLAN-Konfiguration"), "vlan-konfiguration");
+        assert_eq!(heading_slug("Übersicht: Ports & Dienste (Teil 2)"), "übersicht-ports--dienste-teil-2");
+        assert_eq!(heading_slug("snake_case und `Code`"), "snake_case-und-code");
+        assert_eq!(heading_slug(" Titel"), "-titel");
+        assert_eq!(heading_slug("U\u{308}bersicht"), "u\u{308}bersicht");
+        // welche Anzeige die Sprungmarke nach dem Oeffnen nimmt
+        let n = "02_Berufsschule/LF02/andere.md";
+        assert!(takes_anchor(n, "02_Berufsschule/LF02", Some(n)));
+        assert!(!takes_anchor(n, "02_Berufsschule/LF02", Some("02_Berufsschule/LF02/zweite.md")));
+        assert!(!takes_anchor(n, "02_Berufsschule/LF02", None));
+        assert!(!takes_anchor(n, "", Some(n)));
+        assert!(!takes_anchor("x.md", "", Some("x.md")));
     }
 }

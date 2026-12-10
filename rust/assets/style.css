@@ -169,9 +169,12 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 
 /* Notizen */
 .notes { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; border-radius: var(--radius); }
+/* sonst macht eine lange Codezeile die Spalte und damit die ganze Seite breiter */
+.notes > * { min-width: 0; }
 .notes.dragging { outline: 3px dashed var(--accent); outline-offset: 4px; }
 .notes-list { position: sticky; top: 64px; max-height: calc(100vh - 90px); display: flex; flex-direction: column; gap: 8px; margin: 0; }
-.notes-tools { display: flex; gap: 6px; }
+/* auf schmalen Handys rutschen die Knoepfe in eine zweite Zeile, statt die Seite zu verbreitern */
+.notes-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .notes-tools .search { flex: 1; }
 .new-note { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--card2); border-radius: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -196,7 +199,7 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .note-editor { font-family: var(--mono); font-size: .92rem; min-height: 320px; }
 .preview-img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); }
 .preview-audio { width: 100%; }
-pre.plain { white-space: pre-wrap; background: var(--card2); padding: 12px; border-radius: 10px; }
+pre.plain { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card2); padding: 12px; border-radius: 10px; }
 .to-report { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .to-report-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .to-report-form .grow { min-width: 220px; }
@@ -204,6 +207,7 @@ pre.plain { white-space: pre-wrap; background: var(--card2); padding: 12px; bord
 /* Markdown */
 .md { overflow-wrap: anywhere; }
 .md > :first-child { margin-top: 0; }
+.md :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 72px; }
 .md table { border-collapse: collapse; margin: 8px 0; display: block; overflow-x: auto; }
 .md th, .md td { border: 1px solid var(--line); padding: 5px 9px; text-align: left; }
 .md th { background: var(--card2); }
@@ -364,12 +368,14 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 /* Handy / schmale Fenster */
 @media (max-width: 760px) {
   header.top { flex-wrap: wrap; padding: 6px 10px; }
+  .md :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 108px; }
   .brand-name { display: none; }
   .tabs { order: 3; width: 100%; margin: 0; }
   .tab { flex: 1; justify-content: center; padding: 6px 4px; }
   .main { padding: 10px; }
   .notes { grid-template-columns: 1fr; }
   .notes-list { position: static; max-height: 46vh; }
+  .notes-tools .search { flex: 1 1 6rem; }
   .parsons { grid-template-columns: 1fr; }
   .days { grid-template-columns: 1fr; }
   .own-form { grid-template-columns: 1fr; }

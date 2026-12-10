@@ -158,7 +158,7 @@ pub fn Settings() -> impl IntoView {
                         (!notes.trim().is_empty()).then(|| view! {
                             <details class="release-notes">
                                 <summary>"Was ist neu?"</summary>
-                                <div class="md" inner_html=crate::md::render(&notes, "")></div>
+                                <crate::ui::widgets::Markdown text=notes web_only=true/>
                             </details>
                         })
                     })}

@@ -297,8 +297,14 @@ fn may_leave() -> bool {
 fn select(sig: RwSignal<Option<String>>, path: Option<String>) {
     if sig.get_untracked() != path && may_leave() {
         UNSAVED.with(|u| u.set(false));
+        crate::ui::widgets::keep_anchor_only_for(path.as_deref());
         sig.set(path);
     }
+}
+
+/// Welche Datei ist in den Notizen gerade offen?
+pub fn current_path() -> Option<String> {
+    OPEN.with(|o| *o.borrow()).and_then(|s| s.try_get_untracked().flatten())
 }
 
 pub fn open_path(path: String) {
