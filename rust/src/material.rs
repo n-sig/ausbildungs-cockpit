@@ -71,9 +71,10 @@ pub fn day_and_near(items: &[NoteItem], day: NaiveDate, max: usize) -> (Vec<Note
     (on, near)
 }
 
-/// Fuer den Vergleich: klein, „ß“ als „ss“, Unterstrich und Bindestrich wie ein Leerzeichen.
-/// Umlaute mit `ae` als „ae“, „oe“, „ue“; sonst als „a“, „o“, „u“ – dann werden auch
-/// geschriebene „ae“, „oe“, „ue“ (Bot-Namen wie „Loetstelle“) zu „a“, „o“, „u“.
+/// Fuer den Vergleich: klein, „ß“ als „ss“, Unterstrich und Bindestrich wie ein Leerzeichen,
+/// mehrere Leerzeichen wie eins. Umlaute mit `ae` als „ae“, „oe“, „ue“; sonst als „a“, „o“,
+/// „u“ – dann werden auch geschriebene „ae“, „oe“, „ue“ (Bot-Namen wie „Loetstelle“) zu
+/// „a“, „o“, „u“.
 pub fn fold(s: &str, ae: bool) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars().flat_map(char::to_lowercase) {
@@ -88,7 +89,11 @@ pub fn fold(s: &str, ae: bool) -> String {
                     o.push('e')
                 }
             }
-            '_' | '-' => o.push(' '),
+            '_' | '-' | ' ' => {
+                if !o.ends_with(' ') {
+                    o.push(' ')
+                }
+            }
             c => o.push(c),
         }
     }
@@ -99,12 +104,13 @@ pub fn fold(s: &str, ae: bool) -> String {
     }
 }
 
-/// Suchwoerter: jeweils (mit ae, ohne Punkte)
+/// Suchwoerter: jeweils (mit ae, ohne Punkte). Getrennt wird nur an Leerraum; ein Wort mit
+/// Binde- oder Unterstrich („2026-12-11“, „Port-Security“) muss als Ganzes vorkommen.
 fn words(query: &str) -> Vec<(String, String)> {
     query
-        .split(|c: char| c.is_whitespace() || c == '_' || c == '-')
-        .filter(|w| !w.is_empty())
-        .map(|w| (fold(w, true), fold(w, false)))
+        .split_whitespace()
+        .map(|w| (fold(w, true).trim().to_string(), fold(w, false).trim().to_string()))
+        .filter(|(a, _)| !a.is_empty())
         .collect()
 }
 
@@ -140,7 +146,9 @@ fn haystack(i: &NoteItem, extra: Option<&str>) -> String {
 }
 
 /// Suche ueber alle Notiz-Dateien: jedes Wort muss vorkommen (Gross/klein egal, „Löt“ findet
-/// „Loet“ und „Lot“). Sortiert nach Abstand zum Tag, ohne Datum ans Ende.
+/// „Loet“, „lot“ findet „Löt“). Ein Suchwort mit „ae“, „oe“, „ue“ wird nicht zusaetzlich ohne
+/// das „e“ gesucht, sonst faende „PoE“ auch „Port“. Sortiert nach Abstand zum Tag, ohne Datum
+/// ans Ende.
 /// Zurueck: (hoechstens `max` Treffer, Zahl aller Treffer).
 pub fn search(items: &[NoteItem], day: NaiveDate, query: &str, extra: &HashMap<String, String>, max: usize) -> (Vec<NoteItem>, usize) {
     let w = words(query);
@@ -152,7 +160,7 @@ pub fn search(items: &[NoteItem], day: NaiveDate, query: &str, extra: &HashMap<S
         .filter(|i| {
             let h = haystack(i, extra.get(&i.sha).map(String::as_str));
             let (ha, hb) = (fold(&h, true), fold(&h, false));
-            w.iter().all(|(a, b)| ha.contains(a.as_str()) || hb.contains(b.as_str()))
+            w.iter().all(|(a, b)| ha.contains(a.as_str()) || (a == b && hb.contains(b.as_str())))
         })
         .cloned()
         .collect();
@@ -558,6 +566,40 @@ mod tests {
         // Grenze: Trefferzahl bleibt, Liste wird kuerzer
         let (v, n) = search(&all, day, "md", &none, 1);
         assert_eq!((v.len(), n), (1, 3));
+    }
+
+    #[test]
+    fn suche_ohne_fehltreffer() {
+        let all = items(&[
+            fe("04_Assets_Screenshots/img_2026-12-10_091204_e3a1.jpg"),
+            // Stoerer: 10:15 enthaelt „10“, 09.12. enthaelt „12“
+            fe("03_Betrieb_Notizen/2026-12-09_1015_VLAN einrichten.md"),
+            // vertauschtes Datum
+            fe("04_Assets_Screenshots/img_2026-11-12_080000_aaa1.jpg"),
+            fe("04_Assets_Screenshots/img_2026-12-11_080912_aaa2.jpg"),
+            fe("03_Betrieb_Notizen/PoE-Switch.md"),
+            fe("03_Betrieb_Notizen/Port-Security.md"),
+            fe("03_Betrieb_Notizen/Polung pruefen.md"),
+            fe("05_Transfer_Inbox/Export.md"),
+        ]);
+        let day = d("2026-12-11");
+        let none = HashMap::new();
+        let found = |q: &str| paths(&search(&all, day, q, &none, MAX_HITS).0).into_iter().map(String::from).collect::<Vec<_>>();
+        // ISO-Datum als Ganzes, nicht als drei einzelne Zahlen
+        assert_eq!(found("2026-12-10"), ["img_2026-12-10_091204_e3a1.jpg"]);
+        assert_eq!(found("2026-11-12"), ["img_2026-11-12_080000_aaa1.jpg"]);
+        assert_eq!(found("2026-12-09"), ["2026-12-09_1015_VLAN einrichten.md"]);
+        assert!(found("2026-12-02").is_empty());
+        assert_eq!(found("2026_12_10"), ["img_2026-12-10_091204_e3a1.jpg"]);
+        // PoE ist kein „Po…“
+        assert_eq!(found("poe"), ["PoE-Switch.md"]);
+        assert_eq!(found("PoE-Switch"), ["PoE-Switch.md"]);
+        // Bindestrich im Suchwort wie im Namen, Leerzeichen trennt Woerter
+        assert_eq!(found("port-security"), ["Port-Security.md"]);
+        assert_eq!(found("security port"), ["Port-Security.md"]);
+        // Umlaut und Umschreibung finden sich weiter gegenseitig
+        assert_eq!(found("prüfen"), ["Polung pruefen.md"]);
+        assert_eq!(found("prufen"), ["Polung pruefen.md"]);
     }
 
     #[test]
