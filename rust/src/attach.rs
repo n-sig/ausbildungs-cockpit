@@ -485,6 +485,16 @@ fn numbered(word: &str, d: NaiveDate, text: &str) -> String {
     name
 }
 
+/// Titel, der schon am Thema steht, bekommt eine Zahl dazu („Patchfeld (2)“), damit zwei
+/// gleichnamige Dateien in Kacheln und Ausdruck unterscheidbar bleiben.
+fn unique(title: String, text: &str) -> String {
+    let taken: Vec<String> = atts(text).iter().map(Att::title).collect();
+    if !taken.contains(&title) {
+        return title;
+    }
+    (2..).map(|n| format!("{} ({})", title, n)).find(|t| !taken.contains(t)).unwrap_or(title)
+}
+
 /// Name der Anlage fuer eine Datei aus den Notizen. Bot-Dateien ohne eigenen Titel bekommen das
 /// Datum dazu („Foto vom 11.12.2026“, gleiche Namen gezaehlt); sonst der Titel aus den Notizen.
 pub fn name_for(i: &NoteItem, text: &str) -> String {
@@ -518,7 +528,7 @@ pub fn upload_target(file_name: &str, mime: &str, day: NaiveDate, text: &str) ->
     let (slug_src, title) = match (generic, image) {
         (true, true) => ("screenshot".to_string(), numbered("Screenshot", day, text)),
         (true, false) => ("anlage".to_string(), numbered("Anlage", day, text)),
-        _ => (stem.to_string(), clean_title(&stem.replace('_', " "))),
+        _ => (stem.to_string(), unique(clean_title(&stem.replace('_', " ")), text)),
     };
     let name = format!("{}_{}.{}", iso_date(day), slug(&slug_src), ext);
     (if image { ASSETS } else { DOCS }, name, title)
@@ -867,6 +877,11 @@ mod tests {
         assert_eq!((f, n.as_str(), t.as_str()), (ASSETS, "2026-12-10_screenshot.png", "Screenshot vom 10.12.2026"));
         let text = add("", vec![att(&t, "04_Assets_Screenshots/2026-12-10_screenshot.png")]);
         assert_eq!(upload_target("image.png", "image/png", day, &text).2, "Screenshot 2 vom 10.12.2026");
+        // gleicher Dateiname noch einmal: Titel gezaehlt
+        let text = add("", vec![att("Netzplan Raum 2.14", "04_Assets_Screenshots/2026-12-10_netzplan-raum-2-14.png")]);
+        assert_eq!(upload_target("Netzplan Raum 2.14.png", "image/png", day, &text).2, "Netzplan Raum 2.14 (2)");
+        let text = add(&text, vec![att("Netzplan Raum 2.14 (2)", "04_Assets_Screenshots/2026-12-10_netzplan-raum-2-14-2.png")]);
+        assert_eq!(upload_target("Netzplan Raum 2.14.png", "image/png", day, &text).2, "Netzplan Raum 2.14 (3)");
         // andere Dateien ohne Bild-Endung nach 03_Betrieb_Notizen
         assert_eq!(upload_target("Messwerte.xlsx", "", day, "").0, DOCS);
         assert_eq!(upload_target("plan.svg", "", day, "").0, ASSETS);
