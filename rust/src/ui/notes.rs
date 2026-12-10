@@ -1029,14 +1029,9 @@ fn NoteDetail(
     }
 }
 
-fn first_line(text: &str) -> String {
-    for l in text.lines() {
-        let t = l.trim().trim_start_matches(['#', '-', '*', '>', ' ']).trim();
-        if t.chars().count() >= 3 {
-            return t.chars().take(200).collect();
-        }
-    }
-    String::new()
+/// Text fuer „→ Berichtsheft“: die erste sinnvolle Zeile, Kopfzeilen des Handy-Bots zaehlen nicht.
+pub fn first_line(text: &str) -> String {
+    crate::material::meaningful_line(text, false)
 }
 
 /// Aus einer Notiz einen Eintrag im Berichtsheft (aktuelle Woche) machen.
@@ -1109,6 +1104,18 @@ mod tests {
         assert_eq!(title("04_Assets_Screenshots/2026-10-14_085335_Switch-Schrank Raum 2.jpg"), "Switch-Schrank Raum 2");
         assert_eq!(title("04_Assets_Screenshots/2026-10-14_085335_Foto Serverraum.jpg"), "Foto Serverraum");
         assert_eq!(title("03_Betrieb_Notizen/text-analyse.md"), "text analyse");
+    }
+
+    #[test]
+    fn erste_zeile_ohne_bot_kopf() {
+        // Notiz und Umschrift vom Handy-Bot: der Inhalt, nicht die Kopfzeilen
+        assert_eq!(first_line("# 📝 Notiz vom 2026-12-11_120001\n\nElko C3 getauscht\n"), "Elko C3 getauscht");
+        let voice = "# 🎙️ Sprachnotiz (2026-12-11_101502)\n\n**Dauer:** 12 Sekunden\n\n## Transkription\n> Durchgang gemessen, alles gut.\n";
+        assert_eq!(first_line(voice), "Durchgang gemessen, alles gut.");
+        // eigene Notizen wie bisher: die Überschrift
+        assert_eq!(first_line("# VLAN einrichten\n\nMit dem Ausbilder geübt."), "VLAN einrichten");
+        assert_eq!(first_line("\n- Patchkabel mitnehmen\n"), "Patchkabel mitnehmen");
+        assert_eq!(first_line("ok\n"), "");
     }
 
     #[test]
