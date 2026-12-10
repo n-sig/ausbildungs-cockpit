@@ -4,7 +4,7 @@
 //! Anlage im Thema der Woche. Die Logik steht in `crate::material`.
 
 use crate::fs::FileEntry;
-use crate::material::{self, MAX_HITS, MAX_LIST};
+use crate::material::{self, MAX_DAY, MAX_HITS, MAX_LIST};
 use crate::state::*;
 use crate::ui::notes::{folder_label, Kind, NoteItem, ToReport};
 use crate::ui::widgets::repo_blob_url;
@@ -137,6 +137,8 @@ struct Lists {
     search: bool,
     on: Vec<NoteItem>,
     near: Vec<NoteItem>,
+    /// alle Dateien des Tages (on ist bei sehr vielen gekuerzt)
+    on_total: usize,
     hits: Vec<NoteItem>,
     total: usize,
 }
@@ -155,21 +157,22 @@ fn MaterialDialog(key: String, idx: usize, close: Callback<()>) -> impl IntoView
             let (hits, total) = items.with(|v| summaries.with(|s| material::search(v, day, &q, s, MAX_HITS)));
             Lists { search: true, hits, total, ..Default::default() }
         } else {
-            let (on, near) = items.with(|v| material::day_and_near(v, day, MAX_LIST));
-            Lists { on, near, ..Default::default() }
+            let (on, near, on_total) = items.with(|v| material::day_and_near(v, day, MAX_DAY, MAX_LIST));
+            Lists { on, near, on_total, ..Default::default() }
         }
     });
     let rank = move |path: &str| {
         lists.with(|l| l.on.iter().chain(&l.near).chain(&l.hits).position(|i| i.path == path).unwrap_or(usize::MAX))
     };
 
-    // Zusammenfassungen fuer die Textnotizen dieses Tages (wenige, klein, einmal je Inhalt)
+    // Zusammenfassungen fuer die Textnotizen dieses Tages (wenige, klein, einmal je Inhalt),
+    // in der angezeigten Reihenfolge nach Uhrzeit
     {
-        let todo: Vec<FileEntry> = items.with_untracked(|v| {
+        let todo: Vec<FileEntry> = lists.with_untracked(|l| {
             SUMMARIES.with(|s| {
                 let s = s.borrow();
-                v.iter()
-                    .filter(|i| i.date == Some(day) && is_plain_text(&i.path) && i.size < 200_000 && !s.contains_key(&i.sha))
+                l.on.iter()
+                    .filter(|i| is_plain_text(&i.path) && i.size < 200_000 && !s.contains_key(&i.sha))
                     .take(MAX_SUMMARIES)
                     .map(|i| FileEntry { path: i.path.clone(), sha: i.sha.clone(), size: i.size })
                     .collect()
@@ -248,6 +251,9 @@ fn MaterialDialog(key: String, idx: usize, close: Callback<()>) -> impl IntoView
                     n if n > l.hits.len() => format!("{} Treffer, die ersten {} angezeigt", n, l.hits.len()),
                     n => format!("{} Treffer", n),
                 }
+            } else if l.on_total > l.on.len() {
+                // sehr voller Tag: sagen, dass es mehr gibt und wie man hinkommt
+                format!("{} von {} Dateien am {} angezeigt, die übrigen findest du über die Suche (z. B. Uhrzeit „15:“)", l.on.len(), l.on_total, day_name)
             } else if l.near.is_empty() {
                 format!("{} am {}", files(l.on.len()), day_name)
             } else {

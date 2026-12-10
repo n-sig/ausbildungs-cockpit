@@ -13,7 +13,9 @@ use std::collections::HashMap;
 
 /// So viele Tage davor und danach gelten als „nahe Tage“.
 pub const NEAR_DAYS: i64 = 7;
-/// Hoechstens so viele Zeilen ohne Suche …
+/// Ohne Suche: die Dateien des Tages selbst bis zu dieser Zahl …
+pub const MAX_DAY: usize = 100;
+/// … und mit den nahen Tagen zusammen hoechstens so viele Zeilen (sofern der Tag nicht mehr hat).
 pub const MAX_LIST: usize = 40;
 /// … und mit Suche.
 pub const MAX_HITS: usize = 60;
@@ -58,17 +60,19 @@ fn by_distance(a: &NoteItem, b: &NoteItem, day: NaiveDate) -> Ordering {
     k(a).cmp(&k(b)).then_with(|| by_time(a, b))
 }
 
-/// Ohne Suche: (Dateien dieses Tages nach Uhrzeit, Dateien der nahen Tage nach Abstand),
-/// zusammen hoechstens `max`.
-pub fn day_and_near(items: &[NoteItem], day: NaiveDate, max: usize) -> (Vec<NoteItem>, Vec<NoteItem>) {
+/// Ohne Suche: (Dateien dieses Tages nach Uhrzeit, hoechstens `max_day`; Dateien der nahen
+/// Tage nach Abstand, bis zusammen `max` Zeilen erreicht sind; Zahl aller Dateien des Tages).
+/// Die Dateien des Tages gehen vor, ein voller Tag wird nicht auf `max` gekuerzt.
+pub fn day_and_near(items: &[NoteItem], day: NaiveDate, max_day: usize, max: usize) -> (Vec<NoteItem>, Vec<NoteItem>, usize) {
     let mut on: Vec<NoteItem> = items.iter().filter(|i| i.date == Some(day)).cloned().collect();
+    let total = on.len();
     on.sort_by(by_time);
-    on.truncate(max);
+    on.truncate(max_day);
     let mut near: Vec<NoteItem> =
         items.iter().filter(|i| matches!(distance(i, day), Some(n) if (1..=NEAR_DAYS).contains(&n))).cloned().collect();
     near.sort_by(|a, b| by_distance(a, b, day));
-    near.truncate(max - on.len());
-    (on, near)
+    near.truncate(max.saturating_sub(on.len()));
+    (on, near, total)
 }
 
 /// Fuer den Vergleich: klein, „ß“ als „ss“, Unterstrich und Bindestrich wie ein Leerzeichen,
@@ -500,7 +504,8 @@ mod tests {
             fe("02_Berufsschule/ohne-datum.md"),
         ]);
         let day = d("2026-12-11");
-        let (on, near) = day_and_near(&all, day, MAX_LIST);
+        let (on, near, total) = day_and_near(&all, day, MAX_DAY, MAX_LIST);
+        assert_eq!(total, 4);
         assert_eq!(
             paths(&on),
             ["voice_2026-12-11_073000_aaa3.oga", "img_2026-12-11_094213_aaa2.jpg", "img_2026-12-11_140000_aaa1.jpg", "2026-12-11_ohne-zeit.md"]
@@ -516,11 +521,14 @@ mod tests {
                 "img_2026-12-18_080000_ccc3.jpg"
             ]
         );
-        // hoechstens max Zeilen zusammen, der Tag selbst geht vor
-        let (on, near) = day_and_near(&all, day, 5);
+        // hoechstens max Zeilen zusammen, der Tag selbst geht vor und wird dafuer nicht gekuerzt
+        let (on, near, _) = day_and_near(&all, day, MAX_DAY, 5);
         assert_eq!((on.len(), near.len()), (4, 1));
-        let (on, near) = day_and_near(&all, day, 3);
-        assert_eq!((on.len(), near.len()), (3, 0));
+        let (on, near, total) = day_and_near(&all, day, MAX_DAY, 3);
+        assert_eq!((on.len(), near.len(), total), (4, 0, 4));
+        // ein sehr voller Tag: hoechstens max_day, die Gesamtzahl bleibt (fuer den Hinweis)
+        let (on, near, total) = day_and_near(&all, day, 2, 3);
+        assert_eq!((paths(&on), near.len(), total), (vec!["voice_2026-12-11_073000_aaa3.oga", "img_2026-12-11_094213_aaa2.jpg"], 1, 4));
     }
 
     #[test]
