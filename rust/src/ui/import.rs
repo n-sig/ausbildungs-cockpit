@@ -112,13 +112,22 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                 None => (d.query_selector(".imp-err").ok().flatten(), web_sys::ScrollLogicalPosition::Nearest),
             };
             if let Some(el) = found {
+                // weich nur, wenn das System Bewegung nicht reduziert haben will
+                let calm = crate::util::window()
+                    .match_media("(prefers-reduced-motion: reduce)")
+                    .ok()
+                    .flatten()
+                    .is_some_and(|m| m.matches());
                 let opts = web_sys::ScrollIntoViewOptions::new();
-                opts.set_behavior(web_sys::ScrollBehavior::Smooth);
+                opts.set_behavior(if calm { web_sys::ScrollBehavior::Auto } else { web_sys::ScrollBehavior::Smooth });
                 opts.set_block(block);
                 el.scroll_into_view_with_scroll_into_view_options(&opts);
             }
         });
     };
+    // Einfuegen im Textfeld: nur zur Vorschau springen, wenn sie dadurch erst entsteht.
+    // Wer im Text korrigiert oder eine weitere Antwort anhaengt, behaelt das Feld im Bild.
+    let has_preview = move || dialog.get_untracked().and_then(|d| d.query_selector(".imp-preview").ok().flatten()).is_some();
 
     let file_input = NodeRef::<html::Input>::new();
     let drag = RwSignal::new(false);
@@ -175,7 +184,9 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     let on_paste = move |ev: web_sys::ClipboardEvent| {
         if in_field(ev.target()) {
             // der Browser fuegt selbst ein
-            show_preview();
+            if !has_preview() {
+                show_preview();
+            }
             return;
         }
         ev.prevent_default();
@@ -198,7 +209,9 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         }
         // gezogener Text: im Textfeld fuegt der Browser ihn selbst ein, sonst hier uebernehmen
         if in_field(ev.target()) {
-            show_preview();
+            if !has_preview() {
+                show_preview();
+            }
             return;
         }
         ev.prevent_default();
