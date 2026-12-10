@@ -121,6 +121,9 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .loading, .empty { color: var(--muted); padding: 12px; text-align: center; }
 
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
+/* Im Import-Dialog kleben die Knoepfe unten am Fensterrand: Meldungen stehen dort oben, sonst
+   verdeckten sie die Knoepfe. Nur dort: in anderen Dialogen laegen sie oben ueber Schliessen und Suche */
+html:has(.modal.imp) .toasts { top: 16px; bottom: auto; }
 .toast { padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); cursor: pointer; animation: pop .2s ease-out; border-left: 4px solid var(--accent); }
 .toast.success { border-left-color: var(--ok); } .toast.error { border-left-color: var(--bad); } .toast.warn { border-left-color: var(--warn); }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
