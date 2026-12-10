@@ -423,9 +423,12 @@ button.att-open:hover .att-prev { border-color: var(--accent); }
   border-radius: 16px; background: color-mix(in srgb, var(--accent-soft) 82%, transparent); color: var(--accent); font-weight: 600; pointer-events: none; }
 .drop-cover .ico { font-size: 20px; }
 .topic.drop-over .drop-cover { background: color-mix(in srgb, var(--accent-soft) 94%, transparent); border-style: solid; }
-.drop-hint { position: fixed; z-index: 60; left: 50%; bottom: 20px; display: flex; align-items: center; gap: 8px; padding: 12px 18px; transform: translateX(-50%);
+.drop-hint { position: fixed; z-index: 60; left: 12px; right: 12px; bottom: 20px; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); margin: 0 auto; padding: 12px 18px;
   border: 2px dashed var(--accent); border-radius: 999px; background: var(--elevated); color: var(--accent); font-weight: 600; box-shadow: 0 10px 30px rgba(15, 23, 42, .22); }
-.drop-hint .ico { font-size: 18px; }
+.drop-hint .ico { flex: none; font-size: 18px; }
+@media (max-width: 600px) { .drop-hint { bottom: 12px; padding: 10px 14px; border-radius: 16px; font-size: 14px; } }
+/* zum Thema springen (Ziehhinweis, Hinweis nach Drop daneben): nicht unter die feste Kopfzeile */
+#topic { scroll-margin-top: 110px; }
 
 /* Fenster „Anlage aus Notizen“ */
 dialog.dlg.pick { max-width: 640px; }
