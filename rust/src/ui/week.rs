@@ -315,7 +315,7 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
                 let ok2 = on_key2.clone();
                 let c = commit3.clone();
                 view! {
-                    <input class="e-text-in" type="text" list="recent-entries" prop:value=text.get_untracked()
+                    <input class="e-text-in" type="text" prop:value=text.get_untracked()
                         on:input=move |ev| text.set(event_target_value(&ev)) on:keydown=ok autofocus=true/>
                     <input class="e-hours-in" type="text" inputmode="decimal" prop:value=hours.get_untracked()
                         on:input=move |ev| hours.set(event_target_value(&ev)) on:keydown=ok2/>
