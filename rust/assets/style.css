@@ -167,7 +167,8 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 @media (hover: none) { .e-tools { opacity: 1; } }
 /* Bearbeiten: Text ueber die ganze Zeile, das Feld waechst mit; Stunden und Haken darunter */
 .entry.editing { flex-wrap: wrap; justify-content: flex-end; }
-.e-text-in { flex: 1 1 100%; width: 100%; min-width: 0; min-height: 0; resize: none; overflow: hidden; field-sizing: content; }
+/* overflow-y: auto als Sicherheitsnetz: lieber ein Scrollbalken als unsichtbar abgeschnittener Text */
+.e-text-in { flex: 1 1 100%; width: 100%; min-width: 0; min-height: 0; resize: none; overflow-y: auto; field-sizing: content; }
 .e-hours-in { width: 64px; }
 .absence { color: var(--muted); font-style: italic; margin: 2px 0; }
 .add { display: flex; gap: 6px; align-items: center; margin-top: auto; }

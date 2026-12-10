@@ -31,6 +31,18 @@ pub fn WeekView() -> impl IntoView {
     let imp_open = RwSignal::new(false);
     let imp_text = RwSignal::new(String::new());
 
+    // Ohne field-sizing (Safari, aeltere Firefox) messen die mitwachsenden Felder sonst nur
+    // beim Tippen: nach Groessenaenderung (Fenster, Handy drehen) und beim Zurueckkommen aus
+    // Notizen oder Lernen (versteckt laesst sich nichts messen) neu messen
+    let remeasure = || request_animation_frame(|| super::widgets::autosize_all("textarea.e-text-in, textarea.topic-text"));
+    let resize = window_event_listener(leptos::ev::resize, move |_| remeasure());
+    on_cleanup(move || resize.remove());
+    Effect::new(move |_| {
+        if ctx.tab.get() == Tab::Woche {
+            remeasure();
+        }
+    });
+
     let info = move || {
         let (y, k) = ctx.sel.get();
         let start = ctx.shared.with(|s| s.start_date());

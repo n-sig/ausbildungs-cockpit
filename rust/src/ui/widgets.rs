@@ -390,13 +390,46 @@ pub fn autosize(el: &web_sys::HtmlTextAreaElement) {
         .flatten()
         .and_then(|cs| cs.get_property_value("field-sizing").ok())
         .is_some_and(|v| v == "content");
-    if native {
+    // versteckt (Notizen oder Lernen offen) oder nicht mehr im Dokument: nichts zu
+    // messen, das Feld bekaeme sonst die Hoehe 0. Gemessen wird beim Anzeigen (`autosize_all`).
+    if native || el.client_width() == 0 {
         return;
     }
+    // `height: auto` laesst die Seite kurz schrumpfen. Steht sie unten, kappt der Browser
+    // dabei die Scrollposition, und die Seite sprang bei jedem Tastendruck nach oben.
+    // Deshalb die Scrollpositionen merken und danach zuruecksetzen.
+    let mut scrolled = vec![];
+    let mut up = el.parent_element();
+    while let Some(p) = up {
+        if p.scroll_top() != 0 {
+            scrolled.push((p.clone(), p.scroll_top()));
+        }
+        up = p.parent_element();
+    }
     let st = web_sys::HtmlElement::style(el);
+    // ohne Scrollbalken messen, sonst ist das Feld beim Messen schmaler
+    let _ = st.set_property("overflow-y", "hidden");
     let _ = st.set_property("height", "auto");
     let border = el.offset_height() - el.client_height();
-    let _ = st.set_property("height", &format!("{}px", el.scroll_height() + border));
+    // 1 px Luft, damit ein gerundetes scrollHeight keinen Scrollbalken erzeugt
+    let _ = st.set_property("height", &format!("{}px", el.scroll_height() + border + 1));
+    let _ = st.remove_property("overflow-y");
+    for (p, top) in scrolled {
+        if p.scroll_top() != top {
+            p.set_scroll_top(top);
+        }
+    }
+}
+
+/// Alle sichtbaren mitwachsenden Felder neu messen (nach Groessenaenderung oder wenn
+/// ein Bereich wieder sichtbar wird). Mit `field-sizing: content` passiert nichts.
+pub fn autosize_all(selector: &str) {
+    let Ok(list) = crate::util::document().query_selector_all(selector) else { return };
+    for i in 0..list.length() {
+        if let Some(el) = list.item(i).and_then(|n| n.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
+            autosize(&el);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
