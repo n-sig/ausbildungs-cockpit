@@ -176,14 +176,18 @@ fn angle_dest(path: &str) -> String {
     o
 }
 
-/// Bereiche echter Links und Bilder, dazu Text und Code darin (dort ist `](` kein Linkziel).
-fn link_ranges(text: &str) -> (Vec<std::ops::Range<usize>>, Vec<std::ops::Range<usize>>) {
+fn link_opts() -> Options {
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
     opts.insert(Options::ENABLE_STRIKETHROUGH);
     opts.insert(Options::ENABLE_TASKLISTS);
+    opts
+}
+
+/// Bereiche echter Links und Bilder, dazu Text und Code darin (dort ist `](` kein Linkziel).
+fn link_ranges(text: &str) -> (Vec<std::ops::Range<usize>>, Vec<std::ops::Range<usize>>) {
     let (mut links, mut inner) = (vec![], vec![]);
-    for (ev, r) in Parser::new_ext(text, opts).into_offset_iter() {
+    for (ev, r) in Parser::new_ext(text, link_opts()).into_offset_iter() {
         match ev {
             // Referenz-Links ("![r]") haben kein `](ziel)`
             Event::Start(Tag::Link { link_type: LinkType::Inline, .. }) | Event::Start(Tag::Image { link_type: LinkType::Inline, .. }) => links.push(r),
@@ -222,6 +226,76 @@ pub fn rebase_links(text: &str, old_path: &str, new_path: &str) -> Option<String
 /// und gibt bei Bedarf ein neues (unkodiertes) Ziel zurueck. Code, Linktexte, Titel und
 /// Fliesstext bleiben unberuehrt.
 fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let first = map_inline(text, &f);
+    let second = map_refdefs(first.as_deref().unwrap_or(text), &f);
+    second.or(first)
+}
+
+/// Neues Ziel fuer `dest` (ohne spitze Klammern) oder None, wenn es bleibt
+fn new_dest(dest: &str, angle: bool, f: &impl Fn(&str) -> Option<String>) -> Option<String> {
+    if dest.is_empty() || dest.contains(':') {
+        return None;
+    }
+    let tail_start = dest.find(['?', '#']).unwrap_or(dest.len());
+    // reine Sprungmarke (#abschnitt) zeigt auf die Notiz selbst
+    if tail_start == 0 {
+        return None;
+    }
+    let target = f(&dest[..tail_start])?;
+    let target = if angle { angle_dest(&target) } else { md_dest(&target) };
+    (target != dest[..tail_start]).then(|| format!("{}{}", target, &dest[tail_start..]))
+}
+
+/// Referenz-Definitionen (`[p]: bild.png "Titel"`) umstellen. Nur echte Definitionen laut Parser,
+/// nichts aus Code-Bloecken oder Fliesstext.
+fn map_refdefs(text: &str, f: &impl Fn(&str) -> Option<String>) -> Option<String> {
+    if !text.contains("]:") {
+        return None;
+    }
+    let parser = Parser::new_ext(text, link_opts());
+    let mut edits: Vec<(usize, usize, String)> = vec![];
+    for (_, d) in parser.reference_definitions().iter() {
+        let Some(s) = text.get(d.span.clone()) else { continue };
+        let Some(c) = s.match_indices("]:").map(|(i, _)| i).find(|&i| i == 0 || s.as_bytes()[i - 1] != b'\\') else { continue };
+        let rest = &s[c + 2..];
+        let lead = rest.len() - rest.trim_start_matches(|ch: char| ch.is_whitespace() || ch == '>').len();
+        let body = &rest[lead..];
+        let (dest, angle) = if let Some(b) = body.strip_prefix('<') {
+            match b.find(['>', '\n']) {
+                Some(e) if b.as_bytes()[e] == b'>' => (&b[..e], true),
+                _ => continue,
+            }
+        } else {
+            (&body[..body.find(char::is_whitespace).unwrap_or(body.len())], false)
+        };
+        // nur einfache Ziele, die der Parser genauso gelesen hat (keine Escapes)
+        if dest != &*d.dest {
+            continue;
+        }
+        let Some(new) = new_dest(dest, angle, f) else { continue };
+        let start = d.span.start + c + 2 + lead + usize::from(angle);
+        edits.push((start, start + dest.len(), new));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|e| e.0);
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (a, b, n) in edits {
+        if a < copied {
+            continue;
+        }
+        out.push_str(&text[copied..a]);
+        out.push_str(&n);
+        copied = b;
+    }
+    out.push_str(&text[copied..]);
+    Some(out)
+}
+
+/// Inline-Links `](ziel)` umstellen
+fn map_inline(text: &str, f: &impl Fn(&str) -> Option<String>) -> Option<String> {
     if !text.contains("](") {
         return None;
     }
@@ -271,8 +345,11 @@ fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
         };
         // gehoert dieses `](` wirklich zum Link? Danach darf nur noch ein Titel bis zur Klammer kommen
         let after = at + 2 + lead + len;
-        let title = text.get(after..link.end - 1).map(str::trim);
-        let fits = match title {
+        // Folgezeilen in Zitaten beginnen mit ">"
+        let title = text.get(after..link.end - 1).map(|t| {
+            t.split('\n').enumerate().map(|(k, l)| if k == 0 { l } else { l.trim_start_matches(|c: char| c == '>' || c == ' ' || c == '\t') }).collect::<Vec<_>>().join("\n")
+        });
+        let fits = match title.as_deref().map(str::trim) {
             Some("") => true,
             Some(t) => t.len() >= 2 && matches!((t.as_bytes()[0], t.as_bytes()[t.len() - 1]), (b'"', b'"') | (b'\'', b'\'') | (b'(', b')')),
             None => false,
@@ -282,26 +359,13 @@ fn map_links(text: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
         }
         // den Rest des Links (Titel) nicht weiter durchsuchen
         search = search.max(link.end);
-        if dest.is_empty() || dest.contains(':') {
-            continue;
-        }
-        let tail_start = dest.find(['?', '#']).unwrap_or(dest.len());
-        // reine Sprungmarke (#abschnitt) zeigt auf die Notiz selbst
-        if tail_start == 0 {
-            continue;
-        }
-        let Some(target) = f(&dest[..tail_start]) else { continue };
-        let target = if angle { angle_dest(&target) } else { md_dest(&target) };
-        if target == dest[..tail_start] {
-            continue;
-        }
+        let Some(target) = new_dest(dest, angle, f) else { continue };
         let dest_start = at + 2 + lead;
         out.push_str(&text[copied..dest_start]);
         if angle {
             out.push('<');
         }
         out.push_str(&target);
-        out.push_str(&dest[tail_start..]);
         if angle {
             out.push('>');
         }
@@ -556,9 +620,19 @@ mod tests {
         assert_eq!(r, "[![a](../../03_Betrieb_Notizen/b.png)](../../03_Betrieb_Notizen/c.md)");
         // Referenz-Bild im Linktext: nur das echte Ziel
         let r = rebase_links("[r]: bild.png\n\n[![r](Stand 2024)](c.md)", a, b).unwrap();
-        assert_eq!(r, "[r]: bild.png\n\n[![r](Stand 2024)](../../03_Betrieb_Notizen/c.md)");
+        assert_eq!(r, "[r]: ../../03_Betrieb_Notizen/bild.png\n\n[![r](Stand 2024)](../../03_Betrieb_Notizen/c.md)");
         let r = rebase_links("[r]: x.md\n\n[![a](b.png)][r] und [t](<mit leer.md> 'Titel')", a, b).unwrap();
-        assert_eq!(r, "[r]: x.md\n\n[![a](../../03_Betrieb_Notizen/b.png)][r] und [t](<../../03_Betrieb_Notizen/mit leer.md> 'Titel')");
+        assert_eq!(r, "[r]: ../../03_Betrieb_Notizen/x.md\n\n[![a](../../03_Betrieb_Notizen/b.png)][r] und [t](<../../03_Betrieb_Notizen/mit leer.md> 'Titel')");
+        // Titel in der Folgezeile eines Zitats
+        let r = rebase_links("> Netzplan: ![Plan](netzplan.png\n> \"Etage 2\")\n", a, b).unwrap();
+        assert_eq!(r, "> Netzplan: ![Plan](../../03_Betrieb_Notizen/netzplan.png\n> \"Etage 2\")\n");
+        // Referenz-Definitionen, aber nicht im Code-Block
+        let r = rebase_links("Netzplan: ![Plan][p]\n\n[p]: netzplan.png\n[q]: <mit leer.png> \"Titel\"\n[w]: https://example.org/x.png\n", a, b).unwrap();
+        assert_eq!(r, "Netzplan: ![Plan][p]\n\n[p]: ../../03_Betrieb_Notizen/netzplan.png\n[q]: <../../03_Betrieb_Notizen/mit leer.png> \"Titel\"\n[w]: https://example.org/x.png\n");
+        assert_eq!(rebase_links("```\n[p]: netzplan.png\n```\n", a, b), None);
+        let old = "04_Assets_Screenshots/img_2026-10-14_085335_b38d.jpg";
+        let r = rewrite_links("![P][f]\n\n[f]: ../04_Assets_Screenshots/img_2026-10-14_085335_b38d.jpg \"Patchfeld\"\n", "03_Betrieb_Notizen", old, "04_Assets_Screenshots/2026-10-14_085335_Patchfeld Raum 2.jpg").unwrap();
+        assert_eq!(r, "![P][f]\n\n[f]: ../04_Assets_Screenshots/2026-10-14_085335_Patchfeld%20Raum%202.jpg \"Patchfeld\"\n");
     }
 
     #[test]

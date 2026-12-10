@@ -96,8 +96,9 @@ fn date_in(name: &str) -> Option<(chrono::NaiveDate, String, usize, usize)> {
                 while j < b.len() && d(b[j]) && j - end <= 6 {
                     j += 1;
                 }
-                // nur eine Uhrzeit, wenn danach _ . oder das Ende kommt (2026-12-09_2024 Netzplan bleibt Name)
-                if j - end - 1 >= 4 && (j == b.len() || b[j] == b'_' || b[j] == b'.') {
+                // nur eine Uhrzeit, wenn danach _ oder das Ende des Namens (ohne Endung) kommt:
+                // "2026-12-09_2024 Netzplan" und "2026-12-09_2024.12 Monatsbericht" bleiben Name
+                if j - end - 1 >= 4 && (j == b.len() || b[j] == b'_') {
                     time = String::from_utf8_lossy(&b[end + 1..j]).to_string();
                     end = j;
                 }
@@ -1134,6 +1135,8 @@ mod tests {
         assert!(renamed("2026-12-09_x.png", "2024").is_err());
         assert!(renamed("2026-12-09_x.png", "2024_").is_err());
         assert!(renamed("2026-12-09_notiz", "2024_").is_err());
+        assert_eq!(renamed("2026-12-09_x.png", "2024.12 Monatsbericht").unwrap(), "2026-12-09_2024.12 Monatsbericht.png");
+        assert_eq!(rename_parts("2026-12-09_2024.12 Monatsbericht.png").1, "2024.12 Monatsbericht");
         assert_eq!(renamed("img_2026-10-14_085335_b38d.jpg", "2024_Rack").unwrap(), "2026-10-14_085335_2024_Rack.jpg");
         // lange Endungen bleiben, eine mitgetippte Endung wird nicht verdoppelt
         assert_eq!(renamed("Netzplan.drawio", "Netzplan Etage 2").unwrap(), "Netzplan Etage 2.drawio");
