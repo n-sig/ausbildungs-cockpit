@@ -30,6 +30,26 @@ pub struct Parsed {
     pub topic_text: Option<String>,
     /// Hinweise fuer die Vorschau (nichts davon verhindert den Import)
     pub notes: Vec<String>,
+    /// Zeilen, die mehrmals im Text stehen und einmal uebernommen sind (Termin und Recap,
+    /// Antwort mehrfach eingefuegt)
+    pub repeats: Vec<Repeat>,
+    /// Die Woche steht mehrmals im Text: Zahl der Fassungen (0 = nur einmal)
+    pub copies: usize,
+    /// Verwendete Fassung, ab 1 gezaehlt (die letzte vollstaendige)
+    pub copy_used: usize,
+    /// Alle Fassungen ergeben dieselbe Woche
+    pub copies_same: bool,
+    /// Die verwendete Fassung allein (zum Aufraeumen des Textfelds)
+    pub copy_text: String,
+}
+
+/// Eine Zeile, die `times`-mal im Text steht (Schluessel: Tag, Text ohne "[prüfen]", Stunden)
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Repeat {
+    pub day: usize,
+    pub key: String,
+    pub hours: f64,
+    pub times: usize,
 }
 
 impl Parsed {
@@ -39,6 +59,20 @@ impl Parsed {
     pub fn day_count(&self) -> usize {
         self.days.iter().flatten().count()
     }
+    /// Wie oft steht diese Zeile im Text? 0 = gar nicht, sonst mindestens 1
+    pub fn times(&self, day: usize, text: &str, hours: f64) -> usize {
+        let key = dup_key(text);
+        let here = self.days[day].as_ref().map(|d| d.entries.iter().any(|e| dup_key(&e.0) == key && (e.1 - hours).abs() < 0.001)).unwrap_or(false);
+        if !here {
+            return 0;
+        }
+        self.repeats.iter().find(|r| r.day == day && r.key == key && (r.hours - hours).abs() < 0.001).map(|r| r.times).unwrap_or(1)
+    }
+}
+
+/// Vergleichsschluessel fuer gleiche Zeilen: Leerraum und Gross-/Kleinschreibung egal, ein "[prüfen]" am Ende auch
+fn dup_key(s: &str) -> String {
+    norm(s).trim_end_matches("[prüfen]").trim_end_matches("[pruefen]").trim_end().to_string()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,14 +100,23 @@ const WEEKDAYS: [(&str, &str); 7] = [
 /// Kopf des letzten Prompt-Abschnitts: wer den ganzen Chat kopiert, hat davor den Prompt.
 const PROMPT_TAIL: &str = "MEINE STICHPUNKTE (haben Vorrang";
 
-/// Den relevanten Teil herausschneiden: den Codeblock mit der Woche, ab der Kennzeile.
-fn relevant(text: &str) -> String {
-    relevant_n(text).0
+/// Der relevante Teil des Texts. Steht die Woche mehrmals darin (mehrfach eingefuegt oder neu
+/// erzeugt), dazu alle Fassungen und die verwendete.
+struct Relevant {
+    body: String,
+    /// leer, wenn die Woche nur einmal im Text steht
+    copies: Vec<String>,
+    used: usize,
 }
 
-/// Wie `relevant`, dazu die Zahl der Kennzeilen im Text (mehr als 1: mehrfach eingefuegt)
-fn relevant_n(text: &str) -> (String, usize) {
-    let mut t = text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " ");
+/// Den relevanten Teil herausschneiden: den Codeblock mit der Woche, ab der Kennzeile.
+fn relevant(text: &str) -> String {
+    relevant_all(text).body
+}
+
+/// Wie `relevant`, dazu die Fassungen, wenn die Woche mehrmals im Text steht
+fn relevant_all(text: &str) -> Relevant {
+    let mut t = split_seams(&text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " "));
     // ganzer Chat kopiert: den Prompt samt Beispiel weglassen, wenn danach eine Antwort kommt
     if let Some(i) = t.rfind(PROMPT_TAIL) {
         // ... oder Copilots Rueckfrage (Plan B): dann zaehlt sie, nicht das Beispiel im Prompt
@@ -99,7 +142,6 @@ fn relevant_n(text: &str) -> (String, usize) {
         }
         t = fixed;
     }
-    let copies = t.lines().filter(|l| clean(l).to_ascii_uppercase().starts_with(MARKER)).count();
     let mut body = t.clone();
     if t.contains("```") {
         let parts: Vec<&str> = t.split("```").collect();
@@ -131,14 +173,12 @@ fn relevant_n(text: &str) -> (String, usize) {
     let mut starts = vec![];
     let mut pos = 0;
     for l in body.split_inclusive('\n') {
-        if clean(l).to_ascii_uppercase().starts_with(MARKER) {
+        if marker_start(l) {
             starts.push(pos);
         }
         pos += l.len();
     }
-    let ended = |s: usize| {
-        body[s..].lines().skip(1).take_while(|l| !clean(l).to_ascii_uppercase().starts_with(MARKER)).any(|l| clean(l).trim_end_matches(['.', ':', '!']) == "ENDE")
-    };
+    let ended = |s: usize| body[s..].lines().skip(1).take_while(|l| !marker_start(l)).any(|l| end_line(&clean(l)));
     if let Some(&s) = starts.iter().rev().find(|&&s| ended(s)).or(starts.last()) {
         body = body[s..].to_string();
     } else if let Some(i) = body.to_ascii_uppercase().find(MARKER) {
@@ -146,7 +186,187 @@ fn relevant_n(text: &str) -> (String, usize) {
         let line_start = body[..i].rfind('\n').map(|p| p + 1).unwrap_or(0);
         body = body[line_start..].to_string();
     }
-    (body, copies)
+    // Fassungen: mit Kennzeile gilt die letzte vollstaendige, ohne Kennzeile die letzte
+    let mut copies = marker_copies(&t);
+    let mut used = 0;
+    if copies.len() > 1 {
+        used = copies.iter().rposition(|c| c.lines().any(|l| end_line(&clean(l)))).unwrap_or(copies.len() - 1);
+    } else if !body.to_ascii_uppercase().contains(MARKER) {
+        copies = kw_copies(&body);
+        used = copies.len().saturating_sub(1);
+    }
+    if copies.len() > 1 {
+        body = copies[used].clone();
+    } else {
+        copies.clear();
+        used = 0;
+    }
+    Relevant { body, copies, used }
+}
+
+/// Zeile mit der Kennzeile am Anfang ("COCKPIT-WOCHE KW 50/2026"), aber nicht "COCKPIT-WOCHE ENDE"
+fn marker_start(l: &str) -> bool {
+    let u = clean(l).to_ascii_uppercase();
+    u.starts_with(MARKER) && !u[MARKER.len()..].trim_start().starts_with("ENDE")
+}
+
+/// Schlusszeile der Antwort: "ENDE" (gross), auch "ENDE." oder "COCKPIT-WOCHE ENDE"
+fn end_line(c: &str) -> bool {
+    c.trim_end_matches(['.', ':', '!']) == "ENDE" || c.starts_with("ENDE ") || c.to_uppercase().starts_with(&format!("{} ENDE", MARKER))
+}
+
+/// Nahtstellen: mehrmals hintereinander eingefuegt, ohne Zeilenumbruch dazwischen ("3 hKW 50/2026",
+/// "ENDECOCKPIT-WOCHE KW 50/2026", "übergeben.ENDE"). Vor einer angeklebten Kennzeile, einem angeklebten
+/// Wochenkopf mit Jahr oder einem angeklebten "ENDE" am Zeilenende wird umbrochen.
+fn split_seams(t: &str) -> String {
+    if !t.contains("KW") && !t.contains("ENDE") && !t.to_ascii_uppercase().contains(MARKER) {
+        return t.to_string();
+    }
+    // angeklebt: direkt nach Buchstabe, Ziffer, Punkt oder Klammer, ohne Leerzeichen
+    let glued = |s: &str| s.chars().last().map(|c| c.is_alphanumeric() || matches!(c, '.' | ')' | ']')).unwrap_or(false);
+    let mut out = String::with_capacity(t.len() + 16);
+    for (n, line) in t.split('\n').enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        let mut cuts: Vec<usize> = vec![];
+        // ASCII-Grossschreibung: die Byte-Positionen bleiben gleich
+        for (i, _) in line.to_ascii_uppercase().match_indices(MARKER) {
+            if i > 0 && glued(&line[..i]) {
+                cuts.push(i);
+            }
+        }
+        for (i, _) in line.match_indices("KW") {
+            if i > 0 && glued(&line[..i]) && kw_year_at(&line[i..]) {
+                cuts.push(i);
+            }
+        }
+        // "ENDE" am Zeilenende oder vor einer angeklebten Kennzeile, nach einem Kleinbuchstaben, einer Ziffer
+        // oder einem Satzzeichen ("LEGENDE" bleibt)
+        cuts.sort_unstable();
+        cuts.dedup();
+        let mut from = 0;
+        for to in cuts.clone().into_iter().chain([line.len()]) {
+            if let Some(head) = line[from..to].trim_end().strip_suffix("ENDE").filter(|h| !h.is_empty()) {
+                if head.chars().last().map(|c| c.is_lowercase() || c.is_ascii_digit() || matches!(c, '.' | ')' | ']')).unwrap_or(false) {
+                    cuts.push(from + head.len());
+                }
+            }
+            from = to;
+        }
+        cuts.sort_unstable();
+        cuts.dedup();
+        let mut last = 0;
+        for c in cuts {
+            out.push_str(&line[last..c]);
+            out.push('\n');
+            last = c;
+        }
+        out.push_str(&line[last..]);
+    }
+    out
+}
+
+/// Beginnt hier ein Wochenkopf mit Jahr? ("KW 50/2026", "KW50/2026")
+fn kw_year_at(s: &str) -> bool {
+    let b = s.as_bytes();
+    if !s.starts_with("KW") {
+        return false;
+    }
+    let mut i = 2;
+    while i < b.len() && i < 4 && matches!(b[i], b' ' | b'.') {
+        i += 1;
+    }
+    let d = i;
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    if !(1..=2).contains(&(i - d)) || b.get(i) != Some(&b'/') {
+        return false;
+    }
+    i += 1;
+    let y = i;
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    i - y == 4
+}
+
+/// Fassungen mit Kennzeile: je von der Kennzeile bis "ENDE" oder zum Ende des Codeblocks. Nur Fassungen
+/// mit Tageszeilen zaehlen, das Beispiel aus dem Prompt nie.
+fn marker_copies(t: &str) -> Vec<String> {
+    let lines: Vec<&str> = t.split_inclusive('\n').collect();
+    let starts: Vec<usize> = (0..lines.len()).filter(|&i| marker_start(lines[i])).collect();
+    if starts.len() < 2 {
+        return vec![];
+    }
+    let mut all = vec![];
+    for (n, &s) in starts.iter().enumerate() {
+        let e = starts.get(n + 1).copied().unwrap_or(lines.len());
+        let mut c = String::new();
+        for l in &lines[s..e] {
+            if l.trim().starts_with("```") {
+                break;
+            }
+            c.push_str(l);
+            if end_line(&clean(l)) {
+                break;
+            }
+        }
+        if c.lines().any(|l| weekday_head(l).is_some()) {
+            all.push(c);
+        }
+    }
+    // das Beispiel aus dem Prompt ist keine Fassung (ganzer Chat mehrmals eingefuegt)
+    all.retain(|c| !c.contains(EXAMPLE_TITLE));
+    all
+}
+
+/// Fassungen ohne Kennzeile: ein Wochenkopf derselben KW ("KW 50/2026" allein in der Zeile), der nach
+/// Tageszeilen noch einmal kommt, beginnt eine neue Fassung (Tabelle mehrmals eingefuegt). Ein Rest
+/// ohne Tageszeilen gehoert zur Fassung davor.
+fn kw_copies(body: &str) -> Vec<String> {
+    let mut starts = vec![0usize];
+    let mut first: Option<u32> = None;
+    let mut days = false;
+    let mut pos = 0;
+    for l in body.split_inclusive('\n') {
+        if let Some(k) = kw_heading(l) {
+            match first {
+                None => first = Some(k),
+                Some(f) if f == k && days => {
+                    starts.push(pos);
+                    days = false;
+                }
+                _ => {}
+            }
+        } else if weekday_head(l).is_some() {
+            days = true;
+        }
+        pos += l.len();
+    }
+    if starts.len() < 2 {
+        return vec![];
+    }
+    let mut out: Vec<String> = vec![];
+    for (n, &s) in starts.iter().enumerate() {
+        let c = &body[s..starts.get(n + 1).copied().unwrap_or(body.len())];
+        match out.last_mut() {
+            Some(prev) if !c.lines().any(|l| weekday_head(l).is_some()) => prev.push_str(c),
+            _ => out.push(c.to_string()),
+        }
+    }
+    out
+}
+
+/// Zeile, die nur die KW nennt ("KW 50/2026", "Kalenderwoche 50 (07.12.–11.12.2026)")
+fn kw_heading(l: &str) -> Option<u32> {
+    let c = clean(l);
+    let u = c.to_uppercase();
+    if !(u.starts_with("KW") || u.starts_with("KALENDERWOCHE")) || !kw_last(&c) {
+        return None;
+    }
+    kw_in(&c).map(|k| k.1)
 }
 
 /// Plan B des Prompts: Copilot sieht keine Arbeitsdaten und schreibt "RÜCKFRAGE" in die erste Zeile
@@ -1189,20 +1409,33 @@ fn take_entry(p: &mut Parsed, i: usize, item: &str, open_days: &mut Vec<&'static
         p.notes.push(format!("{}: Summenzeile „{}“ nicht übernommen, die Summe rechnet das Cockpit selbst.", DAY_NAMES[i], short(&t)));
         return;
     }
-    // dieselbe Taetigkeit mehrmals (Termin und Recap, Antwort doppelt eingefuegt): einmal uebernehmen,
-    // ein "[prüfen]" der spaeteren Zeile bleibt erhalten
-    let key = |s: &str| norm(s).trim_end_matches("[prüfen]").trim_end_matches("[pruefen]").trim_end().to_string();
+    // dieselbe Taetigkeit mehrmals (Termin und Recap, Antwort doppelt eingefuegt): einmal uebernehmen und
+    // zaehlen (die Vorschau zeigt "2× im Text"), ein "[prüfen]" der spaeteren Zeile bleibt erhalten
+    let key = dup_key(&t);
     let h0 = hours.unwrap_or(0.0);
-    if let Some(e) = p.days[i].as_mut().and_then(|d| d.entries.iter_mut().find(|e| key(&e.0) == key(&t) && (e.1 - h0).abs() < 0.001)) {
+    if let Some(e) = p.days[i].as_mut().and_then(|d| d.entries.iter_mut().find(|e| dup_key(&e.0) == key && (e.1 - h0).abs() < 0.001)) {
         let el = e.0.to_lowercase();
         if unsure.is_some() && !el.ends_with("[prüfen]") && !el.ends_with("[pruefen]") {
             e.0.push_str(" [prüfen]");
         }
-        let note = format!("{}: „{}“ steht mehrmals da und ist nur einmal übernommen.", DAY_NAMES[i], short(t.trim_end_matches("[prüfen]").trim_end_matches("[pruefen]").trim_end()));
+        match p.repeats.iter_mut().find(|r| r.day == i && r.key == key && (r.hours - h0).abs() < 0.001) {
+            Some(r) => r.times += 1,
+            None => p.repeats.push(Repeat { day: i, key, hours: h0, times: 2 }),
+        }
+        return;
+    }
+    // gleicher Text mit anderen Stunden: bleibt doppelt, ein Hinweis sagt es
+    if let Some(other) = p.days[i].as_ref().and_then(|d| d.entries.iter().find(|e| dup_key(&e.0) == key)).map(|e| e.1) {
+        let note = format!(
+            "{}: „{}“ steht mehrmals da, mit {} h und {} h. Übernommen sind beide Zeilen, lösch die falsche.",
+            DAY_NAMES[i],
+            short(t.trim_end_matches("[prüfen]").trim_end_matches("[pruefen]").trim_end()),
+            crate::util::fmt_h(other),
+            crate::util::fmt_h(h0)
+        );
         if !p.notes.contains(&note) {
             p.notes.push(note);
         }
-        return;
     }
     if hours.is_none() {
         let range = item.split('|').map(str::trim).find(|c| hour_range(c)).map(|r| format!(" (Copilot nennt {})", r)).unwrap_or_default();
@@ -1261,11 +1494,53 @@ fn block_has_bullets(below: &[&str]) -> bool {
 
 /// Text lesen. Err = darin ist keine Woche zu erkennen.
 pub fn parse(text: &str) -> Result<Parsed, String> {
-    let (body, copies) = relevant_n(text);
-    let mut p = Parsed::default();
-    if copies > 1 {
-        p.notes.push(format!("Die Woche steht {}-mal im Text (mehrfach eingefügt oder neu erzeugt). Übernommen ist nur die letzte vollständige Fassung.", copies));
+    let r = relevant_all(text);
+    let mut p = parse_body(&r.body)?;
+    if r.copies.len() > 1 {
+        combine(&mut p, &r);
     }
+    Ok(p)
+}
+
+/// Die Woche steht mehrmals im Text. Verwendet wird eine Fassung (die letzte vollstaendige), nie eine
+/// Vereinigung: eine umformulierte Korrektur kaeme sonst doppelt in die Woche. Gezaehlt wird, wie oft
+/// jede uebernommene Zeile in allen Fassungen steht; Tage, die nur eine andere Fassung hat, nennt ein Hinweis.
+fn combine(p: &mut Parsed, r: &Relevant) {
+    let others: Vec<(usize, Parsed)> = r.copies.iter().enumerate().filter(|(k, _)| *k != r.used).filter_map(|(k, c)| parse_body(c).ok().map(|q| (k, q))).collect();
+    let same = |q: &Parsed| q.days == p.days && q.topic_title == p.topic_title && q.topic_text == p.topic_text && q.week == p.week;
+    p.copies = r.copies.len();
+    p.copy_used = r.used + 1;
+    p.copies_same = others.len() + 1 == r.copies.len() && others.iter().all(|(_, q)| same(q));
+    p.copy_text = r.copies[r.used].trim().to_string();
+    let mut reps = vec![];
+    for (i, d) in p.days.iter().enumerate() {
+        let Some(d) = d else { continue };
+        for (t, h) in &d.entries {
+            let n = p.times(i, t, *h) + others.iter().map(|(_, q)| q.times(i, t, *h)).sum::<usize>();
+            let key = dup_key(t);
+            if n > 1 && !reps.iter().any(|x: &Repeat| x.day == i && x.key == key && (x.hours - h).abs() < 0.001) {
+                reps.push(Repeat { day: i, key, hours: *h, times: n });
+            }
+        }
+    }
+    p.repeats = reps;
+    if !p.copies_same {
+        // ein Tag mit Inhalt (Eintraege oder eine Tagesart ausser Betrieb)
+        let has = |q: &Parsed, i: usize| q.days[i].as_ref().map(|d| !d.entries.is_empty() || d.kind.map(|k| k != DayKind::Betrieb).unwrap_or(false)).unwrap_or(false);
+        for i in 0..5 {
+            if has(p, i) {
+                continue;
+            }
+            if let Some((k, _)) = others.iter().find(|(_, q)| has(q, i)) {
+                p.notes.push(format!("{} steht nur in Antwort {} und ist nicht übernommen. Gehört er dazu, trag ihn selbst ein.", DAY_NAMES[i], k + 1));
+            }
+        }
+    }
+}
+
+/// Eine Fassung der Woche lesen (ab der Kennzeile bzw. dem relevanten Teil)
+fn parse_body(body: &str) -> Result<Parsed, String> {
+    let mut p = Parsed::default();
     let mut kw_line: Option<(Option<i32>, u32)> = None;
     let mut kw_weak: Option<(Option<i32>, u32)> = None;
     let mut first_date: Option<(usize, NaiveDate)> = None;
@@ -1781,6 +2056,9 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
             p.week = from_date.filter(|w| *w != (y, kw));
         }
     }
+    // jeder Hinweis nur einmal
+    let mut seen = std::collections::HashSet::new();
+    p.notes.retain(|n| seen.insert(n.clone()));
     Ok(p)
 }
 
@@ -3084,10 +3362,98 @@ ENDE
         // Stichpunkte nach Plan B: Copilot schreibt die Woche, der ganze Chat zaehlt
         let chat = format!("{}\n\nIch sehe keine Arbeitsdaten. Schick mir bitte Stichpunkte je Tag.\n\nMo Benutzer angelegt 3h, Mi Drucker 2h\n\n{}", pr, V2_ANSWER);
         check_v2(&parse(&chat).unwrap());
-        // Antwort doppelt eingefuegt: einmal uebernommen, mit Hinweis
+        // Antwort doppelt eingefuegt: einmal uebernommen, jede Zeile "2× im Text"
         let twice = parse(&format!("{}\n\n{}", V2_ANSWER, V2_ANSWER)).unwrap();
-        assert_eq!(twice.days[0].as_ref().unwrap().entries.len(), 3);
-        assert!(twice.notes.iter().any(|n| n.starts_with("Die Woche steht 2-mal im Text")), "{:?}", twice.notes);
+        check_v2(&twice);
+        assert_eq!((twice.copies, twice.copy_used, twice.copies_same), (2, 2, true));
+        assert_eq!(twice.times(0, "Teamrunde: Wochenplanung im Service Desk", 0.25), 2);
+        assert_eq!(twice.times(4, "Schulung: Grundlagen Microsoft Intune", 1.5), 2);
+        assert!(twice.copy_text.starts_with("COCKPIT-WOCHE KW 50/2026") && twice.copy_text.ends_with("ENDE"), "{}", twice.copy_text);
+        // nur einmal: keine Fassungen, jede Zeile einmal
+        let once = parse(V2_ANSWER).unwrap();
+        assert_eq!((once.copies, once.repeats.len()), (0, 0));
+        assert_eq!(once.times(0, "Teamrunde: Wochenplanung im Service Desk", 0.25), 1);
+        assert_eq!(once.times(0, "Gibt es nicht", 1.0), 0);
+    }
+
+    /// Bild 11 aus der Bestandsaufnahme: dieselbe Tabelle dreimal ohne Zeilenumbruch dazwischen eingefuegt
+    const BILD11: &str = "KW 50/2026\nTag | Datum | Tätigkeit | Stunden\nMontag | 07.12 | Server gepatcht | 2 h\nDienstag | 08.12.2026 | Berufsschule: LF3 Subnetting, LF4 Schutzbedarf | 8\nMittwoch | 09.12. | Erholungsurlaub | 0\nDonnerstag | 10.12.2026 | Feiertag: Rufbereitschaft, Mailserver neu gestartet | 2 h\nFreitag | Server auf Ubuntu 22.04 aktualisiert | 3 h";
+
+    #[test]
+    fn mehrfach_eingefuegt() {
+        let one = parse(BILD11).unwrap();
+        let three = parse(&BILD11.repeat(3)).unwrap();
+        // "3 hKW 50/2026" wird getrennt, jede Zeile einmal mit "3× im Text"
+        assert!(split_seams(&BILD11.repeat(2)).contains("| 3 h\nKW 50/2026\n"));
+        assert_eq!(three.days, one.days);
+        assert_eq!(three.week, Some((2026, 50)));
+        let mo = three.days[0].as_ref().unwrap();
+        assert_eq!(mo.entries, vec![("Server gepatcht".to_string(), 2.0)]);
+        assert_eq!(three.times(0, "Server gepatcht", 2.0), 3);
+        assert_eq!(three.times(4, "Server auf Ubuntu 22.04 aktualisiert", 3.0), 3);
+        assert_eq!(day_sum_note(mo, 8.0).as_deref(), Some("nur 2 h von 8 h"));
+        assert_eq!((three.copies, three.copy_used, three.copies_same), (3, 3, true));
+        assert_eq!(three.copy_text, BILD11);
+        // Hinweise nur einmal, nichts zu "0 h" oder "hKW"
+        assert_eq!(three.notes, one.notes);
+        assert!(!three.notes.iter().any(|n| n.contains("hKW") || n.contains("0 h übernommen")), "{:?}", three.notes);
+        // mit Zeilenumbruch dazwischen dasselbe
+        let nl = parse(&format!("{}\n{}\n\n{}", BILD11, BILD11, BILD11)).unwrap();
+        assert_eq!((nl.days.clone(), nl.copies, nl.times(0, "Server gepatcht", 2.0)), (one.days.clone(), 3, 3));
+        // verschiedene Fassungen: die letzte gilt, nichts wird vereinigt
+        let v2 = BILD11.replace("Server gepatcht | 2 h", "Server gepatcht und neu gestartet | 2,5 h").replace("Montag | 07.12 | ", "Montag | 07.12 | ");
+        let mixed = parse(&format!("{}{}", BILD11, v2)).unwrap();
+        assert_eq!(mixed.days[0].as_ref().unwrap().entries, vec![("Server gepatcht und neu gestartet".to_string(), 2.5)]);
+        assert_eq!((mixed.copies, mixed.copy_used, mixed.copies_same), (2, 2, false));
+        assert_eq!(mixed.times(4, "Server auf Ubuntu 22.04 aktualisiert", 3.0), 2);
+        assert_eq!(mixed.times(0, "Server gepatcht und neu gestartet", 2.5), 1);
+        // die letzte Fassung ohne Montag: ein Hinweis nennt ihn
+        let no_mo = BILD11.replace("Montag | 07.12 | Server gepatcht | 2 h\n", "");
+        let m2 = parse(&format!("{}\n{}", BILD11, no_mo)).unwrap();
+        assert!(m2.days[0].is_none(), "{:?}", m2.days[0]);
+        assert!(m2.notes.iter().any(|n| n.starts_with("Montag steht nur in Antwort 1")), "{:?}", m2.notes);
+        // ein Wochenkopf mit Text danach ("KW 50/2026 – Zusammenfassung") ist keine neue Fassung
+        let summary = parse(&format!("{}\nKW 50/2026 – Zusammenfassung\nMontag | 07.12 | Doku | 1 h", BILD11)).unwrap();
+        assert_eq!(summary.copies, 0);
+    }
+
+    #[test]
+    fn nahtstellen() {
+        assert_eq!(split_seams("Freitag | Server | 3 hKW 50/2026\nTag"), "Freitag | Server | 3 h\nKW 50/2026\nTag");
+        assert_eq!(split_seams("Ergebnis: übergeben.ENDECOCKPIT-WOCHE KW 50/2026"), "Ergebnis: übergeben.\nENDE\nCOCKPIT-WOCHE KW 50/2026");
+        assert_eq!(split_seams("- 2 h | Doku| 8KW50/2026"), "- 2 h | Doku| 8\nKW50/2026");
+        // kein Umbruch: Leerzeichen davor, keine Jahreszahl, Grossbuchstabe vor ENDE, Satzanfang
+        for t in ["Doku zu KW 50/2026 geschrieben", "Tickets aus KW 49 nachgetragen", "LEGENDE", "ENDE", "COCKPIT-WOCHE KW 50/2026", "„COCKPIT-WOCHE KW 50/2026“", "- 1 h | PKW-Flotte geprüft", "Wochenende"] {
+            assert_eq!(split_seams(t), t);
+        }
+        // "COCKPIT-WOCHE ENDE" beendet die Woche und beginnt keine neue Fassung
+        let p = parse("COCKPIT-WOCHE KW 49/2026\nMontag | Betrieb\n- 2 h | Server gepatcht\nCOCKPIT-WOCHE ENDE\nMöchtest du mehr?").unwrap();
+        assert_eq!(p.days[0].as_ref().unwrap().entries, vec![("Server gepatcht".to_string(), 2.0)]);
+        assert_eq!(p.copies, 0);
+        assert!(!p.notes.iter().any(|n| n.contains("abgeschnitten")), "{:?}", p.notes);
+        // zwei Fassungen mit Kennzeile hintereinander geklebt, die erste abgebrochen: die vollstaendige gilt
+        let cut = "COCKPIT-WOCHE KW 49/2026\nMontag 30.11.2026 | Betrieb\n- 2 h | Server gep";
+        let full = "COCKPIT-WOCHE KW 49/2026\nMontag 30.11.2026 | Betrieb\n- 2 h | Server gepatcht\n- 1 h | Doku\nENDE";
+        let q = parse(&format!("{}{}", cut, full)).unwrap();
+        assert_eq!(q.days[0].as_ref().unwrap().entries.len(), 2, "{:?}", q);
+        assert_eq!((q.copies, q.copy_used), (2, 2));
+        let q2 = parse(&format!("{}\n{}", full, cut)).unwrap();
+        assert_eq!(q2.days[0].as_ref().unwrap().entries.len(), 2, "{:?}", q2);
+        assert_eq!((q2.copies, q2.copy_used), (2, 1));
+    }
+
+    #[test]
+    fn dubletten_in_einer_antwort() {
+        // Termin und Recap: einmal uebernommen, "2× im Text", ein spaeteres [prüfen] bleibt
+        let p = parse("COCKPIT-WOCHE KW 50/2026\nMontag | Betrieb\n- 1 h | Teamrunde\n- 2 h | Server gepatcht\n- 1 h | Teamrunde [prüfen]\nENDE").unwrap();
+        assert_eq!(p.days[0].as_ref().unwrap().entries, vec![("Teamrunde [prüfen]".to_string(), 1.0), ("Server gepatcht".to_string(), 2.0)]);
+        assert_eq!(p.times(0, "Teamrunde", 1.0), 2);
+        assert_eq!(p.times(0, "Teamrunde [prüfen]", 1.0), 2);
+        assert!(!p.notes.iter().any(|n| n.contains("mehrmals")), "{:?}", p.notes);
+        // gleicher Text mit anderen Stunden: beide bleiben, ein Hinweis
+        let q = parse("COCKPIT-WOCHE KW 50/2026\nMontag | Betrieb\n- 1 h | Teamrunde\n- 1,5 h | Teamrunde\nENDE").unwrap();
+        assert_eq!(q.days[0].as_ref().unwrap().entries.len(), 2);
+        assert!(q.notes.iter().any(|n| n.starts_with("Montag: „Teamrunde“ steht mehrmals da, mit 1 h und 1,5 h")), "{:?}", q.notes);
     }
 
     #[test]
