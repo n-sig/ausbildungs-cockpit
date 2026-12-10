@@ -310,7 +310,9 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
         });
     };
     let on_key = move |ev: web_sys::KeyboardEvent| {
-        if ev.is_composing() {
+        // Enter bestaetigt eine laufende Eingabe (IME, z. B. Japanisch) und speichert nicht.
+        // Safari meldet dieses Enter nach compositionend ohne isComposing, aber mit keyCode 229.
+        if ev.is_composing() || ev.key_code() == 229 {
             return;
         }
         // Enter speichert, auch mit Umschalt: ein Eintrag hat keine Zeilenumbrueche
