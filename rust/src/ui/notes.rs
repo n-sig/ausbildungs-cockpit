@@ -744,10 +744,26 @@ fn NoteDetail(
     let delete = move |_: web_sys::MouseEvent| {
         let p = path_sv.get_value();
         let n = p.rsplit('/').next().unwrap_or("").to_string();
-        if !confirm(&format!("„{}“ löschen?\n\nIn der Versionsgeschichte deines Repositories bleibt sie trotzdem erhalten.", n)) {
-            return;
-        }
+        busy.set(true);
         spawn_local(async move {
+            // haengt die Datei als Anlage an einer Woche? Dann sagen, wo der Link ins Leere fuehrt
+            let weeks = ctx.weeks_linking_to(&p).await;
+            let _ = busy.try_set(false);
+            let warn = match weeks.as_deref() {
+                Some([]) => String::new(),
+                Some(w) => {
+                    let kws: Vec<String> = w.iter().map(|(_, k)| format!("KW {}", k)).collect();
+                    let list = match kws.split_last() {
+                        Some((last, rest)) if !rest.is_empty() => format!("{} und {}", rest.join(", "), last),
+                        _ => kws.join(""),
+                    };
+                    format!("\n\nHängt als Anlage an {}. Der Link dort führt danach ins Leere.", list)
+                }
+                None => "\n\nOb sie als Anlage an einer Woche hängt, ließ sich gerade nicht prüfen.".to_string(),
+            };
+            if !confirm(&format!("„{}“ löschen?{}\n\nIn der Versionsgeschichte deines Repositories bleibt sie trotzdem erhalten.", n, warn)) {
+                return;
+            }
             if ctx.delete_file(&p, &format!("Notiz gelöscht: {}", n)).await {
                 selected.set(None);
                 ctx.toast("info", "Gelöscht.");

@@ -1143,11 +1143,12 @@ impl Ctx {
         }
     }
 
-    /// Wochen, deren Thema auf `old` verweist, mit umgestelltem Verweis. Gelesen und neu
-    /// geschrieben wird die ganze Woche (nie Textersatz in der Datei). Wochen mit ungespeicherten
-    /// Aenderungen kommen mit ihrem Stand im Speicher in den Commit; noch nicht abgeglichene
-    /// (offline gespeicherte) werden nur im Speicher umgestellt.
-    async fn weeks_linking(&self, old: &str, new: &str) -> Result<Vec<WeekFix>, String> {
+    /// Alle Wochen mit ihrem aktuellen Stand, fuer Verweis-Pruefungen beim Umbenennen und Loeschen
+    /// einer Notiz. Geladene Wochen (auch mit ungespeicherten Aenderungen) kommen aus dem Speicher,
+    /// die uebrigen aus den Dateien (gelesen wird ueber den Zwischenspeicher). Noch nicht
+    /// abgeglichene (offline gespeicherte) und noch nicht hochgeladene Wochen haben `commit: false`.
+    /// Err: Zahl der Wochendateien, die sich nicht lesen liessen.
+    async fn all_weeks(&self) -> Result<Vec<WeekFix>, usize> {
         let index = self.week_index();
         let slots: BTreeMap<String, Slot> = self.weeks.get_untracked();
         let mut out = vec![];
@@ -1156,12 +1157,7 @@ impl Ctx {
             match slots.get(key) {
                 // geladen und gleicher Stand oder lokal geaendert: was im Speicher steht, gilt
                 Some(s) if s.loaded && s.path == *path && (s.dirty || s.sha.as_deref() == Some(sha.as_str())) => {
-                    if let Some(t) = crate::attach::rewrite(&s.week.topic_text, path, old, new) {
-                        let mut week = s.week.clone();
-                        week.topic_text = t;
-                        week.updated = now_iso();
-                        out.push(WeekFix { key: key.clone(), path: path.clone(), sha: s.sha.clone(), week, rev: s.rev, commit: true });
-                    }
+                    out.push(WeekFix { key: key.clone(), path: path.clone(), sha: s.sha.clone(), week: s.week.clone(), rev: s.rev, commit: true });
                 }
                 Some(s) if s.dirty => {}
                 _ => {
@@ -1171,39 +1167,58 @@ impl Ctx {
                 }
             }
         }
-        // nur lokal: noch nicht hochgeladene Wochen
+        // nur lokal: noch nicht hochgeladene oder noch nicht abgeglichene Wochen
         for (key, s) in &slots {
-            let in_commit = out.iter().any(|f| f.key == *key);
-            if s.dirty && !in_commit {
-                if let Some(t) = crate::attach::rewrite(&s.week.topic_text, &s.path, old, new) {
-                    let mut week = s.week.clone();
-                    week.topic_text = t;
-                    out.push(WeekFix { key: key.clone(), path: s.path.clone(), sha: s.sha.clone(), week, rev: s.rev, commit: false });
-                }
+            if s.dirty && !out.iter().any(|f| f.key == *key) {
+                out.push(WeekFix { key: key.clone(), path: s.path.clone(), sha: s.sha.clone(), week: s.week.clone(), rev: s.rev, commit: false });
             }
         }
         let entries: Vec<FileEntry> = to_read.iter().map(|(_, e)| e.clone()).collect();
         let (read, failed) = self.read_many(entries).await;
         if failed > 0 {
-            return Err(format!(
-                "{} ließ{} sich nicht prüfen. Es wurde nichts geändert, versuch es gleich noch einmal.",
-                if failed == 1 { "Eine Woche".to_string() } else { format!("{} Wochen", failed) },
-                if failed == 1 { "" } else { "en" }
-            ));
+            return Err(failed);
         }
         let targets = self.shared.with_untracked(|s| s.targets);
         for (e, bytes) in read {
             let Some((key, _)) = to_read.iter().find(|(_, f)| f.path == e.path) else { continue };
             let Some((y, kw)) = split_key(key) else { continue };
-            let mut week = parse_markdown(&String::from_utf8_lossy(&bytes), y, kw, &targets);
-            if let Some(t) = crate::attach::rewrite(&week.topic_text, &e.path, old, new) {
-                week.topic_text = t;
-                week.updated = now_iso();
-                let rev = slots.get(key).map(|s| s.rev).unwrap_or(0);
-                out.push(WeekFix { key: key.clone(), path: e.path.clone(), sha: Some(e.sha.clone()), week, rev, commit: true });
+            let week = parse_markdown(&String::from_utf8_lossy(&bytes), y, kw, &targets);
+            let rev = slots.get(key).map(|s| s.rev).unwrap_or(0);
+            out.push(WeekFix { key: key.clone(), path: e.path.clone(), sha: Some(e.sha.clone()), week, rev, commit: true });
+        }
+        Ok(out)
+    }
+
+    /// Wochen, deren Thema auf `old` verweist, mit umgestelltem Verweis. Gelesen und neu
+    /// geschrieben wird die ganze Woche (nie Textersatz in der Datei).
+    async fn weeks_linking(&self, old: &str, new: &str) -> Result<Vec<WeekFix>, String> {
+        let all = self.all_weeks().await.map_err(|failed| {
+            format!(
+                "{} ließ{} sich nicht prüfen. Es wurde nichts geändert, versuch es gleich noch einmal.",
+                if failed == 1 { "Eine Woche".to_string() } else { format!("{} Wochen", failed) },
+                if failed == 1 { "" } else { "en" }
+            )
+        })?;
+        let mut out = vec![];
+        for mut f in all {
+            if let Some(t) = crate::attach::rewrite(&f.week.topic_text, &f.path, old, new) {
+                f.week.topic_text = t;
+                f.week.updated = now_iso();
+                out.push(f);
             }
         }
         Ok(out)
+    }
+
+    /// An welchen Wochen haengt die Datei (Anlage oder Link im Thema)? None: nicht zu pruefen
+    /// (Wochendateien nicht lesbar, z. B. offline).
+    pub async fn weeks_linking_to(&self, path: &str) -> Option<Vec<(i32, u32)>> {
+        let all = self.all_weeks().await.ok()?;
+        let mut out: Vec<(i32, u32)> =
+            all.iter().filter(|f| crate::attach::has(&f.week.topic_text, path, &f.path)).filter_map(|f| split_key(&f.key)).collect();
+        out.sort();
+        out.dedup();
+        Some(out)
     }
 
     pub fn logout(&self) {
