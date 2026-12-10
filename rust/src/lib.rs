@@ -1,6 +1,7 @@
 //! Ausbildungs-Cockpit 2 – Berichtsheft, Notizen und Programmieren lernen.
 //! Komplett in Rust geschrieben, laeuft als WebAssembly im Browser.
 
+pub mod attach;
 pub mod demo;
 pub mod fs;
 pub mod gh;

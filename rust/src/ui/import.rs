@@ -459,15 +459,20 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
                 if !hit.is_empty() {
                     what.push(format!("die Einträge am {}", days(&hit)));
                 }
-                if import::topic_replaced(&w, &p) {
+                let topic = import::topic_replaced(&w, &p);
+                if topic {
                     what.push("dein Thema der Woche".to_string());
                 }
-                return format!("Ersetzt {}. Rückgängig geht danach nur von Hand.", what.join(" und "));
+                // Anlagen am Thema bleiben beim Ersetzen
+                let keeps = if topic && !crate::attach::atts(&w.topic_text).is_empty() { " Die Anlagen bleiben." } else { "" };
+                return format!("Ersetzt {}.{} Rückgängig geht danach nur von Hand.", what.join(" und "), keeps);
             }
             let mode = if state == Foot::Take { Mode::Ersetzen } else { Mode::Ergaenzen };
             let after = import::apply(&w, &p, mode, String::new);
             let count = |w: &Week| w.days.iter().map(|d| d.entries.len()).sum::<usize>();
-            let topic = (w.topic_title.trim().is_empty() && after.topic_title != w.topic_title) || (w.topic_text.trim().is_empty() && after.topic_text != w.topic_text);
+            // nur der Fliesstext zaehlt: Anlagen allein sind noch kein Thema
+            let (body, body_after) = (crate::attach::body(&w.topic_text), crate::attach::body(&after.topic_text));
+            let topic = (w.topic_title.trim().is_empty() && after.topic_title != w.topic_title) || (body.trim().is_empty() && body_after != body);
             let hours = format!("danach {} von {} h", fmt_h(after.total()), fmt_h(after.target()));
             if state == Foot::Take {
                 let n = count(&after);
@@ -514,7 +519,7 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
     let existing: usize = week.as_ref().map(|w| w.days.iter().map(|d| d.entries.len()).sum()).unwrap_or(0);
     // auch Thema, Tagesarten und Notizen zaehlen als Vorhandenes
     let has_content = week.as_ref().map(|w| !w.is_blank()).unwrap_or(false);
-    let own_topic = week.as_ref().map(|w| !w.topic_title.trim().is_empty() || !w.topic_text.trim().is_empty()).unwrap_or(false);
+    let own_topic = week.as_ref().map(|w| !w.topic_title.trim().is_empty() || !crate::attach::body(&w.topic_text).trim().is_empty()).unwrap_or(false);
     let days = (0..5)
         .map(|i| {
             let date = de_short(day_date(target.0, target.1, i));

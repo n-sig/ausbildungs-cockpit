@@ -8,10 +8,11 @@
 //! mit der Serveruhr in UTC (im Winter 1 h, im Sommer 2 h vor der Ortszeit; Dateien kurz nach
 //! Mitternacht landen dann am Vortag). Umgerechnet wird bewusst nicht: nach der Korrektur im
 //! Bot waere sonst doppelt verschoben, und die alten Namen bleiben, wie sie sind. Deshalb
-//! schreibt „Ans Thema“ nur das Datum dauerhaft ins Berichtsheft, keine Uhrzeit.
+//! schreibt „Ans Thema“ nur das Datum dauerhaft ins Berichtsheft, keine Uhrzeit (Anlagen:
+//! `crate::attach`).
 
+use crate::attach::is_auto_title;
 use crate::fs::FileEntry;
-use crate::md::{md_dest, relative_path, resolve};
 use crate::ui::notes::{folder_label, is_note, Kind, NoteItem};
 use crate::util::{de_date, de_short, iso_date};
 use chrono::{Datelike, NaiveDate, Timelike};
@@ -29,8 +30,6 @@ pub const MAX_HITS: usize = 60;
 
 const WD_LONG: [&str; 7] = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 const WD_SHORT: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-/// Titel, die das Cockpit aus Bot-Namen ohne eigenen Text macht
-const AUTO_TITLES: [&str; 6] = ["Foto", "Sprachnotiz", "Notiz", "Dokument", "Screenshot", "Bild"];
 
 fn wd(d: NaiveDate) -> usize {
     d.weekday().num_days_from_monday() as usize
@@ -211,11 +210,6 @@ pub fn when(i: &NoteItem, day: NaiveDate) -> String {
     s
 }
 
-/// Titel, den das Cockpit nur aus dem Kennwort gemacht hat („Foto“, „Sprachnotiz“ …)?
-pub fn is_auto_title(t: &str) -> bool {
-    AUTO_TITLES.contains(&t.trim())
-}
-
 /// Vorschlag fuer einen Eintrag: Zusammenfassung, sonst der Titel. Ein blosses „Foto“
 /// ist keine Taetigkeit, dann bleibt das Feld leer.
 pub fn entry_text(i: &NoteItem, summary: Option<&str>) -> String {
@@ -224,173 +218,6 @@ pub fn entry_text(i: &NoteItem, summary: Option<&str>) -> String {
         None if is_auto_title(&i.title) => String::new(),
         None => i.title.clone(),
     }
-}
-
-// ---------------------------------------------------------------------------
-// Anlagen im Thema der Woche
-// ---------------------------------------------------------------------------
-
-fn dir_of(path: &str) -> &str {
-    path.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
-}
-
-/// Name der Anlage. Bot-Dateien ohne eigenen Titel bekommen das Datum dazu („Foto vom
-/// 11.12.2026“); haengt am Thema schon eine Anlage mit dem Namen, wird gezaehlt („Foto 2 vom
-/// 11.12.2026“), sonst hiessen drei Fotos gleich. Ohne Uhrzeit, siehe Modulkopf.
-pub fn attachment_name(i: &NoteItem, topic: &str) -> String {
-    let t: String = i.title.chars().filter(|c| !matches!(c, '[' | ']')).collect();
-    let t = t.trim();
-    match i.date {
-        Some(d) if is_auto_title(t) => {
-            let mut name = format!("{} vom {}", t, de_date(d));
-            let mut n = 2;
-            while topic.contains(&format!("[{}]", name)) {
-                name = format!("{} {} vom {}", t, n, de_date(d));
-                n += 1;
-            }
-            name
-        }
-        _ if t.is_empty() => i.path.rsplit('/').next().unwrap_or("Anlage").replace(['[', ']'], ""),
-        _ => t.to_string(),
-    }
-}
-
-/// Zeile fuer das Thema der Woche: „- Anlage: [Titel](../../04_Assets_Screenshots/…)“,
-/// relativ zur Wochendatei, damit der Link auch auf GitHub stimmt.
-/// `topic`: das bisherige Thema (fuer die Zaehlung gleicher Namen).
-pub fn attachment_line(i: &NoteItem, week_path: &str, topic: &str) -> String {
-    format!("- Anlage: [{}]({})", attachment_name(i, topic), md_dest(&relative_path(dir_of(week_path), &i.path)))
-}
-
-/// Ziel eines Markdown-Links direkt hinter „](“ und wo es endet: `<ziel>` oder ein Ziel ohne
-/// Leerraum, in dem Klammern paarweise stehen duerfen (wie in CommonMark: `Datei_(1).png`).
-fn link_dest(after: &str) -> Option<(&str, usize)> {
-    if let Some(inner) = after.strip_prefix('<') {
-        let e = inner.find(['>', '\n'])?;
-        return (inner.as_bytes()[e] == b'>').then(|| (&inner[..e], e + 2));
-    }
-    let mut depth = 0usize;
-    let mut escaped = false;
-    for (i, c) in after.char_indices() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        match c {
-            '\\' => escaped = true,
-            '(' => depth += 1,
-            ')' if depth == 0 => return Some((&after[..i], i)),
-            ')' => depth -= 1,
-            c if c.is_whitespace() => return Some((&after[..i], i)),
-            _ => {}
-        }
-    }
-    Some((after, after.len()))
-}
-
-/// Schliessende Klammer des Links hinter dem Ziel (ein Titel in Anfuehrungszeichen davor zaehlt nicht).
-fn close_paren(tail: &str) -> Option<usize> {
-    let t = tail.trim_start();
-    let off = tail.len() - t.len();
-    let skip = match t.chars().next() {
-        Some(q @ ('"' | '\'')) => t[1..].find(q)? + 2,
-        _ => 0,
-    };
-    t[skip..].find(')').map(|e| off + skip + e)
-}
-
-/// Ziele aller Markdown-Links im Text (`[..](ziel)` und `[..](<ziel>)`).
-fn link_dests(text: &str) -> Vec<&str> {
-    let mut out = vec![];
-    let mut rest = text;
-    while let Some(i) = rest.find("](") {
-        let after = &rest[i + 2..];
-        if let Some((dest, _)) = link_dest(after).filter(|(d, _)| !d.is_empty()) {
-            out.push(dest);
-        }
-        rest = after;
-    }
-    out
-}
-
-/// Haengt die Datei schon als Link im Thema? (Auch von Hand geschrieben, mit %20 oder <…>.)
-pub fn has_attachment(topic: &str, path: &str, week_path: &str) -> bool {
-    let dir = dir_of(week_path);
-    let lower = path.to_lowercase();
-    link_dests(topic).into_iter().any(|d| resolve(dir, d).is_some_and(|p| p == path || p.to_lowercase() == lower))
-}
-
-/// „Anlage: …“, „- Anlage 2: …“, „Anlagen:“ (auch fett) – nicht „Anlagenbau …“ oder „Anlage des Netzes“.
-pub fn is_attachment_line(l: &str) -> bool {
-    let t = l.trim_start_matches(['-', '*', '+', ' ', '\t']).to_lowercase();
-    let Some(r) = t.strip_prefix("anlage") else { return false };
-    let r = r.strip_prefix('n').unwrap_or(r);
-    r.trim_start_matches(|c: char| c.is_ascii_digit() || c == ' ' || c == '.').starts_with(':')
-}
-
-/// Anlage-Zeile ans Thema haengen: direkt unter andere Anlagen, sonst mit einer Leerzeile.
-pub fn append_attachment(topic: &str, line: &str) -> String {
-    let body = topic.trim_end_matches(['\n', '\r', ' ', '\t']);
-    if body.trim().is_empty() {
-        return line.to_string();
-    }
-    let sep = if body.lines().last().is_some_and(is_attachment_line) { "\n" } else { "\n\n" };
-    format!("{}{}{}", body, sep, line)
-}
-
-/// %XX im Dateinamen zurueck in Zeichen (fuer den Ausdruck).
-fn pct_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        let hex = (b[i] == b'%' && i + 2 < b.len())
-            .then(|| std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()))
-            .flatten();
-        match hex {
-            Some(v) => {
-                out.push(v);
-                i += 3;
-            }
-            None => {
-                out.push(b[i]);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn print_line(l: &str) -> String {
-    if !is_attachment_line(l) {
-        return l.to_string();
-    }
-    let (Some(open), Some(mid)) = (l.find('['), l.find("](")) else { return l.to_string() };
-    if mid < open {
-        return l.to_string();
-    }
-    let after = &l[mid + 2..];
-    let Some((dest, end)) = link_dest(after) else { return l.to_string() };
-    let Some(close) = close_paren(&after[end..]) else { return l.to_string() };
-    let rest = &after[end + close + 1..];
-    // Weblink: nur der Text (der Dateiname einer Adresse sagt auf Papier nichts)
-    let web = dest.contains("://") || dest.to_lowercase().starts_with("mailto:");
-    let file = if web { String::new() } else { pct_decode(dest.rsplit('/').next().unwrap_or(dest)) };
-    let name = l[open + 1..mid].trim();
-    let shown = match (name.is_empty(), file.is_empty()) {
-        (true, true) => dest.to_string(),
-        (true, false) => file,
-        (false, true) => name.to_string(),
-        (false, false) if name == file => file,
-        (false, false) => format!("{} ({})", name, file),
-    };
-    format!("{}{}{}", &l[..open], shown, rest)
-}
-
-/// Fuer den Ausdruck: „- Anlage: [Foto vom …](../../04_Assets_Screenshots/img_….svg)“ wird zu
-/// „- Anlage: Foto vom … (img_….svg)“. Andere Zeilen bleiben, wie sie sind.
-pub fn print_text(topic: &str) -> String {
-    topic.split('\n').map(print_line).collect::<Vec<_>>().join("\n")
 }
 
 // ---------------------------------------------------------------------------
@@ -678,110 +505,6 @@ mod tests {
         assert_eq!(entry_text(&foto, Some("  ")), "");
         assert_eq!(entry_text(&foto, Some("Elko getauscht")), "Elko getauscht");
         assert_eq!(entry_text(&item("03_Betrieb_Notizen/2026-12-11_0930_VLAN einrichten.md"), None), "VLAN einrichten");
-    }
-
-    #[test]
-    fn anlage_relativ_zur_wochendatei() {
-        let week = "01_Berichtsheft/Ausbildungsjahr_1/KW50_2026.md";
-        let foto = item("04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg");
-        assert_eq!(
-            attachment_line(&foto, week, ""),
-            "- Anlage: [Foto vom 11.12.2026](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)"
-        );
-        // weitere Fotos vom selben Tag werden gezaehlt, damit die Namen unterscheidbar bleiben
-        let foto2 = item("04_Assets_Screenshots/img_2026-12-11_103847_4d9f.jpg");
-        let foto3 = item("04_Assets_Screenshots/img_2026-12-11_111500_77ab.jpg");
-        let topic = append_attachment("Thema", &attachment_line(&foto, week, "Thema"));
-        assert_eq!(attachment_name(&foto2, &topic), "Foto 2 vom 11.12.2026");
-        let topic = append_attachment(&topic, &attachment_line(&foto2, week, &topic));
-        assert_eq!(attachment_name(&foto3, &topic), "Foto 3 vom 11.12.2026");
-        // andere Art oder anderer Tag: eigene Zaehlung
-        assert_eq!(attachment_name(&item("05_Transfer_Inbox/voice_2026-12-11_101502_4f2a.md"), &topic), "Sprachnotiz vom 11.12.2026");
-        assert_eq!(attachment_name(&item("04_Assets_Screenshots/img_2026-12-10_101502_4f2a.jpg"), &topic), "Foto vom 10.12.2026");
-        // Leerzeichen, Klammern, Raute und Prozent im Namen; eckige Klammern im Titel
-        let odd = item("03_Betrieb_Notizen/2026-12-11_0930_Lötstelle (rechts) #2 100% [neu].md");
-        let line = attachment_line(&odd, week, "");
-        assert_eq!(
-            line,
-            "- Anlage: [Lötstelle (rechts) #2 100% neu](../../03_Betrieb_Notizen/2026-12-11_0930_L\u{f6}tstelle%20%28rechts%29%20%232%20100%25%20[neu].md)"
-        );
-        // der Link fuehrt wirklich auf die Datei (so loest ihn auch die Notiz-Anzeige auf)
-        let dest = line.split("](").nth(1).unwrap().trim_end_matches(')');
-        assert_eq!(resolve("01_Berichtsheft/Ausbildungsjahr_1", dest).as_deref(), Some(odd.path.as_str()));
-        // aeltere Wochendatei ohne Jahr, direkt im Jahrgangsordner
-        assert_eq!(
-            attachment_line(&foto, "01_Berichtsheft/Ausbildungsjahr_1/KW50.md", ""),
-            "- Anlage: [Foto vom 11.12.2026](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)"
-        );
-        // Datei ohne Bot-Namen behaelt ihren Titel
-        assert_eq!(attachment_name(&item("02_Berufsschule/Netzplan.svg"), ""), "Netzplan");
-        assert_eq!(attachment_name(&item("04_Assets_Screenshots/2026-12-11_Foto.jpg"), ""), "Foto vom 11.12.2026");
-    }
-
-    #[test]
-    fn anlage_doppelt_erkennen_und_anhaengen() {
-        let week = "01_Berichtsheft/Ausbildungsjahr_1/KW50_2026.md";
-        let foto = item("04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg");
-        let odd = item("03_Betrieb_Notizen/2026-12-11_0930_Lötstelle (rechts).md");
-        let topic = "Ausgangslage: defekte Platine.";
-        assert!(!has_attachment(topic, &foto.path, week));
-        let t1 = append_attachment(topic, &attachment_line(&foto, week, topic));
-        assert_eq!(t1, format!("Ausgangslage: defekte Platine.\n\n{}", attachment_line(&foto, week, topic)));
-        assert!(has_attachment(&t1, &foto.path, week));
-        assert!(!has_attachment(&t1, &odd.path, week));
-        // zweite Anlage direkt darunter, ohne Leerzeile
-        let t2 = append_attachment(&format!("{}\n\n", t1), &attachment_line(&odd, week, &t1));
-        assert_eq!(t2.matches("\n- Anlage:").count(), 2);
-        assert!(t2.contains(".jpg)\n- Anlage: [Lötstelle (rechts)]"));
-        assert!(has_attachment(&t2, &odd.path, week));
-        // leeres Thema: nur die Zeile
-        assert_eq!(append_attachment("  \n", "- Anlage: [x](y)"), "- Anlage: [x](y)");
-        // von Hand geschrieben: spitze Klammern, Leerzeichen, andere Gross-/Kleinschreibung, mit Titel
-        assert!(has_attachment(
-            "Siehe [Bild](<../../03_Betrieb_Notizen/2026-12-11_0930_Lötstelle (rechts).md>)",
-            &odd.path,
-            week
-        ));
-        assert!(has_attachment("[x](../../04_ASSETS_Screenshots/IMG_2026-12-11_094213_a3f1.jpg \"Foto\")", &foto.path, week));
-        // anderer Ordner zaehlt nicht
-        assert!(!has_attachment("[x](../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)", &foto.path, week));
-        // Klammern im Ziel, wie CommonMark sie erlaubt
-        assert!(has_attachment("- Anlage: [x](../../04_Assets_Screenshots/Datei_(1).png)", "04_Assets_Screenshots/Datei_(1).png", week));
-        assert!(has_attachment("[x](../../04_Assets_Screenshots/Datei_(1).png \"Titel\") und mehr", "04_Assets_Screenshots/Datei_(1).png", week));
-        // nur Zeilen „Anlage:“ / „Anlage 2:“ / „Anlagen:“ zaehlen als Anlage-Zeilen
-        assert_eq!(append_attachment("Anlagenbau war spannend.", "- Anlage: [x](y)"), "Anlagenbau war spannend.\n\n- Anlage: [x](y)");
-        assert_eq!(append_attachment("Anlagen:", "- Anlage: [x](y)"), "Anlagen:\n- Anlage: [x](y)");
-        assert_eq!(append_attachment("* Anlage 1: [a](b)", "- Anlage: [x](y)"), "* Anlage 1: [a](b)\n- Anlage: [x](y)");
-    }
-
-    #[test]
-    fn anlagen_im_ausdruck_lesbar() {
-        let t = "Text mit [Link](x.md)\n\n- Anlage: [Foto vom 11.12.2026, 09:42](../../04_Assets_Screenshots/img_2026-12-11_094201_e3a1.jpg)\n\
-                 - Anlage: [Plan](<../../05_Transfer_Inbox/Mein Plan.pdf>) Seite 2\n\
-                 * Anlage: [Mein%20Plan.pdf](../../a/Mein%20Plan.pdf)\n\
-                 - Anlage: kaputt [ohne Ziel";
-        assert_eq!(
-            print_text(t),
-            "Text mit [Link](x.md)\n\n- Anlage: Foto vom 11.12.2026, 09:42 (img_2026-12-11_094201_e3a1.jpg)\n\
-             - Anlage: Plan (Mein Plan.pdf) Seite 2\n\
-             * Anlage: Mein%20Plan.pdf (Mein Plan.pdf)\n\
-             - Anlage: kaputt [ohne Ziel"
-        );
-        assert_eq!(print_text("- Anlage: [a.pdf](../../x/a.pdf)"), "- Anlage: a.pdf");
-        assert_eq!(pct_decode("%C3%BCber%2"), "über%2");
-        // Weblinks: nur der Linktext (ohne Text die Adresse), kein leeres „()“
-        assert_eq!(print_text("- Anlage: [Doku](https://example.org/)"), "- Anlage: Doku");
-        assert_eq!(print_text("- Anlage: [Doku](https://example.org/x.pdf) S. 3"), "- Anlage: Doku S. 3");
-        assert_eq!(print_text("- Anlage: [](https://example.org/)"), "- Anlage: https://example.org/");
-        // Klammern im Ziel (von Hand geschrieben), mit Nummer
-        assert_eq!(
-            print_text("- Anlage 2: [Bild](../../04_Assets_Screenshots/Datei_(1).png) rechts"),
-            "- Anlage 2: Bild (Datei_(1).png) rechts"
-        );
-        // keine Anlage-Zeile: bleibt, wie sie ist
-        let other = "Anlagenbau: siehe [Plan](../../x/Plan%20A.pdf) im Ordner";
-        assert_eq!(print_text(other), other);
-        assert_eq!(print_text("Anlage des Netzes: [Plan](../../x/p.pdf)"), "Anlage des Netzes: [Plan](../../x/p.pdf)");
     }
 
     #[test]

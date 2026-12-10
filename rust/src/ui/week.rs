@@ -1202,9 +1202,15 @@ pub fn PrintSheet() -> impl IntoView {
                             }).collect_view()}
                         </tbody>
                     </table>
-                    {(!w.topic_title.trim().is_empty() || !w.topic_text.trim().is_empty()).then(|| view! {
-                        <h2>{format!("Thema der Woche: {}", w.topic_title)}</h2>
-                        <p class="print-topic">{crate::material::print_text(&w.topic_text)}</p>
+                    {(!w.topic_title.trim().is_empty() || !w.topic_text.trim().is_empty()).then(|| {
+                        // Fliesstext, darunter immer die nummerierte Liste der Anlagen
+                        let (body, atts) = crate::attach::split(&w.topic_text);
+                        let body = crate::attach::print_text(body.trim());
+                        view! {
+                            <h2>{format!("Thema der Woche: {}", w.topic_title)}</h2>
+                            {(!body.is_empty()).then(|| view! { <p class="print-topic">{body}</p> })}
+                            {(!atts.is_empty()).then(|| view! { <p class="print-atts">{crate::attach::print_list(&atts)}</p> })}
+                        }
                     })}
                     <div class="signs">
                         <div>"Datum, Unterschrift Auszubildende/r"</div>

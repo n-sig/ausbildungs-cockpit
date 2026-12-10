@@ -798,6 +798,7 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .print-days td:first-child { width: 20%; } .print-days td:last-child { width: 9%; text-align: right; }
   .print-days ul { margin: 0; padding-left: 16px; }
   .print-topic { white-space: pre-wrap; }
+  .print-atts { margin-top: 8px; }
   .signs { display: flex; gap: 40px; margin-top: 50px; }
   .signs div { flex: 1; border-top: 1px solid #000; padding-top: 4px; font-size: 9pt; }
 }

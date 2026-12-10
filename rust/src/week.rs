@@ -300,8 +300,8 @@ pub fn review(w: &Week) -> Review {
             open.push(Open::Day { idx: i, missing: ((d.target - d.total()) * 100.0).round() / 100.0 });
         }
     }
-    // nur Anlagen-Zeilen sind noch kein Bericht
-    let body_empty = w.topic_text.lines().all(|l| l.trim().is_empty() || crate::material::is_attachment_line(l));
+    // nur Anlagen sind noch kein Bericht (auch keine frei geschriebenen Anlage-Zeilen)
+    let body_empty = crate::attach::body(&w.topic_text).lines().all(|l| l.trim().is_empty() || crate::attach::is_attachment_line(l));
     let (title, text) = (w.topic_title.trim().is_empty(), body_empty);
     // eine ganze Woche Urlaub, Feiertag oder Krank braucht kein Thema
     let all_absent = w.days.iter().take(5).all(|d| d.kind.is_absence());
@@ -610,7 +610,15 @@ pub fn week_plain(w: &Week) -> String {
     }
     if !w.topic_title.trim().is_empty() || !w.topic_text.trim().is_empty() {
         // Anlagen lesbar wie im Ausdruck, ohne Markdown-Link und relativen Pfad
-        s.push_str(&format!("Thema der Woche: {}\n{}\n", w.topic_title.trim(), crate::material::print_text(w.topic_text.trim())));
+        let (body, atts) = crate::attach::split(&w.topic_text);
+        s.push_str(&format!("Thema der Woche: {}\n", w.topic_title.trim()));
+        let body = crate::attach::print_text(body.trim());
+        if !body.is_empty() {
+            s.push_str(&format!("{}\n", body));
+        }
+        if !atts.is_empty() {
+            s.push_str(&format!("{}\n", crate::attach::plain_list(&atts)));
+        }
     }
     s
 }
@@ -913,14 +921,9 @@ pub fn merge(mine: &Week, theirs: &Week) -> Week {
     if out.topic_title.trim().is_empty() {
         out.topic_title = theirs.topic_title.clone();
     }
-    if out.topic_text.trim().is_empty() {
-        out.topic_text = theirs.topic_text.clone();
-    } else if !theirs.topic_text.trim().is_empty() && {
-        let (a, b) = (norm_text(&out.topic_text).replace(' ', ""), norm_text(&theirs.topic_text).replace(' ', ""));
-        !a.contains(&b) && !b.contains(&a)
-    } {
-        out.topic_text = format!("{}\n\n{}", out.topic_text.trim_end(), theirs.topic_text.trim());
-    }
+    // Fliesstext und Anlagen getrennt: Anlagen werden vereinigt, auch wenn ein aelteres Geraet
+    // unter ihnen weitergeschrieben hat
+    out.topic_text = crate::attach::merge_text(&out.topic_text, &theirs.topic_text);
     if theirs.status == Status::Fertig {
         out.status = Status::Fertig;
     }
@@ -1004,8 +1007,40 @@ mod tests {
         w.topic_title = "Löten".into();
         w.topic_text = "Elko getauscht.\n\n- Anlage: [Foto vom 11.12.2026](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)\n".into();
         let s = week_plain(&w);
-        assert!(s.ends_with("Thema der Woche: Löten\nElko getauscht.\n\n- Anlage: Foto vom 11.12.2026 (img_2026-12-11_094213_a3f1.jpg)\n"), "{}", s);
+        assert!(s.ends_with("Thema der Woche: Löten\nElko getauscht.\nAnlagen: Foto vom 11.12.2026 (Bild)\n"), "{}", s);
         assert!(!s.contains("../../"));
+        // nur Anlagen
+        w.topic_text = "- Anlage: [Plan](../../03_Betrieb_Notizen/plan.pdf)".into();
+        assert!(week_plain(&w).ends_with("Thema der Woche: Löten\nAnlagen: Plan (PDF)\n"), "{}", week_plain(&w));
+    }
+
+    #[test]
+    fn attachments_survive_merge_and_text_fallback() {
+        let a = "- Anlage: [Netzplan](../../04_Assets_Screenshots/netz.png)";
+        let b = "- Anlage: [Protokoll](../../03_Betrieb_Notizen/protokoll.pdf)";
+        let mut w = Week::empty(2026, 50, &T);
+        w.topic_title = "Arbeitsplatz".into();
+        w.topic_text = format!("Ausgangslage: neuer PC.\n\nGelernt: Image.\n\n{}\n{}", a, b);
+        let meta = Meta { name: "", profession: "", company: "", start: parse_start("2026-09-01") };
+        let md = to_markdown(&w, &meta);
+        // im sichtbaren Markdown stehen die Zeilen, wie sie sind (aeltere Geraete, GitHub)
+        assert!(md.contains(&format!("\n{}\n{}\n", a, b)), "{}", md);
+        assert_eq!(parse_markdown(&md, 2026, 50, &T), w);
+        // von Hand geaendert: Rueckfall ueber den Klartext, die Anlagen bleiben
+        let t = parse_markdown(&md.replace("Gelernt: Image.", "Gelernt: Image-Deployment."), 2026, 50, &T);
+        let (body, atts) = crate::attach::split(&t.topic_text);
+        assert_eq!(body, "Ausgangslage: neuer PC.\nGelernt: Image-Deployment.");
+        assert_eq!(atts.iter().map(|x| x.line()).collect::<Vec<_>>(), vec![a, b]);
+        // Konflikt: ein Geraet mit 2.0.3 hat unter den Anlagen weitergeschrieben und eine angehaengt
+        let mut other = w.clone();
+        other.topic_text = format!("{}\nNachtrag vom Handy.\n- Anlage: [Foto](../../04_Assets_Screenshots/foto.jpg)", w.topic_text);
+        let c = "- Anlage: [Foto](../../04_Assets_Screenshots/foto.jpg)";
+        let want = format!("Ausgangslage: neuer PC.\n\nGelernt: Image.\n\nNachtrag vom Handy.\n\n{}\n{}\n{}", a, b, c);
+        assert_eq!(merge(&w, &other).topic_text, want);
+        assert_eq!(merge(&other, &w).topic_text, want);
+        // zusammengefuehrt, gespeichert, gelesen: verlustfrei
+        let m = merge(&w, &other);
+        assert_eq!(parse_markdown(&to_markdown(&m, &meta), 2026, 50, &T).topic_text, want);
     }
 
     #[test]

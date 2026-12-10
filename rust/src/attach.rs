@@ -1,0 +1,933 @@
+//! Anlagen zum Thema der Woche. Jede Anlage ist eine eigene Zeile im Text des Themas:
+//!
+//! `- Anlage: [Netzplan Raum 2.14](../../04_Assets_Screenshots/2026-12-09_netzplan.png)`
+//!
+//! Es gibt dafuer kein eigenes Feld in der Wochendatei: Geraete mit 2.0.3 oder 2.0.4 verwerfen
+//! unbekannte Felder beim Speichern. So zeigen sie die Zeilen als Text, behalten sie und drucken
+//! sie; auf GitHub sind die Links klickbar.
+//!
+//! `split` holt die Zeilen ueberall aus dem Text, auch wenn ein aelteres Geraet darunter
+//! weitergeschrieben oder `merge` zwei Fassungen aneinandergehaengt hat, und fasst Zeilen auf
+//! dieselbe Datei zusammen. `join` schreibt sie als Gruppe ans Ende, nach einer Leerzeile. Fuer
+//! jeden Fliesstext gilt `split(join(b, a)) == (b, a)`: Das Textfeld zeigt nur den Fliesstext,
+//! und beim Tippen springt der Cursor nicht.
+//!
+//! Hier steht nur Logik ohne Oberflaeche (die Tests laufen ohne Browser); die Kacheln stehen in
+//! `ui/attach.rs`.
+
+use crate::md::{md_dest, relative_path, resolve};
+use crate::ui::notes::{kind_of, Kind, NoteItem, ASSETS};
+use crate::util::{de_date, iso_date, slug};
+use chrono::NaiveDate;
+
+/// Ablage fuer Anlagen vom PC, die keine Bilder sind
+pub const DOCS: &str = "03_Betrieb_Notizen";
+/// Groesste Datei, die vom PC angehaengt wird (wie beim Hochladen in den Notizen) …
+pub const MAX_BYTES: f64 = 25.0 * 1024.0 * 1024.0;
+/// … und in der Demo: Dort liegt alles im Speicher des Browsers (localStorage, Base64).
+pub const MAX_BYTES_DEMO: f64 = 2.0 * 1024.0 * 1024.0;
+
+/// Titel, die das Cockpit aus Bot-Namen ohne eigenen Text macht
+const AUTO_TITLES: [&str; 6] = ["Foto", "Sprachnotiz", "Notiz", "Dokument", "Screenshot", "Bild"];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Att {
+    /// Linktext, wie er im Markdown steht (`[` und `]` mit Backslash maskiert)
+    pub label: String,
+    /// Inhalt der runden Klammern: das Ziel (auch als `<…>`), dahinter ggf. ein Titel in
+    /// Anfuehrungszeichen. Bleibt beim Lesen und Schreiben, wie es war.
+    pub target: String,
+}
+
+impl Att {
+    /// Neue Anlage auf `path` (Pfad im Repository). Das Ziel ist relativ zur Wochendatei
+    /// `week_path`, damit der Link auch auf GitHub stimmt (`../../` bzw. `../` bei alten Pfaden).
+    pub fn new(title: &str, path: &str, week_path: &str) -> Att {
+        let t = clean_title(title);
+        let t = if t.is_empty() { clean_title(path.rsplit('/').next().unwrap_or(path)) } else { t };
+        Att { label: escape(&t), target: md_dest(&relative_path(dir_of(week_path), path)) }
+    }
+
+    /// Die Zeile im Thema
+    pub fn line(&self) -> String {
+        format!("- Anlage: [{}]({})", self.label, self.target)
+    }
+
+    /// Titel zum Anzeigen (ohne Maskierung; ohne Linktext der Dateiname)
+    pub fn title(&self) -> String {
+        let t = unescape(&self.label);
+        let t = t.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+        if self.is_web() {
+            self.dest().to_string()
+        } else {
+            self.file_name()
+        }
+    }
+
+    /// Linkziel ohne spitze Klammern und ohne Titel in Anfuehrungszeichen
+    pub fn dest(&self) -> &str {
+        link_dest(&self.target).map(|(d, _)| d).unwrap_or("")
+    }
+
+    /// Webadresse (oder ein anderes Schema) statt einer Datei im Repository
+    pub fn is_web(&self) -> bool {
+        external(self.dest())
+    }
+
+    /// Pfad im Repository, aufgeloest gegen den Ordner der Wochendatei
+    pub fn path(&self, week_path: &str) -> Option<String> {
+        if self.is_web() {
+            None
+        } else {
+            resolve(dir_of(week_path), self.dest())
+        }
+    }
+
+    /// Dateiname (ohne %-Kodierung, ohne ?… und #…)
+    pub fn file_name(&self) -> String {
+        let d = self.dest().split(['?', '#']).next().unwrap_or("");
+        pct_decode(d.trim_end_matches('/').rsplit('/').next().unwrap_or(d))
+    }
+
+    /// Endung klein geschrieben ("" ohne)
+    pub fn ext(&self) -> String {
+        let n = self.file_name();
+        match n.rsplit_once('.') {
+            Some((s, e)) if !s.is_empty() && crate::ui::notes::is_ext(e) => e.to_lowercase(),
+            _ => String::new(),
+        }
+    }
+
+    pub fn kind(&self) -> Kind {
+        if self.is_web() {
+            Kind::Other
+        } else {
+            kind_of(&self.file_name())
+        }
+    }
+
+    /// Art fuer Ausdruck, Kopie und Kachel: „Bild“, „PDF“, „Notiz“, „Audio“, „Link“, sonst die Endung
+    pub fn kind_label(&self) -> String {
+        if self.is_web() {
+            return "Link".into();
+        }
+        let ext = self.ext();
+        match self.kind() {
+            Kind::Image => "Bild".into(),
+            Kind::Pdf => "PDF".into(),
+            Kind::Audio => "Audio".into(),
+            _ if ext == "md" || ext == "txt" => "Notiz".into(),
+            _ if ext.is_empty() => "Datei".into(),
+            _ => ext.to_uppercase(),
+        }
+    }
+
+    /// Vergleichsschluessel: dieselbe Datei, egal wie der Weg geschrieben ist (%20, <…>, ./,
+    /// Gross-/Kleinschreibung). Alle Anlagen eines Themas haben denselben Ausgangsordner.
+    fn key(&self) -> String {
+        let d = self.dest();
+        if self.is_web() {
+            return d.trim().to_string();
+        }
+        resolve(DEEP, d).unwrap_or_else(|| d.to_string()).to_lowercase()
+    }
+}
+
+/// Tief genug fuer jedes `../` einer Anlage: nur zum Vergleichen von Wegen
+const DEEP: &str = "_/_/_/_/_/_/_/_/_/_/_/_";
+
+fn dir_of(path: &str) -> &str {
+    path.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
+}
+
+/// Webadresse, mailto: oder ein anderes Schema (kein Pfad im Repository)
+fn external(d: &str) -> bool {
+    let l = d.trim().to_lowercase();
+    l.starts_with("//") || l.split(['/', '?', '#']).next().unwrap_or("").contains(':')
+}
+
+/// Titel einzeilig und ohne Steuerzeichen, hoechstens 120 Zeichen
+fn clean_title(t: &str) -> String {
+    let s: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect::<String>().trim().to_string()
+}
+
+fn escape(t: &str) -> String {
+    let mut o = String::with_capacity(t.len());
+    for c in t.chars() {
+        if matches!(c, '\\' | '[' | ']') {
+            o.push('\\');
+        }
+        o.push(c);
+    }
+    o
+}
+
+fn unescape(t: &str) -> String {
+    let mut o = String::with_capacity(t.len());
+    let mut it = t.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '\\' {
+            if let Some(&n) = it.peek() {
+                if matches!(n, '\\' | '[' | ']') {
+                    o.push(n);
+                    it.next();
+                    continue;
+                }
+            }
+        }
+        o.push(c);
+    }
+    o
+}
+
+/// Ende des Linktexts: die schliessende `]` (maskierte Zeichen und Klammerpaare darin zaehlen nicht)
+fn label_end(s: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut escaped = false;
+    for (i, c) in s.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            '[' => depth += 1,
+            ']' if depth == 0 => return Some(i),
+            ']' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Ziel eines Markdown-Links direkt hinter „](“ und wo es endet: `<ziel>` oder ein Ziel ohne
+/// Leerraum, in dem Klammern paarweise stehen duerfen (wie in CommonMark: `Datei_(1).png`).
+fn link_dest(after: &str) -> Option<(&str, usize)> {
+    if let Some(inner) = after.strip_prefix('<') {
+        let e = inner.find(['>', '\n'])?;
+        return (inner.as_bytes()[e] == b'>').then(|| (&inner[..e], e + 2));
+    }
+    let mut depth = 0usize;
+    let mut escaped = false;
+    for (i, c) in after.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            '(' => depth += 1,
+            ')' if depth == 0 => return Some((&after[..i], i)),
+            ')' => depth -= 1,
+            c if c.is_whitespace() => return Some((&after[..i], i)),
+            _ => {}
+        }
+    }
+    Some((after, after.len()))
+}
+
+/// Schliessende Klammer des Links hinter dem Ziel (ein Titel in Anfuehrungszeichen davor zaehlt nicht).
+fn close_paren(tail: &str) -> Option<usize> {
+    let t = tail.trim_start();
+    let off = tail.len() - t.len();
+    let skip = match t.chars().next() {
+        Some(q @ ('"' | '\'')) => t[1..].find(q)? + 2,
+        _ => 0,
+    };
+    t[skip..].find(')').map(|e| off + skip + e)
+}
+
+/// Ziele aller Markdown-Links im Text (`[..](ziel)` und `[..](<ziel>)`).
+fn link_dests(text: &str) -> Vec<&str> {
+    let mut out = vec![];
+    let mut rest = text;
+    while let Some(i) = rest.find("](") {
+        let after = &rest[i + 2..];
+        if let Some((dest, _)) = link_dest(after).filter(|(d, _)| !d.is_empty()) {
+            out.push(dest);
+        }
+        rest = after;
+    }
+    out
+}
+
+/// Eine Zeile `- Anlage: [Titel](Ziel)` (auch mit `*` oder `+`, Gross-/Kleinschreibung egal,
+/// Leerraum drumherum). Zeilen mit Text hinter dem Link, „Anlage 2:“ oder ohne Link bleiben
+/// Fliesstext – sonst ginge beim Zurueckschreiben etwas verloren.
+pub fn parse_line(line: &str) -> Option<Att> {
+    let t = line.trim();
+    let r = t.strip_prefix(['-', '*', '+'])?;
+    if !r.starts_with([' ', '\t']) {
+        return None;
+    }
+    let r = r.trim_start();
+    if !r.get(..6)?.eq_ignore_ascii_case("anlage") {
+        return None;
+    }
+    let r = r[6..].trim_start().strip_prefix(':')?.trim_start().strip_prefix('[')?;
+    let close = label_end(r)?;
+    let label = &r[..close];
+    let r = r[close + 1..].strip_prefix('(')?;
+    let (dest, end) = link_dest(r)?;
+    if dest.trim().is_empty() {
+        return None;
+    }
+    let cp = end + close_paren(&r[end..])?;
+    if !r[cp + 1..].trim().is_empty() {
+        return None;
+    }
+    Some(Att { label: label.to_string(), target: r[..cp].trim().to_string() })
+}
+
+/// Text des Themas in (Fliesstext, Anlagen) teilen. Anlagen auf dieselbe Datei zaehlen einmal
+/// (die erste gewinnt). Eine Leerzeile, die eine herausgenommene Anlage vom Text getrennt hat,
+/// faellt mit weg.
+pub fn split(text: &str) -> (String, Vec<Att>) {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let parsed: Vec<Option<Att>> = lines.iter().map(|l| parse_line(l)).collect();
+    if parsed.iter().all(Option::is_none) {
+        return (text.to_string(), vec![]);
+    }
+    let blank = |i: usize| lines[i].trim().is_empty();
+    // Gruppe am Ende: Anlage-Zeilen, dahinter hoechstens Leerzeilen
+    let mut end = lines.len();
+    while end > 0 && blank(end - 1) {
+        end -= 1;
+    }
+    let mut start = end;
+    while start > 0 && parsed[start - 1].is_some() {
+        start -= 1;
+    }
+    let mut atts: Vec<Att> = vec![];
+    let mut push = |a: &Att| {
+        if !atts.iter().any(|x| x.key() == a.key()) {
+            atts.push(a.clone());
+        }
+    };
+    let mut body: Vec<&str> = vec![];
+    let mut i = 0;
+    while i < start {
+        if parsed[i].is_none() {
+            body.push(lines[i]);
+            i += 1;
+            continue;
+        }
+        // Anlagen mitten im Text (darunter weitergeschrieben): herausnehmen; standen sie zwischen
+        // zwei Leerzeilen oder ganz oben, faellt die Leerzeile dahinter mit weg
+        let first = i;
+        while i < start && parsed[i].is_some() {
+            push(parsed[i].as_ref().unwrap());
+            i += 1;
+        }
+        let before_blank = first == 0 || body.last().is_some_and(|l| l.trim().is_empty());
+        if before_blank && i < start && blank(i) {
+            i += 1;
+        }
+    }
+    for a in parsed[start..end].iter().flatten() {
+        push(a);
+    }
+    // die Leerzeile vor der Gruppe gehoert zur Gruppe (`join` setzt sie)
+    if start < end && body.last().is_some_and(|l| l.trim().is_empty()) {
+        body.pop();
+    }
+    (body.join("\n"), atts)
+}
+
+/// Fliesstext und Anlagen wieder zu einem Text: die Anlagen als Gruppe am Ende, nach einer Leerzeile.
+pub fn join(body: &str, atts: &[Att]) -> String {
+    if atts.is_empty() {
+        return body.to_string();
+    }
+    let group = atts.iter().map(Att::line).collect::<Vec<_>>().join("\n");
+    if body.is_empty() {
+        group
+    } else {
+        format!("{}\n\n{}", body, group)
+    }
+}
+
+/// Nur der Fliesstext (fuer Textfeld, Zeichenzaehler, Import)
+pub fn body(text: &str) -> String {
+    split(text).0
+}
+
+/// Nur die Anlagen
+pub fn atts(text: &str) -> Vec<Att> {
+    split(text).1
+}
+
+/// Neuer Fliesstext, die Anlagen bleiben
+pub fn set_body(text: &str, body: &str) -> String {
+    join(body, &atts(text))
+}
+
+/// Anlagen beider Seiten vereinigen (erst `a`, dann was aus `b` fehlt)
+pub fn union(a: Vec<Att>, b: Vec<Att>) -> Vec<Att> {
+    let mut out = a;
+    for x in b {
+        if !out.iter().any(|o| o.key() == x.key()) {
+            out.push(x);
+        }
+    }
+    out
+}
+
+/// Anlagen anhaengen (schon vorhandene Dateien zaehlen nicht doppelt)
+pub fn add(text: &str, new: Vec<Att>) -> String {
+    let (b, a) = split(text);
+    join(&b, &union(a, new))
+}
+
+/// Anlage an Stelle `idx` loesen. Zurueck: neuer Text und die Anlage (fuer „Rückgängig“).
+pub fn remove_at(text: &str, idx: usize) -> Option<(String, Att)> {
+    let (b, mut a) = split(text);
+    (idx < a.len()).then(|| {
+        let gone = a.remove(idx);
+        (join(&b, &a), gone)
+    })
+}
+
+/// Anlage wieder an Stelle `idx` setzen (Rueckgaengig), wenn sie nicht schon da ist
+pub fn insert_at(text: &str, idx: usize, att: Att) -> String {
+    let (b, mut a) = split(text);
+    if !a.iter().any(|x| x.key() == att.key()) {
+        a.insert(idx.min(a.len()), att);
+    }
+    join(&b, &a)
+}
+
+/// Anlage an Stelle `idx` durch eine andere ersetzen („Neu wählen“ bei fehlender Datei)
+pub fn replace_at(text: &str, idx: usize, att: Att) -> String {
+    let (b, mut a) = split(text);
+    if idx < a.len() {
+        a.remove(idx);
+    }
+    if !a.iter().any(|x| x.key() == att.key()) {
+        a.insert(idx.min(a.len()), att);
+    }
+    join(&b, &a)
+}
+
+/// Vergleichsform fuer Fliesstexte: klein, ohne Leerraum
+fn squash(s: &str) -> String {
+    s.split_whitespace().collect::<String>().to_lowercase()
+}
+
+/// Thema zweier Fassungen derselben Woche zusammenfuehren (Geraetekonflikt): Fliesstext wie
+/// bisher – steckt der eine im anderen, gilt der laengere, sonst beide untereinander –, die
+/// Anlagen werden vereinigt.
+pub fn merge_text(mine: &str, theirs: &str) -> String {
+    let (mb, ma) = split(mine);
+    let (tb, ta) = split(theirs);
+    let body = if mb.trim().is_empty() {
+        tb
+    } else if tb.trim().is_empty() {
+        mb
+    } else {
+        let (x, y) = (squash(&mb), squash(&tb));
+        if x.contains(&y) {
+            mb
+        } else if y.contains(&x) {
+            tb
+        } else {
+            format!("{}\n\n{}", mb.trim_end(), tb.trim())
+        }
+    };
+    join(&body, &union(ma, ta))
+}
+
+/// Verweise auf `old` (Pfad im Repository) in einem Thema auf `new` umstellen (Umbenennen oder
+/// Verschieben einer Notiz). Nur echte Markdown-Links; None, wenn sich nichts aendert.
+pub fn rewrite(text: &str, week_path: &str, old: &str, new: &str) -> Option<String> {
+    crate::md::rewrite_links(text, dir_of(week_path), old, new)
+}
+
+/// Haengt die Datei schon am Thema? Auch von Hand geschriebene Links zaehlen (mit %20, <…>,
+/// anderer Gross-/Kleinschreibung).
+pub fn has(text: &str, path: &str, week_path: &str) -> bool {
+    let dir = dir_of(week_path);
+    let lower = path.to_lowercase();
+    link_dests(text).into_iter().any(|d| !external(d) && resolve(dir, d).is_some_and(|p| p == path || p.to_lowercase() == lower))
+}
+
+/// Titel, die das Cockpit nur aus dem Kennwort gemacht hat („Foto“, „Sprachnotiz“ …)?
+pub fn is_auto_title(t: &str) -> bool {
+    AUTO_TITLES.contains(&t.trim())
+}
+
+/// „Foto vom 11.12.2026“; steht der Name schon am Thema, wird gezaehlt („Foto 2 vom 11.12.2026“),
+/// sonst hiessen drei Fotos gleich. Ohne Uhrzeit: Bot-Namen tragen bisher die Serveruhr (UTC).
+fn numbered(word: &str, d: NaiveDate, text: &str) -> String {
+    let taken: Vec<String> = atts(text).iter().map(Att::title).collect();
+    let used = |n: &str| taken.iter().any(|t| t == n) || text.contains(&format!("[{}]", n));
+    let mut name = format!("{} vom {}", word, de_date(d));
+    let mut n = 2;
+    while used(&name) {
+        name = format!("{} {} vom {}", word, n, de_date(d));
+        n += 1;
+    }
+    name
+}
+
+/// Name der Anlage fuer eine Datei aus den Notizen. Bot-Dateien ohne eigenen Titel bekommen das
+/// Datum dazu („Foto vom 11.12.2026“, gleiche Namen gezaehlt); sonst der Titel aus den Notizen.
+pub fn name_for(i: &NoteItem, text: &str) -> String {
+    let t = clean_title(&i.title);
+    match i.date {
+        Some(d) if is_auto_title(&t) => numbered(&t, d, text),
+        _ if t.is_empty() => clean_title(i.path.rsplit('/').next().unwrap_or("Anlage")),
+        _ => t,
+    }
+}
+
+/// Anlage fuer eine Datei aus den Notizen
+pub fn att_for(i: &NoteItem, week_path: &str, text: &str) -> Att {
+    Att::new(&name_for(i, text), &i.path, week_path)
+}
+
+// ---------------------------------------------------------------------------
+// Anlagen vom PC
+// ---------------------------------------------------------------------------
+
+fn ext_from_mime(m: &str) -> &'static str {
+    match m {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "application/pdf" => "pdf",
+        "text/plain" => "txt",
+        "text/markdown" => "md",
+        _ => "bin",
+    }
+}
+
+/// Wohin eine Datei vom PC kommt: (Ordner, Dateiname, Titel der Anlage). Bilder nach
+/// 04_Assets_Screenshots, alles andere nach 03_Betrieb_Notizen, Name `JJJJ-MM-TT_<slug>.<ext>`.
+/// Ein eingefuegtes Bildschirmfoto heisst im Browser nur „image.png“: dann „Screenshot vom …“.
+pub fn upload_target(file_name: &str, mime: &str, day: NaiveDate, text: &str) -> (&'static str, String, String) {
+    let (stem, ext) = match file_name.rsplit_once('.') {
+        Some((s, e)) if !s.trim().is_empty() && crate::ui::notes::is_ext(e) => (s.trim(), e.to_lowercase()),
+        _ => (file_name.trim(), ext_from_mime(mime).to_string()),
+    };
+    let image = mime.starts_with("image/") || kind_of(&format!("x.{}", ext)) == Kind::Image;
+    let generic = stem.is_empty() || stem.eq_ignore_ascii_case("image") || stem.eq_ignore_ascii_case("bild");
+    let (slug_src, title) = match (generic, image) {
+        (true, true) => ("screenshot".to_string(), numbered("Screenshot", day, text)),
+        (true, false) => ("anlage".to_string(), numbered("Anlage", day, text)),
+        _ => (stem.to_string(), clean_title(&stem.replace('_', " "))),
+    };
+    let name = format!("{}_{}.{}", iso_date(day), slug(&slug_src), ext);
+    (if image { ASSETS } else { DOCS }, name, title)
+}
+
+// ---------------------------------------------------------------------------
+// Ausdruck und Kopie
+// ---------------------------------------------------------------------------
+
+/// „Anlage: …“, „- Anlage 2: …“, „Anlagen:“ (auch fett) – nicht „Anlagenbau …“ oder „Anlage des Netzes“.
+pub fn is_attachment_line(l: &str) -> bool {
+    let t = l.trim_start_matches(['-', '*', '+', ' ', '\t']).to_lowercase();
+    let Some(r) = t.strip_prefix("anlage") else { return false };
+    let r = r.strip_prefix('n').unwrap_or(r);
+    r.trim_start_matches(|c: char| c.is_ascii_digit() || c == ' ' || c == '.').starts_with(':')
+}
+
+/// %XX im Dateinamen zurueck in Zeichen
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = (b[i] == b'%' && i + 2 < b.len())
+            .then(|| std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()))
+            .flatten();
+        match hex {
+            Some(v) => {
+                out.push(v);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn print_line(l: &str) -> String {
+    if !is_attachment_line(l) {
+        return l.to_string();
+    }
+    let (Some(open), Some(mid)) = (l.find('['), l.find("](")) else { return l.to_string() };
+    if mid < open {
+        return l.to_string();
+    }
+    let after = &l[mid + 2..];
+    let Some((dest, end)) = link_dest(after) else { return l.to_string() };
+    let Some(close) = close_paren(&after[end..]) else { return l.to_string() };
+    let rest = &after[end + close + 1..];
+    // Weblink: nur der Text (der Dateiname einer Adresse sagt auf Papier nichts)
+    let web = dest.contains("://") || dest.to_lowercase().starts_with("mailto:");
+    let file = if web { String::new() } else { pct_decode(dest.rsplit('/').next().unwrap_or(dest)) };
+    let name = unescape(l[open + 1..mid].trim());
+    let shown = match (name.is_empty(), file.is_empty()) {
+        (true, true) => dest.to_string(),
+        (true, false) => file,
+        (false, true) => name,
+        (false, false) if name == file => file,
+        (false, false) => format!("{} ({})", name, file),
+    };
+    format!("{}{}{}", &l[..open], shown, rest)
+}
+
+/// Fliesstext fuer den Ausdruck: Von Hand geschriebene Anlage-Zeilen, die keine reinen
+/// Anlagen sind („- Anlage: [Plan](…) Seite 2“), werden lesbar: „- Anlage: Plan (plan.pdf) Seite 2“.
+pub fn print_text(topic: &str) -> String {
+    topic.split('\n').map(print_line).collect::<Vec<_>>().join("\n")
+}
+
+/// Unter dem Thema im Ausdruck: „Anlagen: 1 Netzplan (Bild) · 2 Protokoll (PDF, liegt digital vor)“.
+/// Bilder kommen spaeter als eigene Seiten dazu, alles andere liegt nur digital vor.
+pub fn print_list(atts: &[Att]) -> String {
+    if atts.is_empty() {
+        return String::new();
+    }
+    let items: Vec<String> = atts
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let what = match a.kind() {
+                _ if a.is_web() => "Link".to_string(),
+                Kind::Image => "Bild".to_string(),
+                _ => format!("{}, liegt digital vor", a.kind_label()),
+            };
+            format!("{} {} ({})", i + 1, a.title(), what)
+        })
+        .collect();
+    format!("Anlagen: {}", items.join(" · "))
+}
+
+/// Fuer „Woche als Text kopieren“: „Anlagen: Netzplan (Bild), Protokoll (PDF)“
+pub fn plain_list(atts: &[Att]) -> String {
+    if atts.is_empty() {
+        return String::new();
+    }
+    let items: Vec<String> = atts.iter().map(|a| format!("{} ({})", a.title(), a.kind_label())).collect();
+    format!("Anlagen: {}", items.join(", "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WEEK: &str = "01_Berichtsheft/Ausbildungsjahr_1/KW50_2026.md";
+
+    fn item(path: &str) -> NoteItem {
+        NoteItem::from(&crate::fs::FileEntry { path: path.into(), sha: format!("sha-{}", path), size: 10 })
+    }
+    fn d(s: &str) -> NaiveDate {
+        crate::util::parse_iso_date(s).unwrap()
+    }
+    fn att(title: &str, path: &str) -> Att {
+        Att::new(title, path, WEEK)
+    }
+
+    #[test]
+    fn zeile_lesen() {
+        let a = parse_line("- Anlage: [Netzplan Raum 2.14](../../04_Assets_Screenshots/2026-12-09_netzplan.png)").unwrap();
+        assert_eq!(a.title(), "Netzplan Raum 2.14");
+        assert_eq!(a.path(WEEK).as_deref(), Some("04_Assets_Screenshots/2026-12-09_netzplan.png"));
+        assert_eq!((a.kind(), a.kind_label().as_str()), (Kind::Image, "Bild"));
+        // Stern, Plus, Gross-/Kleinschreibung, Leerraum drumherum
+        for l in ["* Anlage: [a](x.pdf)", "+ ANLAGE: [a](x.pdf)", "  -   anlage :  [a](x.pdf)  ", "-\tAnlage:[a](x.pdf)"] {
+            assert_eq!(parse_line(l).map(|a| a.dest().to_string()).as_deref(), Some("x.pdf"), "{}", l);
+        }
+        // spitze Klammern, Klammern im Ziel, Titel in Anfuehrungszeichen bleiben erhalten
+        let a = parse_line("- Anlage: [Plan](<../../05_Transfer_Inbox/Mein Plan.pdf>)").unwrap();
+        assert_eq!((a.dest(), a.target.as_str()), ("../../05_Transfer_Inbox/Mein Plan.pdf", "<../../05_Transfer_Inbox/Mein Plan.pdf>"));
+        assert_eq!(a.path(WEEK).as_deref(), Some("05_Transfer_Inbox/Mein Plan.pdf"));
+        let a = parse_line("- Anlage: [Bild](../../04_Assets_Screenshots/Datei_(1).png \"Foto\")").unwrap();
+        assert_eq!((a.dest(), a.file_name().as_str()), ("../../04_Assets_Screenshots/Datei_(1).png", "Datei_(1).png"));
+        // maskierte und paarige Klammern im Titel
+        let a = parse_line(r"- Anlage: [Plan \[neu\] (v2)](../../x/p.pdf)").unwrap();
+        assert_eq!(a.title(), "Plan [neu] (v2)");
+        assert_eq!(parse_line("- Anlage: [Plan [neu]](p.pdf)").unwrap().title(), "Plan [neu]");
+        // ohne Linktext: Dateiname
+        assert_eq!(parse_line("- Anlage: [](../../x/Mein%20Plan.pdf)").unwrap().title(), "Mein Plan.pdf");
+        // Webadresse
+        let w = parse_line("- Anlage: [Doku](https://example.org/x.pdf)").unwrap();
+        assert!(w.is_web());
+        assert_eq!((w.path(WEEK), w.kind_label().as_str()), (None, "Link"));
+        // keine Anlage: Text dahinter, Nummer, kein Link, Bild-Syntax, leeres Ziel, ohne Aufzaehlung
+        for l in [
+            "- Anlage: [Plan](p.pdf) Seite 2",
+            "- Anlage 2: [Plan](p.pdf)",
+            "- Anlage: Plan",
+            "- Anlage: ![Plan](p.png)",
+            "- Anlage: [Plan]()",
+            "Anlage: [Plan](p.pdf)",
+            "-Anlage: [Plan](p.pdf)",
+            "- Anlagen: [Plan](p.pdf)",
+            "- Anlage: [Plan] (p.pdf)",
+            "- Anlage: [Plan](p.pdf",
+            "- Ä: [x](y)",
+        ] {
+            assert_eq!(parse_line(l), None, "{}", l);
+        }
+    }
+
+    #[test]
+    fn neue_anlage_relativ_zur_wochendatei() {
+        let a = att("Foto vom 11.12.2026", "04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg");
+        assert_eq!(a.line(), "- Anlage: [Foto vom 11.12.2026](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)");
+        // aeltere Wochendatei direkt in 01_Berichtsheft: ../
+        let old = Att::new("Plan", "03_Betrieb_Notizen/plan.pdf", "01_Berichtsheft/KW50_2026.md");
+        assert_eq!(old.target, "../03_Betrieb_Notizen/plan.pdf");
+        assert_eq!(old.path("01_Berichtsheft/KW50_2026.md").as_deref(), Some("03_Betrieb_Notizen/plan.pdf"));
+        // Leerzeichen, Klammern, Raute, Prozent im Namen; eckige Klammern im Titel werden maskiert
+        let odd = "03_Betrieb_Notizen/2026-12-11_0930_Lötstelle (rechts) #2 100% [neu].md";
+        let a = att("Lötstelle (rechts) #2 100% [neu]", odd);
+        assert_eq!(
+            a.line(),
+            r"- Anlage: [Lötstelle (rechts) #2 100% \[neu\]](../../03_Betrieb_Notizen/2026-12-11_0930_Lötstelle%20%28rechts%29%20%232%20100%25%20[neu].md)"
+        );
+        let back = parse_line(&a.line()).unwrap();
+        assert_eq!(back, a);
+        assert_eq!(back.title(), "Lötstelle (rechts) #2 100% [neu]");
+        assert_eq!(back.path(WEEK).as_deref(), Some(odd));
+        // Zeilenumbrueche und Steuerzeichen im Titel; leerer Titel: Dateiname
+        assert_eq!(att("Zwei\nZeilen\t Titel", "x/a.png").title(), "Zwei Zeilen Titel");
+        assert_eq!(att("  ", "04_Assets_Screenshots/netz plan.png").title(), "netz plan.png");
+        // Backslash im Titel bleibt
+        assert_eq!(parse_line(&att(r"C:\Temp", "x/a.png").line()).unwrap().title(), r"C:\Temp");
+    }
+
+    #[test]
+    fn teilen_und_zusammensetzen() {
+        let a = att("Netzplan", "04_Assets_Screenshots/netz.png");
+        let b = att("Protokoll", "03_Betrieb_Notizen/protokoll.pdf");
+        let t = join("Ausgangslage: neuer PC.", &[a.clone(), b.clone()]);
+        assert_eq!(
+            t,
+            "Ausgangslage: neuer PC.\n\n- Anlage: [Netzplan](../../04_Assets_Screenshots/netz.png)\n- Anlage: [Protokoll](../../03_Betrieb_Notizen/protokoll.pdf)"
+        );
+        assert_eq!(split(&t), ("Ausgangslage: neuer PC.".to_string(), vec![a.clone(), b.clone()]));
+        // ohne Anlagen bleibt der Text, wie er ist
+        assert_eq!(split("Text\n\n- Anlage: kaputt\n"), ("Text\n\n- Anlage: kaputt\n".to_string(), vec![]));
+        assert_eq!(join("Text\n", &[]), "Text\n");
+        // nur Anlagen
+        assert_eq!(join("", &[a.clone()]), a.line());
+        assert_eq!(split(&a.line()), (String::new(), vec![a.clone()]));
+        // Rundlauf fuer jeden Fliesstext: auch mit Zeilenumbruch, Leerzeilen, Leerraum am Ende
+        let bodies = [
+            "", "x", "x\n", "x\n\n", "\n", "\n\n\n", " ", "  \n ", "Text\n- Liste\n", "1. Eins\n2. Zwei", "Anlagen:", "Anlagen:\n",
+            "- Anlage: [Plan](p.pdf) Seite 2", "Text\n\n\n", "\tEinzug", "Ende mit Leerzeichen  ",
+        ];
+        let sets: [Vec<Att>; 4] = [vec![], vec![a.clone()], vec![a.clone(), b.clone()], vec![b.clone(), a.clone()]];
+        for body in bodies {
+            for s in &sets {
+                assert_eq!(split(&join(body, s)), (body.to_string(), s.clone()), "body {:?} atts {}", body, s.len());
+            }
+        }
+    }
+
+    #[test]
+    fn anlagen_ueberall_im_text_erkennen() {
+        let a = att("Netzplan", "04_Assets_Screenshots/netz.png");
+        let b = att("Protokoll", "03_Betrieb_Notizen/protokoll.pdf");
+        // ein Geraet mit 2.0.3 hat unter den Anlagen weitergeschrieben
+        let t = format!("Text\n\n{}\n{}\nNeuer Satz.", a.line(), b.line());
+        assert_eq!(split(&t), ("Text\n\nNeuer Satz.".to_string(), vec![a.clone(), b.clone()]));
+        // zwischen zwei Leerzeilen: eine faellt mit weg
+        let t = format!("Text\n\n{}\n\nMehr", a.line());
+        assert_eq!(split(&t).0, "Text\n\nMehr");
+        // ganz oben
+        let t = format!("{}\n\nText", a.line());
+        assert_eq!(split(&t), ("Text".to_string(), vec![a.clone()]));
+        // Rueckfall ueber den Klartext (parse_text) liest keine Leerzeilen
+        let t = format!("Text\nZweite Zeile\n{}\n{}", a.line(), b.line());
+        assert_eq!(split(&t), ("Text\nZweite Zeile".to_string(), vec![a.clone(), b.clone()]));
+        // zwei Gruppen (zwei Fassungen aneinandergehaengt), dieselbe Datei anders geschrieben
+        let t = format!(
+            "A\n\n{}\n\nB\n\n- anlage: [Netzplan alt](<../../04_Assets_Screenshots/Netz.png>)\n* Anlage: [P](../../03_Betrieb_Notizen/./protokoll.pdf)\n",
+            a.line()
+        );
+        let (body, atts) = split(&t);
+        assert_eq!(body, "A\n\nB");
+        assert_eq!(atts, vec![a.clone(), parse_line("* Anlage: [P](../../03_Betrieb_Notizen/./protokoll.pdf)").unwrap()]);
+        // dieselbe Datei als Weblink ist etwas anderes
+        let w = parse_line("- Anlage: [Netz](https://example.org/04_Assets_Screenshots/netz.png)").unwrap();
+        assert_eq!(union(vec![a.clone()], vec![w.clone(), a.clone()]), vec![a.clone(), w]);
+    }
+
+    #[test]
+    fn hinzufuegen_entfernen_ersetzen() {
+        let a = att("Netzplan", "04_Assets_Screenshots/netz.png");
+        let b = att("Protokoll", "03_Betrieb_Notizen/protokoll.pdf");
+        let c = att("Foto", "04_Assets_Screenshots/foto.jpg");
+        let t = add("Ausgangslage", vec![a.clone()]);
+        assert_eq!(t, format!("Ausgangslage\n\n{}", a.line()));
+        // doppelt: nichts passiert
+        assert_eq!(add(&t, vec![a.clone()]), t);
+        let t = add(&t, vec![b.clone(), c.clone()]);
+        assert_eq!(atts(&t), vec![a.clone(), b.clone(), c.clone()]);
+        // entfernen und an derselben Stelle zuruecklegen
+        let (t2, gone) = remove_at(&t, 1).unwrap();
+        assert_eq!((atts(&t2), &gone), (vec![a.clone(), c.clone()], &b));
+        assert_eq!(insert_at(&t2, 1, gone.clone()), t);
+        assert_eq!(insert_at(&t, 1, gone), t, "schon wieder da: nicht doppelt");
+        assert_eq!(remove_at(&t, 3), None);
+        // letzte Anlage weg: nur der Text bleibt
+        assert_eq!(remove_at(&add("Text", vec![a.clone()]), 0).unwrap().0, "Text");
+        // ersetzen behaelt die Stelle
+        let d = att("Neu", "04_Assets_Screenshots/neu.png");
+        assert_eq!(atts(&replace_at(&t, 0, d.clone())), vec![d, b.clone(), c.clone()]);
+        // Text aendern, Anlagen bleiben
+        assert_eq!(set_body(&t, "Neu geschrieben\n"), join("Neu geschrieben\n", &[a, b, c]));
+    }
+
+    #[test]
+    fn zusammenfuehren_zweier_fassungen() {
+        let a = att("Netzplan", "04_Assets_Screenshots/netz.png");
+        let b = att("Protokoll", "03_Betrieb_Notizen/protokoll.pdf");
+        let c = att("Foto", "04_Assets_Screenshots/foto.jpg");
+        // jedes Geraet hat eine andere Anlage angehaengt
+        let mine = join("Ausgangslage", &[a.clone(), b.clone()]);
+        let theirs = join("Ausgangslage", &[a.clone(), c.clone()]);
+        assert_eq!(merge_text(&mine, &theirs), join("Ausgangslage", &[a.clone(), b.clone(), c.clone()]));
+        // das andere Geraet (2.0.3) hat unter den Anlagen weitergeschrieben: Satz und Anlage bleiben
+        let theirs = format!("{}\nNeuer Satz.", join("Ausgangslage", &[a.clone()]));
+        assert_eq!(merge_text(&mine, &theirs), join("Ausgangslage\n\nNeuer Satz.", &[a.clone(), b.clone()]));
+        // verschiedene Texte: beide, Anlagen einmal
+        let m = merge_text(&join("Eins", &[a.clone()]), &join("Zwei", &[a.clone()]));
+        assert_eq!(m, join("Eins\n\nZwei", &[a.clone()]));
+        // eine Seite leer
+        assert_eq!(merge_text("", &mine), mine);
+        assert_eq!(merge_text(&mine, "  "), mine);
+        assert_eq!(merge_text(&a.line(), "Nur Text"), join("Nur Text", &[a.clone()]));
+        // ohne Anlagen wie bisher
+        assert_eq!(merge_text("Zeile eins\n\nZeile zwei", "Zeile eins\nZeile zwei"), "Zeile eins\n\nZeile zwei");
+    }
+
+    #[test]
+    fn schon_angehaengt() {
+        let foto = item("04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg");
+        let odd = item("03_Betrieb_Notizen/2026-12-11_0930_Lötstelle (rechts).md");
+        let t = add("Ausgangslage", vec![att_for(&foto, WEEK, "")]);
+        assert!(has(&t, &foto.path, WEEK));
+        assert!(!has(&t, &odd.path, WEEK));
+        // von Hand geschrieben: spitze Klammern, andere Gross-/Kleinschreibung, mit Titel
+        assert!(has("Siehe [Bild](<../../03_Betrieb_Notizen/2026-12-11_0930_Lötstelle (rechts).md>)", &odd.path, WEEK));
+        assert!(has("[x](../../04_ASSETS_Screenshots/IMG_2026-12-11_094213_a3f1.jpg \"Foto\")", &foto.path, WEEK));
+        // anderer Ordner zaehlt nicht
+        assert!(!has("[x](../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)", &foto.path, WEEK));
+        assert!(has("- Anlage: [x](../../04_Assets_Screenshots/Datei_(1).png)", "04_Assets_Screenshots/Datei_(1).png", WEEK));
+    }
+
+    #[test]
+    fn namen_fuer_dateien_aus_den_notizen() {
+        let foto = item("04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg");
+        let foto2 = item("04_Assets_Screenshots/img_2026-12-11_103847_4d9f.jpg");
+        let foto3 = item("04_Assets_Screenshots/img_2026-12-11_111500_77ab.jpg");
+        assert_eq!(name_for(&foto, ""), "Foto vom 11.12.2026");
+        let t = add("Thema", vec![att_for(&foto, WEEK, "Thema")]);
+        assert_eq!(name_for(&foto2, &t), "Foto 2 vom 11.12.2026");
+        let t = add(&t, vec![att_for(&foto2, WEEK, &t)]);
+        assert_eq!(name_for(&foto3, &t), "Foto 3 vom 11.12.2026");
+        // andere Art oder anderer Tag: eigene Zaehlung
+        assert_eq!(name_for(&item("05_Transfer_Inbox/voice_2026-12-11_101502_4f2a.md"), &t), "Sprachnotiz vom 11.12.2026");
+        assert_eq!(name_for(&item("04_Assets_Screenshots/img_2026-12-10_101502_4f2a.jpg"), &t), "Foto vom 10.12.2026");
+        // eigene Titel bleiben, auch mit Klammern
+        assert_eq!(name_for(&item("02_Berufsschule/Netzplan.svg"), ""), "Netzplan");
+        assert_eq!(name_for(&item("03_Betrieb_Notizen/2026-12-11_0930_Lötstelle [neu].md"), ""), "Lötstelle [neu]");
+        assert_eq!(name_for(&item("04_Assets_Screenshots/2026-12-11_Foto.jpg"), ""), "Foto vom 11.12.2026");
+    }
+
+    #[test]
+    fn ablage_vom_pc() {
+        let day = d("2026-12-10");
+        assert_eq!(
+            upload_target("Netzplan Raum 2.14.PNG", "image/png", day, ""),
+            (ASSETS, "2026-12-10_netzplan-raum-2-14.png".to_string(), "Netzplan Raum 2.14".to_string())
+        );
+        assert_eq!(
+            upload_target("Übergabe_Protokoll.pdf", "application/pdf", day, ""),
+            (DOCS, "2026-12-10_uebergabe-protokoll.pdf".to_string(), "Übergabe Protokoll".to_string())
+        );
+        // Endung nach dem Typ, wenn der Name keine hat; Bild am Typ erkannt
+        assert_eq!(upload_target("foto", "image/jpeg", day, "").1, "2026-12-10_foto.jpg");
+        assert_eq!(upload_target("kapitel 2.1", "application/pdf", day, "").1, "2026-12-10_kapitel-2-1.pdf");
+        // eingefuegtes Bildschirmfoto: gezaehlter Titel
+        let (f, n, t) = upload_target("image.png", "image/png", day, "");
+        assert_eq!((f, n.as_str(), t.as_str()), (ASSETS, "2026-12-10_screenshot.png", "Screenshot vom 10.12.2026"));
+        let text = add("", vec![att(&t, "04_Assets_Screenshots/2026-12-10_screenshot.png")]);
+        assert_eq!(upload_target("image.png", "image/png", day, &text).2, "Screenshot 2 vom 10.12.2026");
+        // andere Dateien ohne Bild-Endung nach 03_Betrieb_Notizen
+        assert_eq!(upload_target("Messwerte.xlsx", "", day, "").0, DOCS);
+        assert_eq!(upload_target("plan.svg", "", day, "").0, ASSETS);
+    }
+
+    #[test]
+    fn ausdruck_und_kopie() {
+        let a = att("Netzplan Raum 2.14", "04_Assets_Screenshots/netz.png");
+        let b = att("Übergabeprotokoll", "03_Betrieb_Notizen/protokoll.pdf");
+        let c = att("Mitschrift", "03_Betrieb_Notizen/mitschrift.md");
+        let w = parse_line("- Anlage: [Doku](https://example.org/)").unwrap();
+        assert_eq!(
+            print_list(&[a.clone(), b.clone(), c.clone(), w.clone()]),
+            "Anlagen: 1 Netzplan Raum 2.14 (Bild) · 2 Übergabeprotokoll (PDF, liegt digital vor) · 3 Mitschrift (Notiz, liegt digital vor) · 4 Doku (Link)"
+        );
+        assert_eq!(plain_list(&[a, b]), "Anlagen: Netzplan Raum 2.14 (Bild), Übergabeprotokoll (PDF)");
+        assert_eq!(print_list(&[]), "");
+        assert_eq!(att("Werte", "x/werte.xlsx").kind_label(), "XLSX");
+        assert_eq!(att("Ohne", "x/ohne").kind_label(), "Datei");
+    }
+
+    #[test]
+    fn freie_anlage_zeilen_im_ausdruck_lesbar() {
+        let t = "Text mit [Link](x.md)\n\n- Anlage: [Foto vom 11.12.2026, 09:42](../../04_Assets_Screenshots/img_2026-12-11_094201_e3a1.jpg)\n\
+                 - Anlage: [Plan](<../../05_Transfer_Inbox/Mein Plan.pdf>) Seite 2\n\
+                 * Anlage: [Mein%20Plan.pdf](../../a/Mein%20Plan.pdf)\n\
+                 - Anlage: kaputt [ohne Ziel";
+        assert_eq!(
+            print_text(t),
+            "Text mit [Link](x.md)\n\n- Anlage: Foto vom 11.12.2026, 09:42 (img_2026-12-11_094201_e3a1.jpg)\n\
+             - Anlage: Plan (Mein Plan.pdf) Seite 2\n\
+             * Anlage: Mein%20Plan.pdf (Mein Plan.pdf)\n\
+             - Anlage: kaputt [ohne Ziel"
+        );
+        assert_eq!(print_text("- Anlage: [a.pdf](../../x/a.pdf)"), "- Anlage: a.pdf");
+        assert_eq!(print_text(r"- Anlage 2: [Plan \[neu\]](../../x/p.pdf) S. 3"), "- Anlage 2: Plan [neu] (p.pdf) S. 3");
+        assert_eq!(pct_decode("%C3%BCber%2"), "über%2");
+        assert_eq!(print_text("- Anlage: [Doku](https://example.org/x.pdf) S. 3"), "- Anlage: Doku S. 3");
+        assert_eq!(print_text("- Anlage: [](https://example.org/)"), "- Anlage: https://example.org/");
+        let other = "Anlagenbau: siehe [Plan](../../x/Plan%20A.pdf) im Ordner";
+        assert_eq!(print_text(other), other);
+        assert_eq!(print_text("Anlage des Netzes: [Plan](../../x/p.pdf)"), "Anlage des Netzes: [Plan](../../x/p.pdf)");
+        assert!(is_attachment_line("**Anlagen:**"));
+        assert!(is_attachment_line("* Anlage 1: [a](b)"));
+        assert!(!is_attachment_line("Anlagenbau war spannend."));
+    }
+
+    #[test]
+    fn umbenennen_passt_das_thema_an() {
+        let a = att("Netzplan", "04_Assets_Screenshots/netz plan.png");
+        let t = join("Siehe auch [den Plan](../../04_Assets_Screenshots/netz%20plan.png).", &[a.clone()]);
+        let n = rewrite(&t, WEEK, "04_Assets_Screenshots/netz plan.png", "03_Betrieb_Notizen/Netzplan neu.png").unwrap();
+        assert_eq!(
+            n,
+            "Siehe auch [den Plan](../../03_Betrieb_Notizen/Netzplan%20neu.png).\n\n- Anlage: [Netzplan](../../03_Betrieb_Notizen/Netzplan%20neu.png)"
+        );
+        assert_eq!(atts(&n)[0].path(WEEK).as_deref(), Some("03_Betrieb_Notizen/Netzplan neu.png"));
+        assert_eq!(atts(&n)[0].title(), "Netzplan");
+        // nichts verweist darauf
+        assert_eq!(rewrite(&t, WEEK, "04_Assets_Screenshots/anders.png", "x/y.png"), None);
+    }
+}

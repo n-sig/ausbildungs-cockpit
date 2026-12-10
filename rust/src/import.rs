@@ -2146,9 +2146,12 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
             w.topic_title = t.clone();
         }
     }
+    // Anlagen bleiben in beiden Faellen: ersetzt bzw. gefuellt wird nur der Fliesstext
     if let Some(t) = &p.topic_text {
-        if mode == Mode::Ersetzen || w.topic_text.trim().is_empty() {
-            w.topic_text = t.clone();
+        let (body, atts) = crate::attach::split(&w.topic_text);
+        if mode == Mode::Ersetzen || body.trim().is_empty() {
+            let (nb, na) = crate::attach::split(t);
+            w.topic_text = crate::attach::join(&nb, &crate::attach::union(atts, na));
         }
     }
     w.status = Status::Entwurf;
@@ -2160,10 +2163,13 @@ pub fn already_in(week: &Week, day: usize, text: &str) -> bool {
     week.days[day].entries.iter().any(|e| norm(&e.text) == norm(text))
 }
 
-/// Wuerde "Ersetzen" ein vorhandenes, anderes Thema der Woche ueberschreiben?
+/// Wuerde "Ersetzen" ein vorhandenes, anderes Thema der Woche ueberschreiben? (Nur der
+/// Fliesstext zaehlt, Anlagen bleiben.)
 pub fn topic_replaced(week: &Week, p: &Parsed) -> bool {
     let differs = |cur: &str, new: &Option<String>| new.as_ref().map(|n| !cur.trim().is_empty() && norm(cur) != norm(n)).unwrap_or(false);
-    differs(&week.topic_title, &p.topic_title) || differs(&week.topic_text, &p.topic_text)
+    let body = crate::attach::body(&week.topic_text);
+    let new_body = p.topic_text.as_deref().map(crate::attach::body);
+    differs(&week.topic_title, &p.topic_title) || differs(&body, &new_body)
 }
 
 /// Bringt der Import beim Ergaenzen nichts Neues? (Status und Zeitstempel zaehlen nicht)
@@ -2671,6 +2677,18 @@ Offene Fragen:
         assert_eq!(r2.days[2].kind, DayKind::Urlaub);
         assert!(replaced_days(&s, &q).is_empty());
         assert!(r.topic_text.starts_with("Ausgangslage"));
+        // Anlagen am Thema: „Ersetzen“ ersetzt nur den Text, „Ergänzen“ fuellt einen leeren Text
+        let att = "- Anlage: [Netzplan](../../04_Assets_Screenshots/netz.png)";
+        let mut a = w.clone();
+        a.topic_text = format!("Schon da\n\n{}", att);
+        let ra = apply(&a, &p, Mode::Ersetzen, ids());
+        assert_eq!(crate::attach::body(&ra.topic_text), r.topic_text);
+        assert!(ra.topic_text.ends_with(&format!("\n\n{}", att)), "{}", ra.topic_text);
+        assert!(topic_replaced(&a, &p));
+        a.topic_text = att.to_string();
+        assert!(!topic_replaced(&a, &p), "nur Anlagen: nichts zu ueberschreiben");
+        let ea = apply(&a, &p, Mode::Ergaenzen, ids());
+        assert_eq!(ea.topic_text, format!("{}\n\n{}", r.topic_text, att));
         // "Betrieb" mit OFFEN macht aus Urlaub keinen Betriebstag
         let mut u = Week::empty(2026, 49, &T);
         u.days[2].kind = DayKind::Urlaub;

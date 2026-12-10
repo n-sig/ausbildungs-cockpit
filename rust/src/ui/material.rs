@@ -330,7 +330,7 @@ fn MatRow(
     let k = key.clone();
     let p = item.path.clone();
     let attached = Memo::new(move |_| {
-        ctx.weeks.with(|m| m.get(&k).map(|s| material::has_attachment(&s.week.topic_text, &p, &s.path)).unwrap_or(false))
+        ctx.weeks.with(|m| m.get(&k).map(|s| crate::attach::has(&s.week.topic_text, &p, &s.path)).unwrap_or(false))
     });
     let k = key.clone();
     let attach = move |_| {
@@ -339,13 +339,14 @@ fn MatRow(
             return;
         };
         let i = it.get_value();
-        if material::has_attachment(&topic, &i.path, &wpath) {
+        if crate::attach::has(&topic, &i.path, &wpath) {
             ctx.toast("info", "Diese Datei hängt schon am Thema der Woche.");
             return;
         }
-        let line = material::attachment_line(&i, &wpath, &topic);
-        ctx.edit_week(&k, |w| w.topic_text = material::append_attachment(&w.topic_text, &line));
-        ctx.toast("success", format!("Ans Thema der Woche angehängt: {}", material::attachment_name(&i, &topic)));
+        let att = crate::attach::att_for(&i, &wpath, &topic);
+        let name = att.title();
+        ctx.edit_week(&k, |w| w.topic_text = crate::attach::add(&w.topic_text, vec![att]));
+        ctx.toast("success", format!("Ans Thema der Woche angehängt: {}", name));
     };
     let open_note = move |_| {
         let p = it.with_value(|i| i.path.clone());
