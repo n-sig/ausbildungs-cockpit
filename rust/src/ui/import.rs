@@ -279,8 +279,14 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                     Ok((p, target)) => {
                         let sel = ctx.sel.get();
                         let w = week.get();
-                        preview(p, target, sel, w, apply, go_to, close).into_any()
+                        preview(p, target, sel, w, go_to).into_any()
                     }
+                })}
+                // direkt im Dialog statt in der Vorschau: so klebt die Leiste im ganzen
+                // Dialog unten, auch wenn man oben bei Schritt 1 oder 2 ist
+                {move || parsed.with(|r| match r { Some(Ok((_, target))) => Some(*target), _ => None }).map(|target| {
+                    let w = week.get();
+                    actions(target != ctx.sel.get(), w.map(|w| !w.is_blank()), apply, close)
                 })}
             </div>
         </div>
@@ -305,9 +311,7 @@ fn preview(
     target: (i32, u32),
     sel: (i32, u32),
     week: Option<Week>,
-    apply: impl Fn(Mode) + Copy + 'static,
     go_to: impl Fn((i32, u32)) + Copy + 'static,
-    close: impl Fn() + Copy + 'static,
 ) -> impl IntoView {
     let other = target != sel;
     let (y, k) = sel;
@@ -391,23 +395,34 @@ fn preview(
                 )}</p>
             })}
             <p class="imp-sign small">"Übernommen wird als Entwurf. Lies jeden Eintrag noch einmal und pass ihn an: Mit deiner Unterschrift bestätigst du, dass alles stimmt."</p>
-            <div class="imp-actions">
-                {if other {
-                    view! { <span class="muted small">"Erst zur passenden Woche wechseln."</span> }.into_any()
-                } else if week.is_none() {
-                    view! { <span class="muted small">"Woche wird geladen …"</span> }.into_any()
-                } else if has_content {
-                    view! {
-                        <button class="btn primary" on:click=move |_| apply(Mode::Ergaenzen)>"Ergänzen"</button>
-                        <button class="btn" on:click=move |_| apply(Mode::Ersetzen)>"Ersetzen"</button>
-                    }
-                    .into_any()
-                } else {
-                    view! { <button class="btn primary" on:click=move |_| apply(Mode::Ersetzen)>"Übernehmen"</button> }.into_any()
-                }}
-                // der Text bleibt erhalten, wie beim Schliessen ueber das Kreuz
-                <button class="btn" on:click=move |_| close()>"Abbrechen"</button>
-            </div>
         </section>
+    }
+}
+
+/// Aktionsleiste unten im Dialog. `content`: None = Woche wird noch geladen,
+/// Some(true) = in der Woche steht schon etwas.
+fn actions(
+    other: bool,
+    content: Option<bool>,
+    apply: impl Fn(Mode) + Copy + 'static,
+    close: impl Fn() + Copy + 'static,
+) -> impl IntoView {
+    view! {
+        <div class="imp-actions">
+            {match (other, content) {
+                (true, _) => view! { <span class="muted small">"Erst zur passenden Woche wechseln."</span> }.into_any(),
+                (false, None) => view! { <span class="muted small">"Woche wird geladen …"</span> }.into_any(),
+                (false, Some(true)) => view! {
+                    <button class="btn primary" on:click=move |_| apply(Mode::Ergaenzen)>"Ergänzen"</button>
+                    <button class="btn" on:click=move |_| apply(Mode::Ersetzen)>"Ersetzen"</button>
+                }
+                .into_any(),
+                (false, Some(false)) => {
+                    view! { <button class="btn primary" on:click=move |_| apply(Mode::Ersetzen)>"Übernehmen"</button> }.into_any()
+                }
+            }}
+            // der Text bleibt erhalten, wie beim Schliessen ueber das Kreuz
+            <button class="btn" on:click=move |_| close()>"Abbrechen"</button>
+        </div>
     }
 }
