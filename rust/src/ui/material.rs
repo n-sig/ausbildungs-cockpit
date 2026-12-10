@@ -6,6 +6,7 @@
 use crate::fs::FileEntry;
 use crate::material::{self, MAX_DAY, MAX_HITS, MAX_LIST};
 use crate::state::*;
+use crate::ui::icons::Icon;
 use crate::ui::modal::{Modal, ModalHead};
 use crate::ui::notes::{folder_label, Kind, NoteItem, ToReport};
 use crate::ui::widgets::repo_blob_url_quiet;
@@ -22,18 +23,6 @@ const AUTO_THUMBS: usize = 16;
 const PARALLEL: usize = 3;
 /// Zusammenfassungen nur fuer so viele Textnotizen des Tages nachladen.
 const MAX_SUMMARIES: usize = 12;
-
-// Schlichte Symbole (Linien in der Textfarbe), Groesse ueber font-size
-const ICON_CLIP: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20.5 11.5l-8.4 8.4a5.4 5.4 0 0 1-7.6-7.6l8.4-8.4a3.6 3.6 0 0 1 5.1 5.1l-8.4 8.4a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>"#;
-const ICON_IMAGE: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="10" r="1.8"/><path d="M21 16l-5-5-9.5 8.5"/></svg>"#;
-const ICON_MIC: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>"#;
-const ICON_PLAY: &str = r#"<svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M8 5.5v13l10.5-6.5z"/></svg>"#;
-const ICON_TEXT: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 16.5h7"/></svg>"#;
-const ICON_FILE: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>"#;
-
-fn icon(svg: &'static str) -> impl IntoView {
-    view! { <span class="ico" aria-hidden="true" inner_html=svg></span> }
-}
 
 // ---------------------------------------------------------------------------
 // Vorschaubilder: hoechstens PARALLEL gleichzeitig, der Rest wartet
@@ -143,7 +132,7 @@ pub fn MaterialButton(key: String, idx: usize) -> impl IntoView {
                 view! {
                     <button class="mat-btn" type="button" node_ref=btn aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
                         aria-label=label.clone() title=label on:click=move |_| open.set(true)>
-                        {icon(ICON_CLIP)}
+                        <Icon name="paperclip"/>
                         <span class="mat-n">{n}</span>
                     </button>
                 }
@@ -420,7 +409,7 @@ fn MatRow(
                         {move || if thumb.get() == Load::Waiting {
                             view! { <span class="mat-ph"></span> }.into_any()
                         } else {
-                            icon(ICON_IMAGE).into_any()
+                            view! { <Icon name="image"/> }.into_any()
                         }}
                     </button>
                 </Show>
@@ -451,21 +440,21 @@ fn MatRow(
             let about = about.clone();
             view! {
                 <Show when=move || !matches!(audio.get(), Load::Ready(_))
-                    fallback=|| view! { <div class="mat-thumb">{icon(ICON_MIC)}</div> }>
+                    fallback=|| view! { <div class="mat-thumb"><Icon name="mic"/></div> }>
                     <button class="mat-thumb play" type="button" aria-label="Sprachnachricht abspielen" title="Abspielen"
                         aria-describedby=about.clone() aria-busy=move || (audio.get() == Load::Waiting).to_string() on:click=play>
                         {move || if audio.get() == Load::Waiting {
                             view! { <span class="mat-ph"></span> }.into_any()
                         } else {
-                            icon(ICON_PLAY).into_any()
+                            view! { <Icon name="play"/> }.into_any()
                         }}
                     </button>
                 </Show>
             }
             .into_any()
         }
-        Kind::Text => view! { <div class="mat-thumb">{icon(ICON_TEXT)}</div> }.into_any(),
-        _ => view! { <div class="mat-thumb">{icon(ICON_FILE)}</div> }.into_any(),
+        Kind::Text => view! { <div class="mat-thumb"><Icon name="file-text"/></div> }.into_any(),
+        _ => view! { <div class="mat-thumb"><Icon name="file"/></div> }.into_any(),
     };
 
     let meta = {

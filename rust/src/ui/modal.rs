@@ -14,8 +14,6 @@ use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
-const ICON_CLOSE: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>"#;
-
 #[component]
 pub fn Modal(
     /// Klasse fuer Groesse und Inhalt ("imp", "mat", "set")
@@ -151,7 +149,7 @@ pub fn ModalHead(
                 {sub.map(|s| view! { <p class="dlg-sub">{move || s.get()}</p> })}
             </div>
             <button class="icon-btn dlg-x" type="button" aria-label="Schließen" title="Schließen (Esc)" on:click=move |_| on_close.run(())>
-                <span class="ico" aria-hidden="true" inner_html=ICON_CLOSE></span>
+                <super::icons::Icon name="x"/>
             </button>
             {children.map(|c| view! { <div class="dlg-head-more">{c()}</div> })}
         </header>

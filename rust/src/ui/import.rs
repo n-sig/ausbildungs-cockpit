@@ -6,6 +6,7 @@
 
 use crate::import::{self, Mode, Parsed, PromptInfo};
 use crate::state::*;
+use crate::ui::icons::Icon;
 use crate::ui::modal::{Modal, ModalHead};
 use crate::util::*;
 use crate::week::*;
@@ -14,13 +15,6 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 const MAX_FILE: f64 = 5_000_000.0;
-
-const ICON_CHECK: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>"#;
-const ICON_ALERT: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>"#;
-
-fn icon(svg: &'static str) -> impl IntoView {
-    view! { <span class="ico" aria-hidden="true" inner_html=svg></span> }
-}
 
 /// Was der Fuss gerade zeigt
 #[derive(Clone, Copy, PartialEq)]
@@ -325,10 +319,10 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                             <p class="imp-status" role="status">
                                 {move || match copied.get() {
                                     Some(true) => view! {
-                                        <span class="imp-ok">{icon(ICON_CHECK)}"Kopiert. Füg ihn in Copilot Chat ein (App, Browser oder links in Teams), am besten in einem neuen Chat."</span>
+                                        <span class="imp-ok"><Icon name="check"/>"Kopiert. Füg ihn in Copilot Chat ein (App, Browser oder links in Teams), am besten in einem neuen Chat."</span>
                                     }.into_any(),
                                     Some(false) => view! {
-                                        <span class="imp-fail">{icon(ICON_ALERT)}"Kopieren ging nicht. Öffne „Prompt ansehen“ und kopier den Text von Hand."</span>
+                                        <span class="imp-fail"><Icon name="alert-triangle"/>"Kopieren ging nicht. Öffne „Prompt ansehen“ und kopier den Text von Hand."</span>
                                     }.into_any(),
                                     None => ().into_any(),
                                 }}
@@ -556,7 +550,7 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                                 }).collect_view()}
                             </ul>
                         })}
-                        {sum.map(|s| view! { <p class="imp-warn">{icon(ICON_ALERT)}{s}</p> })}
+                        {sum.map(|s| view! { <p class="imp-warn"><Icon name="alert-triangle"/>{s}</p> })}
                     }
                     .into_any()
                 }
