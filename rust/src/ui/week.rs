@@ -184,17 +184,152 @@ fn print_week() {
     let _ = crate::util::window().print();
 }
 
-/// „Woche abschließen“; bei abgeschlossener Woche „Drucken oder PDF“.
+thread_local! {
+    static SEQ: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// „Woche abschließen“. Ohne Befund schliesst der Knopf sofort ab (mit „Rückgängig“). Sonst
+/// oeffnet er die Prüfliste „Noch offen“: jede Zeile springt zur Stelle, „Trotzdem abschließen“
+/// schliesst ab. Eine leere Woche (0 h, keine Abwesenheit) nur nach ausdruecklicher Bestaetigung.
+/// Urlaub, Feiertag und Krank zaehlen als erfuellt (week::review).
 #[component]
 fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: String) -> impl IntoView {
     let ctx = ctx();
     let done = move || week.with(|w| w.as_ref().map(|w| w.status == Status::Fertig).unwrap_or(false));
-    let close_week = move |_| {
-        let k = key.get_untracked();
-        ctx.edit_week(&k, |w| w.status = Status::Fertig);
+    let open = RwSignal::new(false);
+    let up = RwSignal::new(false);
+    let confirm_empty = RwSignal::new(false);
+    let found = RwSignal::new(Review { open: vec![], empty: false });
+    let btn = NodeRef::<html::Button>::new();
+    let pop = NodeRef::<html::Div>::new();
+    let wrap = NodeRef::<html::Span>::new();
+    let outside = StoredValue::new_local(None::<WindowListenerHandle>);
+    let n = SEQ.with(|s| {
+        s.set(s.get() + 1);
+        s.get()
+    });
+    let (pop_id, head_id) = (format!("done-pop-{}", n), format!("done-h-{}", n));
+
+    let stop_outside = move || {
+        if let Some(h) = outside.try_update_value(|o| o.take()).flatten() {
+            h.remove();
+        }
     };
+    on_cleanup(move || stop_outside());
+    let close = move |refocus: bool| {
+        open.set(false);
+        stop_outside();
+        if refocus {
+            if let Some(b) = btn.get_untracked() {
+                let _ = b.focus();
+            }
+        }
+    };
+    let finish = move || {
+        close(false);
+        // der Knopf wird zu „Drucken oder PDF“: Fokus dorthin, sonst faellt er auf die Seite
+        request_animation_frame(move || {
+            if let Some(b) = wrap.get_untracked().and_then(|w| w.query_selector(".btn").ok().flatten()).and_then(|b| b.dyn_into::<web_sys::HtmlElement>().ok()) {
+                let _ = b.focus();
+            }
+        });
+        let k = key.get_untracked();
+        let kw = split_key(&k).map(|(_, kw)| kw).unwrap_or(0);
+        ctx.edit_week(&k, |w| w.status = Status::Fertig);
+        let k2 = k.clone();
+        ctx.toast_undo("success", format!("KW {} abgeschlossen.", kw), move || {
+            ctx.edit_week(&k2, |w| w.status = Status::Entwurf);
+        });
+    };
+    let start = move |_| {
+        if open.get_untracked() {
+            close(true);
+            return;
+        }
+        let Some(r) = week.with_untracked(|w| w.as_ref().map(review)) else { return };
+        if r.clear() {
+            finish();
+            return;
+        }
+        found.set(r);
+        confirm_empty.set(false);
+        up.set(false);
+        open.set(true);
+        let h = window_event_listener(leptos::ev::pointerdown, move |ev| {
+            let inside = ev
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Node>().ok())
+                .zip(wrap.get_untracked())
+                .map(|(n, w)| w.contains(Some(&n)))
+                .unwrap_or(false);
+            if !inside {
+                close(false);
+            }
+        });
+        stop_outside();
+        outside.set_value(Some(h));
+        request_animation_frame(move || {
+            let Some(p) = pop.get_untracked() else { return };
+            let r = p.get_bounding_client_rect();
+            let vh = crate::util::window().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
+            if r.bottom() > vh - 8.0 && r.top() - r.height() > 72.0 {
+                up.set(true);
+            }
+            // erstes Bedienelement: Zeile, Haken (leere Woche) oder „Zurück“
+            if let Some(el) = p.query_selector(".pop-row, .pop-check input, .pop-back").ok().flatten().and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+                let _ = el.focus();
+            }
+        });
+    };
+    // Zeile der Pruefliste: hin zur Stelle, Fokus ins Feld
+    let go = move |o: Open| {
+        close(false);
+        let sel = match o {
+            Open::Day { idx, .. } => format!("#day-{} .add-text", idx),
+            Open::Topic { title: true, .. } => ".topic-title".to_string(),
+            Open::Topic { .. } => ".topic-text".to_string(),
+        };
+        if let Open::Day { idx, .. } = o {
+            scroll_to_day(idx);
+        }
+        request_animation_frame(move || {
+            if let Some(el) = crate::util::document().query_selector(&sel).ok().flatten().and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+                if matches!(o, Open::Topic { .. }) {
+                    let o = web_sys::ScrollIntoViewOptions::new();
+                    o.set_block(web_sys::ScrollLogicalPosition::Center);
+                    el.scroll_into_view_with_scroll_into_view_options(&o);
+                }
+                let _ = el.focus();
+            }
+        });
+    };
+    let on_key = move |ev: web_sys::KeyboardEvent| {
+        if ev.key() == "Escape" {
+            ev.prevent_default();
+            ev.stop_propagation();
+            close(true);
+        }
+    };
+    // Fokus verlaesst die Pruefliste (Tab): schliessen
+    let on_focusout = move |ev: web_sys::FocusEvent| {
+        if !open.get_untracked() {
+            return;
+        }
+        let to = ev.related_target().and_then(|t| t.dyn_into::<web_sys::Node>().ok());
+        if to.clone().zip(wrap.get_untracked()).map(|(n, w)| w.contains(Some(&n))).unwrap_or(false) {
+            return;
+        }
+        // Fokus geht ins Leere (Klick auf Text in der Liste): offen lassen
+        if to.is_none() {
+            return;
+        }
+        close(false);
+    };
+
+    let pid = pop_id.clone();
+    let (pop_id, head_id) = (StoredValue::new(pop_id), StoredValue::new(head_id));
     view! {
-        <span class=format!("done-wrap {}", class)>
+        <span class=format!("done-wrap {}", class) node_ref=wrap on:focusout=on_focusout>
             {move || if done() {
                 view! {
                     <button type="button" class="btn primary" on:click=move |_| print_week()
@@ -204,11 +339,53 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
                 }.into_any()
             } else {
                 view! {
-                    <button type="button" class="btn primary" on:click=close_week disabled=move || week.with(|w| w.is_none())>
+                    <button type="button" class="btn primary" node_ref=btn on:click=start disabled=move || week.with(|w| w.is_none())
+                        aria-haspopup="dialog" aria-expanded=move || open.get().to_string() aria-controls=pid.clone()>
                         <Icon name="check"/>"Woche abschließen"
                     </button>
                 }.into_any()
             }}
+            <Show when=move || open.get()>
+                <div class="done-pop" class:up=move || up.get() role="dialog" id=pop_id.get_value() aria-labelledby=head_id.get_value() node_ref=pop on:keydown=on_key>
+                    {move || {
+                        let r = found.get();
+                        let hid = head_id.get_value();
+                        if r.empty {
+                            view! {
+                                <h3 id=hid>"Diese Woche ist leer"</h3>
+                                <p class="pop-sub">"Es sind keine Stunden eingetragen. Leer abschließen nur, wenn das so stimmt – Urlaub, Feiertag und Krank stellst du beim Tag ein."</p>
+                                <label class="pop-check">
+                                    <input type="checkbox" prop:checked=move || confirm_empty.get() on:change=move |ev| confirm_empty.set(event_target_checked(&ev))/>
+                                    <span>"Ja, die Woche bleibt leer."</span>
+                                </label>
+                                <div class="pop-acts">
+                                    <button type="button" class="btn ghost pop-back" on:click=move |_| close(true)>"Zurück"</button>
+                                    <button type="button" class="btn primary" disabled=move || !confirm_empty.get() on:click=move |_| finish()>"Leere Woche abschließen"</button>
+                                </div>
+                            }.into_any()
+                        } else {
+                            view! {
+                                <h3 id=hid>"Noch offen"</h3>
+                                <p class="pop-sub">"Urlaub, Feiertag und Krank zählen als erfüllt. Ein Klick springt zur Stelle."</p>
+                                <ul class="pop-list">
+                                    {r.open.into_iter().map(|o| {
+                                        let label = o.label();
+                                        view! {
+                                            <li><button type="button" class="pop-row" on:click=move |_| go(o)>
+                                                <Icon name="alert-triangle"/><span>{label}</span>
+                                            </button></li>
+                                        }
+                                    }).collect_view()}
+                                </ul>
+                                <div class="pop-acts">
+                                    <button type="button" class="btn ghost pop-back" on:click=move |_| close(true)>"Zurück"</button>
+                                    <button type="button" class="btn primary" on:click=move |_| finish()>"Trotzdem abschließen"</button>
+                                </div>
+                            }.into_any()
+                        }
+                    }}
+                </div>
+            </Show>
         </span>
     }
 }

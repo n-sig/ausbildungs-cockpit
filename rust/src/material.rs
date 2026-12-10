@@ -321,7 +321,7 @@ pub fn has_attachment(topic: &str, path: &str, week_path: &str) -> bool {
 }
 
 /// „Anlage: …“, „- Anlage 2: …“, „Anlagen:“ (auch fett) – nicht „Anlagenbau …“ oder „Anlage des Netzes“.
-fn is_attachment_line(l: &str) -> bool {
+pub fn is_attachment_line(l: &str) -> bool {
     let t = l.trim_start_matches(['-', '*', '+', ' ', '\t']).to_lowercase();
     let Some(r) = t.strip_prefix("anlage") else { return false };
     let r = r.strip_prefix('n').unwrap_or(r);

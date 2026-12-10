@@ -255,7 +255,7 @@ pub fn day_met(d: &Day) -> bool {
 }
 
 /// Etwas, das vor dem Abschliessen noch fehlt.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Open {
     /// Am Tag fehlen noch Stunden bis zum Soll
     Day { idx: usize, missing: f64 },
@@ -300,8 +300,12 @@ pub fn review(w: &Week) -> Review {
             open.push(Open::Day { idx: i, missing: ((d.target - d.total()) * 100.0).round() / 100.0 });
         }
     }
-    let (title, text) = (w.topic_title.trim().is_empty(), w.topic_text.trim().is_empty());
-    if title || text {
+    // nur Anlagen-Zeilen sind noch kein Bericht
+    let body_empty = w.topic_text.lines().all(|l| l.trim().is_empty() || crate::material::is_attachment_line(l));
+    let (title, text) = (w.topic_title.trim().is_empty(), body_empty);
+    // eine ganze Woche Urlaub, Feiertag oder Krank braucht kein Thema
+    let all_absent = w.days.iter().take(5).all(|d| d.kind.is_absence());
+    if (title || text) && !all_absent {
         open.push(Open::Topic { title, text });
     }
     let empty = w.total() < 0.005 && !w.days.iter().any(|d| d.kind.is_absence());
@@ -1231,6 +1235,14 @@ Zeile zwei".into();
         all.topic_title = "Urlaub".into();
         all.topic_text = "Urlaub".into();
         assert!(review(&all).clear());
+        // und braucht kein Thema
+        all.topic_title.clear();
+        all.topic_text.clear();
+        assert!(review(&all).clear());
+        // nur Anlagen im Thema: der Text fehlt noch
+        let mut a = f.clone();
+        a.topic_text = "- Anlage: [Foto vom 11.12.2026](../../04_Assets_Screenshots/img.jpg)\n".into();
+        assert_eq!(review(&a).open, vec![Open::Topic { title: false, text: true }]);
 
         // Bruchteile
         let mut h = f.clone();
