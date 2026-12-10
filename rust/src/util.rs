@@ -256,6 +256,16 @@ pub fn copy_text(text: &str) {
 }
 
 /// Kopieren mit Rueckmeldung: false, wenn der Browser es ablehnt (keine Berechtigung, kein Fokus)
+/// Warten, ohne den Browser anzuhalten
+pub async fn sleep(ms: i32) {
+    let p = js_sys::Promise::new(&mut |res, _| {
+        if let Some(w) = web_sys::window() {
+            let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&res, ms);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(p).await;
+}
+
 pub async fn copy_text_checked(text: &str) -> bool {
     let clip = window().navigator().clipboard();
     wasm_bindgen_futures::JsFuture::from(clip.write_text(text)).await.is_ok()

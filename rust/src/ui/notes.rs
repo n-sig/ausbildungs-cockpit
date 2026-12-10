@@ -746,11 +746,18 @@ fn NoteDetail(
         });
     };
 
-    let moved_toast = |what: String, n: usize| {
-        if n == 0 {
+    let moved_toast = |what: String, (notes, weeks): (usize, usize)| {
+        let mut parts = vec![];
+        if notes > 0 {
+            parts.push(if notes == 1 { "1 Notiz".to_string() } else { format!("{} Notizen", notes) });
+        }
+        if weeks > 0 {
+            parts.push(if weeks == 1 { "1 Woche".to_string() } else { format!("{} Wochen", weeks) });
+        }
+        if parts.is_empty() {
             what
         } else {
-            format!("{} {} mit Verweis darauf angepasst.", what, if n == 1 { "1 Notiz".to_string() } else { format!("{} Notizen", n) })
+            format!("{} {} mit Verweis darauf angepasst.", what, parts.join(" und "))
         }
     };
     let move_to = move |target: String| {

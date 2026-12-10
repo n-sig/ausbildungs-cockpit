@@ -950,6 +950,11 @@ pub fn add_new_entries(mine: &Week, base: &Week, written: &Week) -> Week {
             }
         }
     }
+    // Anlagen, die das andere Geraet angehaengt hat (eigene Entfernungen bleiben)
+    let new = crate::attach::added(&base.topic_text, &written.topic_text);
+    if !new.is_empty() {
+        out.topic_text = crate::attach::add(&out.topic_text, new);
+    }
     out
 }
 
@@ -1041,6 +1046,19 @@ mod tests {
         // zusammengefuehrt, gespeichert, gelesen: verlustfrei
         let m = merge(&w, &other);
         assert_eq!(parse_markdown(&to_markdown(&m, &meta), 2026, 50, &T).topic_text, want);
+    }
+
+    #[test]
+    fn attachments_from_other_device_while_typing() {
+        let a = "- Anlage: [Netzplan](../../04_Assets_Screenshots/netz.png)";
+        let b = "- Anlage: [Foto](../../04_Assets_Screenshots/foto.jpg)";
+        let mut base = Week::empty(2026, 50, &T);
+        base.topic_text = format!("Text\n\n{}", a);
+        // geschrieben wurde der Stand mit der Anlage vom anderen Geraet
+        let written = Week { topic_text: format!("Text\n\n{}\n{}", a, b), ..base.clone() };
+        // waehrenddessen hier weitergetippt und die eigene Anlage entfernt
+        let mine = Week { topic_text: "Text weiter".into(), ..base.clone() };
+        assert_eq!(add_new_entries(&mine, &base, &written).topic_text, format!("Text weiter\n\n{}", b));
     }
 
     #[test]

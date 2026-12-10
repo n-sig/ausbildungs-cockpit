@@ -377,6 +377,12 @@ pub fn union(a: Vec<Att>, b: Vec<Att>) -> Vec<Att> {
     out
 }
 
+/// Anlagen in `newer`, die in `older` noch nicht waren
+pub fn added(older: &str, newer: &str) -> Vec<Att> {
+    let old = atts(older);
+    atts(newer).into_iter().filter(|a| !old.iter().any(|o| o.key() == a.key())).collect()
+}
+
 /// Anlagen anhaengen (schon vorhandene Dateien zaehlen nicht doppelt)
 pub fn add(text: &str, new: Vec<Att>) -> String {
     let (b, a) = split(text);
@@ -929,5 +935,11 @@ mod tests {
         assert_eq!(atts(&n)[0].title(), "Netzplan");
         // nichts verweist darauf
         assert_eq!(rewrite(&t, WEEK, "04_Assets_Screenshots/anders.png", "x/y.png"), None);
+        // maskierte Klammern im Titel und spitze Klammern im Ziel bleiben lesbar
+        let t = "Text\n\n- Anlage: [Plan \\[neu\\]](<../../03_Betrieb_Notizen/Mein Plan.pdf>)";
+        let n = rewrite(t, WEEK, "03_Betrieb_Notizen/Mein Plan.pdf", "03_Betrieb_Notizen/2026-12-11_plan.pdf").unwrap();
+        let a = &atts(&n)[0];
+        assert_eq!((a.title().as_str(), a.path(WEEK).as_deref()), ("Plan [neu]", Some("03_Betrieb_Notizen/2026-12-11_plan.pdf")));
+        assert_eq!(body(&n), "Text");
     }
 }

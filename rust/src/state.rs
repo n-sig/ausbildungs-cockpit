@@ -160,6 +160,19 @@ pub struct Slot {
     pub rev: u32,
 }
 
+/// Eine Woche, deren Verweis beim Umbenennen einer Notiz mitgeht (siehe `move_file`)
+struct WeekFix {
+    key: String,
+    path: String,
+    /// erwartete sha der Datei (None: noch nicht im Repository)
+    sha: Option<String>,
+    week: Week,
+    /// Stand des Slots beim Lesen: hat sich nichts geaendert, gilt `week`
+    rev: u32,
+    /// im Commit mitschreiben (sonst nur im Speicher umstellen)
+    commit: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toast {
     pub id: u32,
@@ -991,11 +1004,32 @@ impl Ctx {
     /// Datei umbenennen oder verschieben - als EIN Commit, ohne sie herunterzuladen.
     /// Verweise auf die Datei in Markdown-Notizen werden mit angepasst, eine verschobene
     /// Notiz nimmt ihre eigenen relativen Verweise mit. Ok(Anzahl angepasster Notizen).
-    pub async fn move_file(&self, old: &str, new: &str, msg: &str) -> Result<usize, String> {
+    /// Notiz umbenennen oder verschieben. Notizen und Wochen, die darauf verweisen (Anlagen im
+    /// Thema), werden im selben Commit angepasst. Zurueck: Zahl der angepassten Notizen und Wochen.
+    pub async fn move_file(&self, old: &str, new: &str, msg: &str) -> Result<(usize, usize), String> {
+        // solange laeuft kein Speichern der Wochen (flush wartet), sonst stimmten die shas nicht
+        let mut waited = 0;
+        while self.saving.get_value() {
+            if waited >= 15_000 {
+                return Err("Gerade wird noch gespeichert. Versuch es gleich noch einmal.".into());
+            }
+            sleep(150).await;
+            waited += 150;
+        }
+        self.saving.set_value(true);
+        let r = self.move_file_locked(old, new, msg).await;
+        self.saving.set_value(false);
+        if self.weeks.with_untracked(|m| m.values().any(|s| s.dirty)) {
+            self.schedule_save(300);
+        }
+        r
+    }
+
+    async fn move_file_locked(&self, old: &str, new: &str, msg: &str) -> Result<(usize, usize), String> {
         let be = self.be().ok_or_else(|| GhError::Network.text())?;
         let entry = self.file(old).ok_or("Die Datei gibt es nicht mehr. Lade die Seite neu.")?;
         if old == new {
-            return Ok(0);
+            return Ok((0, 0));
         }
         // Ziel belegt? Auch Gross-/Kleinschreibung (Windows) und gleichnamige Ordner
         let (nl, nd) = (new.to_lowercase(), format!("{}/", new.to_lowercase()));
@@ -1044,12 +1078,21 @@ impl Ctx {
                 expect.push((e.path.clone(), Some(e.sha.clone())));
             }
         }
-        let n = changes.len() - 2;
+        let notes = changes.len() - 2;
+        let fixes = self.weeks_linking(old, new).await?;
+        let start = self.start_date();
+        let (name, prof, comp) = self.shared.with_untracked(|s| (s.name.clone(), s.profession.clone(), s.company.clone()));
+        let meta = Meta { name: &name, profession: &prof, company: &comp, start };
+        for f in fixes.iter().filter(|f| f.commit) {
+            changes.push(crate::fs::Change::Put { path: f.path.clone(), bytes: to_markdown(&f.week, &meta).into_bytes() });
+            expect.push((f.path.clone(), f.sha.clone()));
+        }
         match be.commit(&changes, &expect, msg).await {
             Ok(()) => {
-                match be.list().await {
-                    Ok(list) => self.files.set(list),
-                    Err(_) => {
+                let list = be.list().await.ok();
+                match &list {
+                    Some(l) => self.files.set(l.clone()),
+                    None => {
                         self.files.update(|f| {
                             if let Some(e) = f.iter_mut().find(|e| e.path == old) {
                                 e.path = new.to_string();
@@ -1062,17 +1105,105 @@ impl Ctx {
                         });
                     }
                 }
-                Ok(n)
+                // geladene Wochen: neuer Stand; was inzwischen weiter bearbeitet wurde, bleibt
+                // zu speichern (mit dem umgestellten Verweis)
+                self.weeks.update(|m| {
+                    for f in &fixes {
+                        let Some(s) = m.get_mut(&f.key) else { continue };
+                        if s.rev == f.rev {
+                            s.week = f.week.clone();
+                            if f.commit {
+                                s.dirty = false;
+                            }
+                        } else if let Some(t) = crate::attach::rewrite(&s.week.topic_text, &s.path, old, new) {
+                            s.week.topic_text = t;
+                        }
+                        if !f.commit {
+                            // nur im Speicher umgestellt: wird mit der naechsten Speicherung geschrieben
+                            s.dirty = true;
+                            s.rev += 1;
+                        } else {
+                            // ohne neue Liste kennt das Cockpit die sha nicht: beim naechsten
+                            // Speichern wird zusammengefuehrt
+                            s.sha = list.as_ref().and_then(|l| l.iter().find(|e| e.path == f.path).map(|e| e.sha.clone()));
+                        }
+                    }
+                });
+                self.persist_pending();
+                Ok((notes, fixes.iter().filter(|f| f.commit).count()))
             }
             Err(GhError::Conflict) => {
                 spawn_local({
                     let ctx = *self;
                     async move { ctx.refresh().await }
                 });
-                Err("Die Datei, das Ziel oder eine Notiz mit Verweis darauf wurde inzwischen woanders geändert. Die Liste ist neu geladen, versuch es noch einmal.".into())
+                Err("Die Datei, das Ziel oder eine Notiz oder Woche mit Verweis darauf wurde inzwischen woanders geändert. Die Liste ist neu geladen, versuch es noch einmal.".into())
             }
             Err(e) => Err(e.text()),
         }
+    }
+
+    /// Wochen, deren Thema auf `old` verweist, mit umgestelltem Verweis. Gelesen und neu
+    /// geschrieben wird die ganze Woche (nie Textersatz in der Datei). Wochen mit ungespeicherten
+    /// Aenderungen kommen mit ihrem Stand im Speicher in den Commit; noch nicht abgeglichene
+    /// (offline gespeicherte) werden nur im Speicher umgestellt.
+    async fn weeks_linking(&self, old: &str, new: &str) -> Result<Vec<WeekFix>, String> {
+        let index = self.week_index();
+        let slots: BTreeMap<String, Slot> = self.weeks.get_untracked();
+        let mut out = vec![];
+        let mut to_read = vec![];
+        for (key, (path, sha)) in &index {
+            match slots.get(key) {
+                // geladen und gleicher Stand oder lokal geaendert: was im Speicher steht, gilt
+                Some(s) if s.loaded && s.path == *path && (s.dirty || s.sha.as_deref() == Some(sha.as_str())) => {
+                    if let Some(t) = crate::attach::rewrite(&s.week.topic_text, path, old, new) {
+                        let mut week = s.week.clone();
+                        week.topic_text = t;
+                        week.updated = now_iso();
+                        out.push(WeekFix { key: key.clone(), path: path.clone(), sha: s.sha.clone(), week, rev: s.rev, commit: true });
+                    }
+                }
+                Some(s) if s.dirty => {}
+                _ => {
+                    if let Some(e) = self.file(path) {
+                        to_read.push((key.clone(), e));
+                    }
+                }
+            }
+        }
+        // nur lokal: noch nicht hochgeladene Wochen
+        for (key, s) in &slots {
+            let in_commit = out.iter().any(|f| f.key == *key);
+            if s.dirty && !in_commit {
+                if let Some(t) = crate::attach::rewrite(&s.week.topic_text, &s.path, old, new) {
+                    let mut week = s.week.clone();
+                    week.topic_text = t;
+                    out.push(WeekFix { key: key.clone(), path: s.path.clone(), sha: s.sha.clone(), week, rev: s.rev, commit: false });
+                }
+            }
+        }
+        let entries: Vec<FileEntry> = to_read.iter().map(|(_, e)| e.clone()).collect();
+        let (read, failed) = self.read_many(entries).await;
+        if failed > 0 {
+            return Err(format!(
+                "{} ließ{} sich nicht prüfen. Es wurde nichts geändert, versuch es gleich noch einmal.",
+                if failed == 1 { "Eine Woche".to_string() } else { format!("{} Wochen", failed) },
+                if failed == 1 { "" } else { "en" }
+            ));
+        }
+        let targets = self.shared.with_untracked(|s| s.targets);
+        for (e, bytes) in read {
+            let Some((key, _)) = to_read.iter().find(|(_, f)| f.path == e.path) else { continue };
+            let Some((y, kw)) = split_key(key) else { continue };
+            let mut week = parse_markdown(&String::from_utf8_lossy(&bytes), y, kw, &targets);
+            if let Some(t) = crate::attach::rewrite(&week.topic_text, &e.path, old, new) {
+                week.topic_text = t;
+                week.updated = now_iso();
+                let rev = slots.get(key).map(|s| s.rev).unwrap_or(0);
+                out.push(WeekFix { key: key.clone(), path: e.path.clone(), sha: Some(e.sha.clone()), week, rev, commit: true });
+            }
+        }
+        Ok(out)
     }
 
     pub fn logout(&self) {
