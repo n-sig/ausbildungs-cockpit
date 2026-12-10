@@ -101,6 +101,25 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         );
     };
 
+    let dialog = NodeRef::<html::Div>::new();
+    // Nach dem Einfuegen die Vorschau ins Bild holen: sie entsteht sonst unterhalb
+    // des sichtbaren Bereichs, und man sieht keine Reaktion
+    let show_preview = move || {
+        request_animation_frame(move || {
+            let Some(d) = dialog.get_untracked() else { return };
+            let (found, block) = match d.query_selector(".imp-preview").ok().flatten() {
+                Some(el) => (Some(el), web_sys::ScrollLogicalPosition::Start),
+                None => (d.query_selector(".imp-err").ok().flatten(), web_sys::ScrollLogicalPosition::Nearest),
+            };
+            if let Some(el) = found {
+                let opts = web_sys::ScrollIntoViewOptions::new();
+                opts.set_behavior(web_sys::ScrollBehavior::Smooth);
+                opts.set_block(block);
+                el.scroll_into_view_with_scroll_into_view_options(&opts);
+            }
+        });
+    };
+
     let file_input = NodeRef::<html::Input>::new();
     let drag = RwSignal::new(false);
     let load_file = move |file: web_sys::File| {
@@ -133,6 +152,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                 import::decode_text(&bytes)
             };
             text.set(content);
+            show_preview();
         });
     };
 
@@ -145,7 +165,6 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         }
     });
     on_cleanup(move || esc.remove());
-    let dialog = NodeRef::<html::Div>::new();
     Effect::new(move |_| {
         if let Some(d) = dialog.get() {
             let _ = d.focus();
@@ -155,6 +174,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     // Einfuegen ausserhalb des Textfelds: Text uebernehmen statt Screenshot hochladen
     let on_paste = move |ev: web_sys::ClipboardEvent| {
         if in_field(ev.target()) {
+            // der Browser fuegt selbst ein
+            show_preview();
             return;
         }
         ev.prevent_default();
@@ -163,6 +184,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             ctx.toast("warn", "Hier geht nur Text, eine Text- oder Word-Datei. Bilder kannst du unter Notizen einfügen.");
         } else {
             text.set(t);
+            show_preview();
         }
     };
     // Datei irgendwo im Fenster ablegen (sonst oeffnet der Browser sie und das Cockpit ist weg)
@@ -176,11 +198,13 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         }
         // gezogener Text: im Textfeld fuegt der Browser ihn selbst ein, sonst hier uebernehmen
         if in_field(ev.target()) {
+            show_preview();
             return;
         }
         ev.prevent_default();
         if let Some(t) = dt.and_then(|d| d.get_data("text/plain").ok()).filter(|t| !t.trim().is_empty()) {
             text.set(t);
+            show_preview();
         }
     };
 
@@ -255,7 +279,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                     Ok((p, target)) => {
                         let sel = ctx.sel.get();
                         let w = week.get();
-                        preview(p, target, sel, w, apply, go_to).into_any()
+                        preview(p, target, sel, w, apply, go_to, close).into_any()
                     }
                 })}
             </div>
@@ -283,6 +307,7 @@ fn preview(
     week: Option<Week>,
     apply: impl Fn(Mode) + Copy + 'static,
     go_to: impl Fn((i32, u32)) + Copy + 'static,
+    close: impl Fn() + Copy + 'static,
 ) -> impl IntoView {
     let other = target != sel;
     let (y, k) = sel;
@@ -338,7 +363,7 @@ fn preview(
     });
     let notes = p.notes.clone();
     view! {
-        <section>
+        <section class="imp-preview">
             <h3>"3. Prüfen und übernehmen"</h3>
             {other.then(|| view! {
                 <div class="imp-week">
@@ -380,6 +405,8 @@ fn preview(
                 } else {
                     view! { <button class="btn primary" on:click=move |_| apply(Mode::Ersetzen)>"Übernehmen"</button> }.into_any()
                 }}
+                // der Text bleibt erhalten, wie beim Schliessen ueber das Kreuz
+                <button class="btn" on:click=move |_| close()>"Abbrechen"</button>
             </div>
         </section>
     }
