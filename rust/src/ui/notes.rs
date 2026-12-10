@@ -1043,6 +1043,9 @@ pub fn ToReport(
     #[prop(optional, into)] hours: Option<String>,
     #[prop(optional)] label: Option<&'static str>,
     #[prop(optional)] target: Option<(i32, u32, usize)>,
+    /// aria-describedby fuer den Knopf (wenn viele gleich heissen, z. B. im Material-Fenster)
+    #[prop(optional, into)]
+    describedby: Option<String>,
 ) -> impl IntoView {
     let ctx = ctx();
     let open = RwSignal::new(false);
@@ -1059,7 +1062,7 @@ pub fn ToReport(
         let _ = open.try_set(false);
         if target.is_some() {
             request_animation_frame(move || {
-                if let Some(b) = trigger.get_untracked() {
+                if let Some(b) = trigger.try_get_untracked().flatten() {
                     let _ = b.focus();
                 }
             });
@@ -1070,7 +1073,7 @@ pub fn ToReport(
             // erst nach dem Zeichnen, dann steht der Vorschlag schon im Feld. Cursor ans Ende:
             // ein versehentlicher Tastendruck soll den Vorschlag nicht ersetzen.
             request_animation_frame(move || {
-                if let Some(i) = field.get_untracked() {
+                if let Some(i) = field.try_get_untracked().flatten() {
                     let _ = i.focus();
                     let n = i.value().encode_utf16().count() as u32;
                     let _ = i.set_selection_range(n, n);
@@ -1081,7 +1084,7 @@ pub fn ToReport(
     let add = move || {
         let t = typed.get_untracked().unwrap_or_else(|| text.get_untracked()).trim().to_string();
         if t.is_empty() {
-            if let Some(i) = field.get_untracked() {
+            if let Some(i) = field.try_get_untracked().flatten() {
                 let _ = i.focus();
             }
             return;
@@ -1113,7 +1116,7 @@ pub fn ToReport(
     view! {
         <div class="to-report">
             <Show when=move || open.get() fallback=move || view! {
-                <button class="btn small" type="button" node_ref=trigger on:click=move |_| open.set(true)>{label}</button>
+                <button class="btn small" type="button" node_ref=trigger aria-describedby=describedby.clone() on:click=move |_| open.set(true)>{label}</button>
             }>
                 <form class="to-report-form" on:submit=move |ev| { ev.prevent_default(); add(); }
                     on:keydown=move |ev: web_sys::KeyboardEvent| {

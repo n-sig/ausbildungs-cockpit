@@ -94,6 +94,19 @@ fn pump(ctx: Ctx) {
     }
 }
 
+/// Lag der Fokus auf einem Knopf, der gerade verschwunden ist (dann steht er auf body), auf `el`.
+fn focus_if_lost(el: Option<web_sys::Element>) {
+    let doc = crate::util::document();
+    let lost = match (doc.active_element(), doc.body()) {
+        (None, _) => true,
+        (Some(a), Some(b)) => a.is_same_node(Some(b.as_ref())),
+        _ => false,
+    };
+    if let (true, Some(e)) = (lost, el.and_then(|e| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(e).ok())) {
+        let _ = e.focus();
+    }
+}
+
 fn is_plain_text(path: &str) -> bool {
     let l = path.to_lowercase();
     l.ends_with(".md") || l.ends_with(".txt")
@@ -117,7 +130,7 @@ pub fn MaterialButton(key: String, idx: usize) -> impl IntoView {
         open.set(false);
         // Fokus zurueck auf den Knopf
         request_animation_frame(move || {
-            if let Some(b) = btn.get_untracked() {
+            if let Some(b) = btn.try_get_untracked().flatten() {
                 let _ = b.focus();
             }
         });
@@ -128,7 +141,7 @@ pub fn MaterialButton(key: String, idx: usize) -> impl IntoView {
             (n > 0).then(|| {
                 let label = material::button_label(day, n);
                 view! {
-                    <button class="mat-btn" type="button" node_ref=btn aria-haspopup="dialog"
+                    <button class="mat-btn" type="button" node_ref=btn aria-haspopup="dialog" aria-expanded=move || open.get().to_string()
                         aria-label=label.clone() title=label on:click=move |_| open.set(true)>
                         {icon(ICON_CLIP)}
                         <span class="mat-n">{n}</span>
@@ -230,7 +243,7 @@ fn MaterialDialog(key: String, idx: usize, close: Callback<()>) -> impl IntoView
         if ev.key() != "Tab" {
             return;
         }
-        let Some(d) = dialog.get_untracked() else { return };
+        let Some(d) = dialog.try_get_untracked().flatten() else { return };
         let Ok(list) = d.query_selector_all("button:not([disabled]), input, select, textarea, audio[controls], [href]") else { return };
         let n = list.length();
         if n == 0 {
@@ -395,9 +408,14 @@ fn MatRow(
         crate::util::window().scroll_to_with_x_and_y(0.0, 0.0);
     };
 
-    // Vorschau links
+    // Vorschau links. Ein Knopf (Vorschau laden, Abspielen) bleibt beim Laden dasselbe Element
+    // (aria-busy), damit der Fokus nicht verloren geht. Ist die Vorschau da und der Knopf weg,
+    // geht der Fokus auf die erste Aktion der Zeile bzw. auf den Player.
     let thumb = RwSignal::new(Load::Idle);
     let audio = RwSignal::new(Load::Idle);
+    let manual = RwSignal::new(false);
+    let actions = NodeRef::<html::Div>::new();
+    let player = NodeRef::<html::Audio>::new();
     if item.kind == Kind::Image {
         let (p, s) = (item.path.clone(), item.sha.clone());
         Effect::new(move |_| {
@@ -405,54 +423,92 @@ fn MatRow(
                 want_thumb(ctx, p.clone(), &s, thumb, true);
             }
         });
+        Effect::new(move |_| {
+            if matches!(thumb.get(), Load::Ready(_)) && manual.get_untracked() {
+                request_animation_frame(move || {
+                    if let Some(a) = actions.try_get_untracked().flatten() {
+                        focus_if_lost(a.query_selector("button").ok().flatten());
+                    }
+                });
+            }
+        });
     }
+    let tid = format!("mat-t-{}", crate::util::hash_str(&item.path));
+    let mid = format!("mat-m-{}", crate::util::hash_str(&item.path));
+    // die Knoepfe jeder Zeile heissen gleich; ihre Beschreibung sagt, um welche Datei es geht
+    let about = format!("{} {}", tid, mid);
     let preview = match item.kind {
         Kind::Image => {
-            let (p, sha) = (item.path.clone(), item.sha.clone());
-            (move || match thumb.get() {
-                Load::Ready(u) => view! {
-                    <div class="mat-thumb"><img src=u alt="" decoding="async" on:error=move |_| thumb.set(Load::Failed)/></div>
-                }
-                .into_any(),
-                Load::Waiting => view! { <div class="mat-thumb"><span class="mat-ph"></span></div> }.into_any(),
-                Load::Failed => view! { <div class="mat-thumb" title="Keine Vorschau">{icon(ICON_IMAGE)}</div> }.into_any(),
-                Load::Idle => {
-                    let (p, s) = (p.clone(), sha.clone());
-                    view! {
-                        <button class="mat-thumb" type="button" aria-label="Vorschau laden" title="Vorschau laden"
-                            on:click=move |_| want_thumb(ctx, p.clone(), &s, thumb, false)>{icon(ICON_IMAGE)}</button>
-                    }
-                    .into_any()
-                }
-            })
+            let shown = move || match thumb.get() {
+                Load::Idle | Load::Failed => true,
+                Load::Waiting => manual.get(),
+                Load::Ready(_) => false,
+            };
+            let about = about.clone();
+            view! {
+                <Show when=shown fallback=move || view! {
+                    {move || match thumb.get() {
+                        Load::Ready(u) => view! {
+                            <div class="mat-thumb"><img src=u alt="" decoding="async" on:error=move |_| thumb.set(Load::Failed)/></div>
+                        }
+                        .into_any(),
+                        _ => view! { <div class="mat-thumb"><span class="mat-ph"></span></div> }.into_any(),
+                    }}
+                }>
+                    <button class="mat-thumb" type="button" aria-describedby=about.clone()
+                        aria-busy=move || (thumb.get() == Load::Waiting).to_string()
+                        aria-label=move || if thumb.get() == Load::Failed { "Keine Vorschau, erneut versuchen" } else { "Vorschau laden" }
+                        title=move || if thumb.get() == Load::Failed { "Keine Vorschau – erneut versuchen" } else { "Vorschau laden" }
+                        on:click=move |_| {
+                            manual.set(true);
+                            let (p, s) = it.with_value(|i| (i.path.clone(), i.sha.clone()));
+                            want_thumb(ctx, p, &s, thumb, false);
+                        }>
+                        {move || if thumb.get() == Load::Waiting {
+                            view! { <span class="mat-ph"></span> }.into_any()
+                        } else {
+                            icon(ICON_IMAGE).into_any()
+                        }}
+                    </button>
+                </Show>
+            }
             .into_any()
         }
         Kind::Audio => {
-            let p = item.path.clone();
             let play = move |_| {
                 if audio.get_untracked() != Load::Idle {
                     return;
                 }
                 audio.set(Load::Waiting);
-                let p = p.clone();
+                let p = it.with_value(|i| i.path.clone());
                 spawn_local(async move {
                     let url = repo_blob_url_quiet(ctx, &p).await;
                     if url.is_none() {
                         ctx.toast("error", "Die Sprachnachricht konnte nicht geladen werden.");
                     }
+                    let ready = url.is_some();
                     let _ = audio.try_set(url.map(Load::Ready).unwrap_or(Load::Idle));
+                    if ready {
+                        request_animation_frame(move || {
+                            focus_if_lost(player.try_get_untracked().flatten().map(Into::into));
+                        });
+                    }
                 });
             };
-            (move || match audio.get() {
-                Load::Idle => view! {
-                    <button class="mat-thumb play" type="button" aria-label="Sprachnachricht abspielen" title="Abspielen" on:click=play.clone()>
-                        {icon(ICON_PLAY)}
+            let about = about.clone();
+            view! {
+                <Show when=move || !matches!(audio.get(), Load::Ready(_))
+                    fallback=|| view! { <div class="mat-thumb">{icon(ICON_MIC)}</div> }>
+                    <button class="mat-thumb play" type="button" aria-label="Sprachnachricht abspielen" title="Abspielen"
+                        aria-describedby=about.clone() aria-busy=move || (audio.get() == Load::Waiting).to_string() on:click=play>
+                        {move || if audio.get() == Load::Waiting {
+                            view! { <span class="mat-ph"></span> }.into_any()
+                        } else {
+                            icon(ICON_PLAY).into_any()
+                        }}
                     </button>
-                }
-                .into_any(),
-                Load::Waiting => view! { <div class="mat-thumb"><span class="mat-ph"></span></div> }.into_any(),
-                _ => view! { <div class="mat-thumb">{icon(ICON_MIC)}</div> }.into_any(),
-            })
+                </Show>
+            }
             .into_any()
         }
         Kind::Text => view! { <div class="mat-thumb">{icon(ICON_TEXT)}</div> }.into_any(),
@@ -474,22 +530,23 @@ fn MatRow(
         <li class="mat-row">
             {preview}
             <div class="mat-main">
-                <div class="mat-title">{item.title.clone()}</div>
-                <div class="mat-meta">{meta}</div>
+                <div class="mat-title" id=tid>{item.title.clone()}</div>
+                <div class="mat-meta" id=mid>{meta}</div>
                 {move || summary.get().map(|s| view! { <div class="mat-sum">{s}</div> })}
                 {move || match audio.get() {
-                    Load::Ready(u) => Some(view! { <audio class="mat-audio" controls=true autoplay=true src=u></audio> }),
+                    Load::Ready(u) => Some(view! { <audio class="mat-audio" controls=true autoplay=true src=u node_ref=player></audio> }),
                     _ => None,
                 }}
-                <div class="mat-actions">
+                <div class="mat-actions" node_ref=actions>
                     <span class="mat-entry" title=when_title>
-                        <ToReport text=entry label="Als Eintrag" target=(y, kw, idx)/>
+                        <ToReport text=entry label="Als Eintrag" target=(y, kw, idx) describedby=about.clone()/>
                     </span>
                     <button class="btn small" type="button" on:click=attach aria-disabled=move || attached.get().to_string()
+                        aria-describedby=about.clone()
                         title=move || if attached.get() { "Hängt schon am Thema der Woche" } else { "Als Link an das Thema der Woche hängen" }>
                         {move || if attached.get() { "Angehängt" } else { "Ans Thema" }}
                     </button>
-                    <button class="btn small" type="button" on:click=open_note title="In den Notizen öffnen">"Öffnen"</button>
+                    <button class="btn small" type="button" on:click=open_note title="In den Notizen öffnen" aria-describedby=about>"Öffnen"</button>
                 </div>
             </div>
         </li>
