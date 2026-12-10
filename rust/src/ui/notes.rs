@@ -14,7 +14,6 @@ use std::collections::HashMap;
 
 pub const INBOX: &str = "05_Transfer_Inbox";
 pub const ASSETS: &str = "04_Assets_Screenshots";
-const MAX_UPLOAD: f64 = 25.0 * 1024.0 * 1024.0;
 
 /// (Ordner, Name)
 pub const FOLDERS: [(&str, &str); 4] = [
@@ -275,7 +274,7 @@ impl NoteItem {
     }
 }
 
-fn fmt_size(b: u64) -> String {
+pub(crate) fn fmt_size(b: u64) -> String {
     if b == 0 {
         String::new()
     } else if b < 1024 {
@@ -332,7 +331,7 @@ pub fn open_path(path: String) {
 // Hochladen
 // ---------------------------------------------------------------------------
 
-fn ext_from_mime(m: &str) -> String {
+pub(crate) fn ext_from_mime(m: &str) -> String {
     match m {
         "image/png" => "png",
         "image/jpeg" => "jpg",
@@ -346,10 +345,20 @@ fn ext_from_mime(m: &str) -> String {
     .into()
 }
 
+/// Groesste Datei zum Hochladen: 25 MB, in der Demo 2 MB (dort liegt alles im Speicher des Browsers)
+pub fn upload_limit(ctx: Ctx) -> (f64, &'static str) {
+    if ctx.demo.get_untracked() {
+        (crate::attach::MAX_BYTES_DEMO, "2 MB in der Demo")
+    } else {
+        (crate::attach::MAX_BYTES, "25 MB")
+    }
+}
+
 /// Datei hochladen. `prefix` gesetzt (z. B. "screenshot") => Name aus Zeitstempel.
 pub async fn upload_file(ctx: Ctx, file: web_sys::File, folder: &str, prefix: Option<&str>) -> Option<String> {
-    if file.size() > MAX_UPLOAD {
-        ctx.toast("error", format!("„{}“ ist zu groß (höchstens 25 MB).", file.name()));
+    let (max, max_text) = upload_limit(ctx);
+    if file.size() > max {
+        ctx.toast("error", format!("„{}“ ist zu groß (höchstens {}).", file.name(), max_text));
         return None;
     }
     let bytes = file_bytes(&file).await?;
@@ -892,6 +901,46 @@ fn NoteDetail(
 
     let is_inbox = top == INBOX;
     let can_edit = editable(&path);
+    // An die Woche haengen, die im Berichtsheft gewaehlt ist
+    let attached = Memo::new(move |_| {
+        let (y, k) = ctx.sel.get();
+        let p = path_sv.get_value();
+        ctx.weeks.with(|m| m.get(&week_key(y, k)).map(|s| crate::attach::has(&s.week.topic_text, &p, &s.path)).unwrap_or(false))
+    });
+    let attach_here = move |_: web_sys::MouseEvent| {
+        let (y, k) = ctx.sel.get_untracked();
+        if attached.get_untracked() {
+            ctx.toast("info", format!("Hängt schon als Anlage an KW {}.", k));
+            return;
+        }
+        let p = path_sv.get_value();
+        spawn_local(async move {
+            ctx.ensure_week(y, k).await;
+            let key = week_key(y, k);
+            let Some(wpath) = ctx.weeks.with_untracked(|m| m.get(&key).filter(|s| s.loaded).map(|s| s.path.clone())) else {
+                ctx.toast("error", "Die Woche ließ sich nicht laden. Versuch es gleich noch einmal.");
+                return;
+            };
+            let Some(item) = ctx.file(&p).map(|e| NoteItem::from(&e)) else { return };
+            let mut added = None;
+            ctx.edit_week(&key, |w| {
+                let a = crate::attach::att_for(&item, &wpath, &w.topic_text);
+                w.topic_text = crate::attach::add(&w.topic_text, vec![a.clone()]);
+                added = Some(a);
+            });
+            let Some(a) = added else { return };
+            ctx.toast_undo("success", format!("An KW {} angehängt: {}", k, a.title()), move || {
+                ctx.edit_week(&key, |w| {
+                    if let Some(i) = crate::attach::atts(&w.topic_text).iter().position(|x| *x == a) {
+                        if let Some((t, _)) = crate::attach::remove_at(&w.topic_text, i) {
+                            w.topic_text = t;
+                        }
+                    }
+                });
+            });
+        });
+    };
+
     let rel_link = {
         let p = path.clone();
         let t = name.clone();
@@ -954,6 +1003,13 @@ fn NoteDetail(
                         }>"Bearbeiten"</button>
                     })}
                     {(kind == Kind::Image).then(|| view! { <button class="btn small" on:click=rel_link.clone()>"Link kopieren"</button> })}
+                    <button class="btn small" on:click=attach_here aria-disabled=move || attached.get().to_string()
+                        title=move || if attached.get() { "Hängt schon am Thema dieser Woche" } else { "Als Anlage an das Thema der Woche hängen, die im Berichtsheft offen ist" }>
+                        {move || {
+                            let k = ctx.sel.get().1;
+                            if attached.get() { format!("Hängt an KW {}", k) } else { format!("An KW {} anhängen", k) }
+                        }}
+                    </button>
                     <select class="btn small" title="In einen anderen Ordner verschieben"
                         disabled=move || busy.get() || editing.get() || renaming.get()
                         on:change=move |ev| {

@@ -26,6 +26,11 @@ pub async fn repo_blob_url_quiet(ctx: Ctx, path: &str) -> Option<String> {
     blob_url_for(ctx, path, true).await
 }
 
+/// Adresse eines Inhalts merken, den das Cockpit selbst hochgeladen hat (Vorschau ohne neuen Download)
+pub fn remember_blob(sha: &str, url: &str) {
+    BLOBS.with(|b| b.borrow_mut().insert(sha.to_string(), url.to_string()));
+}
+
 async fn blob_url_for(ctx: Ctx, path: &str, quiet: bool) -> Option<String> {
     let entry = ctx.file(path)?;
     if let Some(u) = BLOBS.with(|b| b.borrow().get(&entry.sha).cloned()) {

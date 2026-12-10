@@ -1,5 +1,6 @@
 //! Oberflaeche (Leptos). Drei flache Bereiche: Berichtsheft, Notizen, Lernen.
 
+pub mod attach;
 pub mod icons;
 pub mod import;
 pub mod learn;
@@ -115,11 +116,15 @@ fn install_global_handlers(ctx: Ctx) {
         if crate::util::document().query_selector("dialog[open]").ok().flatten().is_some() {
             return;
         }
-        // In Eingabefeldern entscheidet das Feld selbst (Notiz-Editor)
+        // schon erledigt (Thema der Woche haengt Bilder an)
+        if ev.default_prevented() {
+            return;
+        }
+        // In Eingabefeldern und im Thema der Woche entscheidet das Feld selbst (Notiz-Editor)
         if let Some(t) = ev.target() {
             if let Ok(el) = t.dyn_into::<web_sys::Element>() {
                 let tag = el.tag_name().to_lowercase();
-                if tag == "input" || tag == "textarea" {
+                if tag == "input" || tag == "textarea" || el.closest(".topic").ok().flatten().is_some() {
                     return;
                 }
             }
@@ -137,6 +142,46 @@ fn install_global_handlers(ctx: Ctx) {
     });
     let _ = crate::util::document().add_event_listener_with_callback("paste", paste.as_ref().unchecked_ref());
     paste.forget();
+
+    // Gezogene Dateien, die kein Bereich angenommen hat (Themenkarte, Notizen, Import): abfangen,
+    // sonst oeffnet der Browser die Datei und das Cockpit ist weg. Auf der Berichtsheft-Seite
+    // zeigt die Themenkarte beim Ziehen, wohin; beim Loslassen daneben kommt ein Hinweis.
+    let dragover = Closure::<dyn FnMut(web_sys::DragEvent)>::new(move |ev: web_sys::DragEvent| {
+        if !attach::has_files(&ev) || ev.default_prevented() {
+            return;
+        }
+        ev.prevent_default();
+        let ready = ctx.phase.get_untracked() == Phase::Ready;
+        let dialog = crate::util::document().query_selector("dialog[open]").ok().flatten().is_some();
+        if ready && !dialog && ctx.tab.get_untracked() == Tab::Woche {
+            attach::page_drag_tick();
+        }
+    });
+    let _ = crate::util::window().add_event_listener_with_callback("dragover", dragover.as_ref().unchecked_ref());
+    dragover.forget();
+    let drop = Closure::<dyn FnMut(web_sys::DragEvent)>::new(move |ev: web_sys::DragEvent| {
+        if !attach::has_files(&ev) || ev.default_prevented() {
+            return;
+        }
+        ev.prevent_default();
+        attach::page_drag_end();
+        // offenes Fenster (Import nimmt die Datei selbst): nichts weiter
+        if ctx.phase.get_untracked() != Phase::Ready || crate::util::document().query_selector("dialog[open]").ok().flatten().is_some() {
+            return;
+        }
+        match ctx.tab.get_untracked() {
+            Tab::Woche => {
+                ctx.toast("info", "Zum Anhängen die Datei auf „Thema der Woche“ ziehen.");
+                if let Some(t) = crate::util::document().get_element_by_id("topic") {
+                    t.scroll_into_view();
+                }
+            }
+            Tab::Notizen => ctx.toast("info", "Zum Hochladen die Datei auf die Liste der Notizen ziehen."),
+            Tab::Lernen => ctx.toast("info", "Dateien kannst du unter Notizen oder im Thema der Woche ablegen."),
+        }
+    });
+    let _ = crate::util::window().add_event_listener_with_callback("drop", drop.as_ref().unchecked_ref());
+    drop.forget();
 
     // Strg+Z ausserhalb von Feldern: letzte Aktion mit „Rückgängig“-Meldung zuruecknehmen
     let undo = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(move |ev: web_sys::KeyboardEvent| {

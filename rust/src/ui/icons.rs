@@ -35,6 +35,11 @@ pub fn svg(name: &str) -> &'static str {
         "paperclip" => svg!(r#"<path d="M20.5 11.5l-8.4 8.4a5.4 5.4 0 0 1-7.6-7.6l8.4-8.4a3.6 3.6 0 0 1 5.1 5.1l-8.4 8.4a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/>"#),
         "alert-triangle" => svg!(r#"<path d="M10.3 4.3L2.7 17.6a2 2 0 0 0 1.7 2.9h15.2a2 2 0 0 0 1.7-2.9L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/>"#),
         "calendar" => svg!(r#"<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>"#),
+        "image" => svg!(r#"<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="10" r="1.8"/><path d="M21 16l-5-5-9.5 8.5"/>"#),
+        "file" => svg!(r#"<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>"#),
+        "file-text" => svg!(r#"<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 16.5h7"/>"#),
+        "external-link" => svg!(r#"<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>"#),
+        "search" => svg!(r#"<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>"#),
         _ => "",
     }
 }
@@ -50,7 +55,7 @@ mod tests {
     #[test]
     fn known_icons_are_complete_svgs() {
         for n in ["chevron-left", "chevron-right", "chevron-down", "check", "x", "plus", "more-horizontal", "pencil", "trash", "arrow-up",
-            "arrow-down", "undo", "copy", "printer", "tray-in", "paperclip", "alert-triangle", "calendar"]
+            "arrow-down", "undo", "copy", "printer", "tray-in", "paperclip", "alert-triangle", "calendar", "image", "file", "file-text", "external-link", "search"]
         {
             let s = super::svg(n);
             assert!(s.starts_with("<svg ") && s.ends_with("</svg>"), "{}", n);

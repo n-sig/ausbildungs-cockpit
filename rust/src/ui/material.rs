@@ -40,7 +40,7 @@ fn icon(svg: &'static str) -> impl IntoView {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, PartialEq)]
-enum Load {
+pub(crate) enum Load {
     Idle,
     Waiting,
     Ready(String),
@@ -58,7 +58,7 @@ thread_local! {
 }
 
 /// Vorschaubild anfordern. `auto`: von selbst (nicht, wenn es schon einmal nicht ging).
-fn want_thumb(ctx: Ctx, path: String, sha: &str, sig: RwSignal<Load>, auto: bool) {
+pub(crate) fn want_thumb(ctx: Ctx, path: String, sha: &str, sig: RwSignal<Load>, auto: bool) {
     if !matches!(sig.get_untracked(), Load::Idle | Load::Failed) {
         return;
     }
@@ -218,7 +218,8 @@ fn MaterialDialog(key: String, idx: usize, close: Callback<()>) -> impl IntoView
             });
         }
     }
-    on_cleanup(|| QUEUE.with(|q| q.borrow_mut().clear()));
+    // geschlossen: wartende Vorschaubilder der Zeilen laedt pump nicht mehr (ihre Signale sind weg),
+    // die der Anlagen-Kacheln schon
 
     // Esc, Fokusfalle und Fokus-Rueckgabe macht das Fenster (ui::modal). Fokus beim Oeffnen ins
     // Suchfeld, am Handy aufs Fenster (sonst springt die Tastatur auf)

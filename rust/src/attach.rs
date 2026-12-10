@@ -453,12 +453,17 @@ pub fn rewrite(text: &str, week_path: &str, old: &str, new: &str) -> Option<Stri
     crate::md::rewrite_links(text, dir_of(week_path), old, new)
 }
 
+/// Pfade aller Dateien, auf die das Thema verweist (Anlagen und Links im Text), klein geschrieben
+pub fn linked(text: &str, week_path: &str) -> Vec<String> {
+    let dir = dir_of(week_path);
+    link_dests(text).into_iter().filter(|d| !external(d)).filter_map(|d| resolve(dir, d)).map(|p| p.to_lowercase()).collect()
+}
+
 /// Haengt die Datei schon am Thema? Auch von Hand geschriebene Links zaehlen (mit %20, <…>,
 /// anderer Gross-/Kleinschreibung).
 pub fn has(text: &str, path: &str, week_path: &str) -> bool {
-    let dir = dir_of(week_path);
     let lower = path.to_lowercase();
-    link_dests(text).into_iter().any(|d| !external(d) && resolve(dir, d).is_some_and(|p| p == path || p.to_lowercase() == lower))
+    linked(text, week_path).iter().any(|p| *p == lower)
 }
 
 /// Titel, die das Cockpit nur aus dem Kennwort gemacht hat („Foto“, „Sprachnotiz“ …)?
@@ -500,26 +505,13 @@ pub fn att_for(i: &NoteItem, week_path: &str, text: &str) -> Att {
 // Anlagen vom PC
 // ---------------------------------------------------------------------------
 
-fn ext_from_mime(m: &str) -> &'static str {
-    match m {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        "application/pdf" => "pdf",
-        "text/plain" => "txt",
-        "text/markdown" => "md",
-        _ => "bin",
-    }
-}
-
 /// Wohin eine Datei vom PC kommt: (Ordner, Dateiname, Titel der Anlage). Bilder nach
 /// 04_Assets_Screenshots, alles andere nach 03_Betrieb_Notizen, Name `JJJJ-MM-TT_<slug>.<ext>`.
 /// Ein eingefuegtes Bildschirmfoto heisst im Browser nur „image.png“: dann „Screenshot vom …“.
 pub fn upload_target(file_name: &str, mime: &str, day: NaiveDate, text: &str) -> (&'static str, String, String) {
     let (stem, ext) = match file_name.rsplit_once('.') {
         Some((s, e)) if !s.trim().is_empty() && crate::ui::notes::is_ext(e) => (s.trim(), e.to_lowercase()),
-        _ => (file_name.trim(), ext_from_mime(mime).to_string()),
+        _ => (file_name.trim(), crate::ui::notes::ext_from_mime(mime)),
     };
     let image = mime.starts_with("image/") || kind_of(&format!("x.{}", ext)) == Kind::Image;
     let generic = stem.is_empty() || stem.eq_ignore_ascii_case("image") || stem.eq_ignore_ascii_case("bild");

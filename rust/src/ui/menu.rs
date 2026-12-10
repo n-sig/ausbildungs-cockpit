@@ -56,6 +56,9 @@ pub fn MoreMenu(
     /// sichtbarer Text neben dem Symbol (sonst nur „…“)
     #[prop(optional, into)]
     text: Option<String>,
+    /// Symbol im Knopf (sonst „…“)
+    #[prop(optional)]
+    icon: Option<&'static str>,
 ) -> impl IntoView {
     let id = SEQ.with(|s| {
         s.set(s.get() + 1);
@@ -171,7 +174,7 @@ pub fn MoreMenu(
             <button type="button" class=format!("more-btn {}", class) node_ref=btn aria-haspopup="menu"
                 aria-expanded=move || open.get().to_string() aria-controls=id.clone() aria-label=label.clone() title=label
                 on:click=move |_| if open.get_untracked() { close(true) } else { show() }>
-                <Icon name="more-horizontal"/>
+                <Icon name=icon.unwrap_or("more-horizontal")/>
                 {text.map(|t| view! { <span>{t}</span> })}
             </button>
             <Show when=move || open.get()>

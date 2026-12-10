@@ -983,19 +983,67 @@ fn Topic(key: String) -> impl IntoView {
     let title = Memo::new(move |_| ctx.weeks.with(|m| m.get(&kt).map(|s| s.week.topic_title.clone()).unwrap_or_default()));
     let kx = key.clone();
     let text = Memo::new(move |_| ctx.weeks.with(|m| m.get(&kx).map(|s| s.week.topic_text.clone()).unwrap_or_default()));
+    // Das Textfeld zeigt nur den Fliesstext, die Anlagen stehen als Kacheln darunter
+    let body = Memo::new(move |_| crate::attach::body(&text.get()));
     let k1 = key.clone();
     let k2 = key.clone();
-    let chars = move || text.with(|t| t.chars().count());
+    let chars = move || body.with(|t| t.chars().count());
     // waechst mit dem Text (field-sizing, sonst per Skript), nichts wird abgeschnitten
     let area = NodeRef::<html::Textarea>::new();
     Effect::new(move |_| {
-        text.track();
+        body.track();
         if let Some(el) = area.get() {
             request_animation_frame(move || super::widgets::autosize(&el));
         }
     });
+
+    // Dateien auf die Karte ziehen oder ein Bild einfuegen: Anlage
+    let ks = StoredValue::new(key.clone());
+    let over = RwSignal::new(false);
+    let over_timer = StoredValue::new_local(None::<TimeoutHandle>);
+    let page_drag = super::attach::page_drag();
+    let on_dragover = move |ev: web_sys::DragEvent| {
+        if !super::attach::has_files(&ev) {
+            return;
+        }
+        ev.prevent_default();
+        if let Some(d) = ev.data_transfer() {
+            d.set_drop_effect("copy");
+        }
+        super::attach::page_drag_tick();
+        over.set(true);
+        if let Some(h) = over_timer.try_update_value(|t| t.take()).flatten() {
+            h.clear();
+        }
+        let h = set_timeout_with_handle(move || { let _ = over.try_set(false); }, std::time::Duration::from_millis(200)).ok();
+        over_timer.set_value(h);
+    };
+    let on_drop = move |ev: web_sys::DragEvent| {
+        if !super::attach::has_files(&ev) {
+            return;
+        }
+        ev.prevent_default();
+        over.set(false);
+        super::attach::page_drag_end();
+        super::attach::attach_files(ctx, &ks.get_value(), super::attach::dropped_files(&ev));
+    };
+    let on_paste = move |ev: web_sys::ClipboardEvent| {
+        if let Some(f) = super::attach::pasted_image(&ev) {
+            ev.prevent_default();
+            super::attach::attach_files(ctx, &ks.get_value(), vec![f]);
+        }
+    };
+    let pd = page_drag.clone();
+    let pd2 = page_drag.clone();
     view! {
-        <section class="topic" id="topic" aria-labelledby="topic-h">
+        <section class="topic" id="topic" aria-labelledby="topic-h" class:drop-ready=move || page_drag.get() class:drop-over=move || over.get()
+            on:dragover=on_dragover on:drop=on_drop on:paste=on_paste>
+            {move || (pd.get() || over.get()).then(|| view! {
+                <div class="drop-cover" aria-hidden="true">
+                    <Icon name="paperclip"/>
+                    <span>{move || if over.get() { "Loslassen zum Anhängen" } else { "Zum Anhängen hierher ziehen" }}</span>
+                </div>
+            })}
             <div class="topic-in">
             <div class="topic-side">
                 <h3 id="topic-h">"Thema der Woche"</h3>
@@ -1008,14 +1056,37 @@ fn Topic(key: String) -> impl IntoView {
                     on:input=move |ev| { let v = event_target_value(&ev); ctx.edit_week(&k1, |w| w.topic_title = v); }/>
                 <textarea class="topic-text" rows="9" node_ref=area aria-label="Bericht zum Thema"
                     placeholder="Beschreib in eigenen Worten: Ausgangslage, was du gemacht hast, was du gelernt hast. Stichpunkte reichen."
-                    prop:value=move || text.get()
+                    prop:value=move || body.get()
                     on:input=move |ev| {
                         let v = event_target_value(&ev);
-                        ctx.edit_week(&k2, |w| w.topic_text = v);
+                        // die Anlagen bleiben, wie sie sind
+                        ctx.edit_week(&k2, |w| w.topic_text = crate::attach::set_body(&w.topic_text, &v));
+                        // eine getippte Zeile „- Anlage: [Titel](Ziel)“ wird zur Kachel und verschwindet
+                        // aus dem Feld (sonst stuende sie doppelt da und liesse sich nicht wegloeschen)
+                        let b = body.get_untracked();
+                        if b != v {
+                            if let Some(el) = area.get_untracked() {
+                                el.set_value(&b);
+                            }
+                        }
                     }></textarea>
+                <super::attach::TopicAtts key=key.clone() text=text/>
             </div>
             </div>
         </section>
+        // Datei wird weiter oben gezogen: Hinweis unten am Fenster; darueber gezogen springt die
+        // Seite zum Thema
+        {move || (pd2.get() && !over.get()).then(|| view! {
+            <div class="drop-hint" on:dragover=move |ev: web_sys::DragEvent| {
+                ev.prevent_default();
+                if let Some(t) = crate::util::document().get_element_by_id("topic") {
+                    t.scroll_into_view();
+                }
+            }>
+                <Icon name="arrow-down"/>
+                <span>"Zum Anhängen auf „Thema der Woche“ ziehen"</span>
+            </div>
+        })}
     }
 }
 

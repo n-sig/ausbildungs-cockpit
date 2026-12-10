@@ -181,6 +181,56 @@ pub fn search(items: &[NoteItem], day: NaiveDate, query: &str, extra: &HashMap<S
 }
 
 // ---------------------------------------------------------------------------
+// Fenster „Anlage aus Notizen“
+// ---------------------------------------------------------------------------
+
+/// Filter im Fenster „Anlage aus Notizen“
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Only {
+    All,
+    Images,
+    Pdf,
+    Notes,
+}
+
+impl Only {
+    pub const ALL: [(Only, &'static str); 4] = [(Only::All, "Alle"), (Only::Images, "Bilder"), (Only::Pdf, "PDF"), (Only::Notes, "Notizen")];
+
+    pub fn keeps(self, i: &NoteItem) -> bool {
+        match self {
+            Only::All => true,
+            Only::Images => i.kind == Kind::Image,
+            Only::Pdf => i.kind == Kind::Pdf,
+            Only::Notes => i.kind == Kind::Text,
+        }
+    }
+}
+
+/// Neueste zuerst (Datum und Uhrzeit aus dem Namen), ohne Datum ans Ende
+fn newest_first(a: &NoteItem, b: &NoteItem) -> Ordering {
+    (b.date, b.time).cmp(&(a.date, a.time)).then_with(|| a.path.cmp(&b.path))
+}
+
+/// Listen fuer „Anlage aus Notizen“. Ohne Suche: erst die Dateien mit einem Datum in der Woche
+/// (`monday` bis Sonntag), dann alle uebrigen, jeweils neueste zuerst. Mit Suche die Treffer,
+/// die der Woche naechsten zuerst. Zurueck: (aus der Woche, uebrige bzw. Treffer, Zahl aller
+/// uebrigen bzw. Treffer); gekuerzt wird nur die zweite Liste.
+pub fn picker(items: &[NoteItem], monday: NaiveDate, query: &str, only: Only, max: usize) -> (Vec<NoteItem>, Vec<NoteItem>, usize) {
+    let kept: Vec<NoteItem> = items.iter().filter(|i| only.keeps(i)).cloned().collect();
+    if has_words(query) {
+        let (hits, total) = search(&kept, monday + chrono::Duration::days(3), query, &HashMap::new(), max);
+        return (vec![], hits, total);
+    }
+    let sunday = monday + chrono::Duration::days(6);
+    let (mut week, mut rest): (Vec<NoteItem>, Vec<NoteItem>) = kept.into_iter().partition(|i| i.date.is_some_and(|d| d >= monday && d <= sunday));
+    week.sort_by(newest_first);
+    rest.sort_by(newest_first);
+    let total = rest.len();
+    rest.truncate(max);
+    (week, rest, total)
+}
+
+// ---------------------------------------------------------------------------
 // Texte fuer die Anzeige
 // ---------------------------------------------------------------------------
 
@@ -505,6 +555,34 @@ mod tests {
         assert_eq!(entry_text(&foto, Some("  ")), "");
         assert_eq!(entry_text(&foto, Some("Elko getauscht")), "Elko getauscht");
         assert_eq!(entry_text(&item("03_Betrieb_Notizen/2026-12-11_0930_VLAN einrichten.md"), None), "VLAN einrichten");
+    }
+
+    #[test]
+    fn auswahl_fuer_anlagen() {
+        let files = [
+            "04_Assets_Screenshots/img_2026-12-09_101500_a1b2.jpg",
+            "03_Betrieb_Notizen/2026-12-10_Übergabeprotokoll.pdf",
+            "03_Betrieb_Notizen/2026-12-10_1430_Checkliste.md",
+            "02_Berufsschule/2026-12-02_Subnetting.md",
+            "02_Berufsschule/Netzplan.svg",
+            "03_Betrieb_Notizen/2026-11-26_Wartung.pdf",
+            "01_Berichtsheft/Ausbildungsjahr_1/KW50_2026.md",
+        ];
+        let entries: Vec<FileEntry> = files.iter().map(|p| fe(p)).collect();
+        let all = items(&entries);
+        let names = |v: &[NoteItem]| v.iter().map(|i| i.path.rsplit('/').next().unwrap().to_string()).collect::<Vec<_>>();
+        let (week, rest, total) = picker(&all, d("2026-12-07"), "", Only::All, 10);
+        assert_eq!(names(&week), ["2026-12-10_1430_Checkliste.md", "2026-12-10_Übergabeprotokoll.pdf", "img_2026-12-09_101500_a1b2.jpg"]);
+        assert_eq!(names(&rest), ["2026-12-02_Subnetting.md", "2026-11-26_Wartung.pdf", "Netzplan.svg"]);
+        assert_eq!(total, 3);
+        // Filter und Kuerzen
+        let (week, rest, total) = picker(&all, d("2026-12-07"), "", Only::Pdf, 1);
+        assert_eq!((names(&week), names(&rest), total), (vec!["2026-12-10_Übergabeprotokoll.pdf".to_string()], vec!["2026-11-26_Wartung.pdf".to_string()], 1));
+        assert_eq!(picker(&all, d("2026-12-07"), "", Only::Images, 10).1.len(), 1, "Netzplan.svg ist ein Bild");
+        assert_eq!(picker(&all, d("2026-12-07"), "", Only::Notes, 10).0.len(), 1);
+        // Suche: eine Liste, Umlaute egal
+        let (week, hits, total) = picker(&all, d("2026-12-07"), "uebergabe", Only::All, 10);
+        assert_eq!((week.len(), names(&hits), total), (0, vec!["2026-12-10_Übergabeprotokoll.pdf".to_string()], 1));
     }
 
     #[test]
