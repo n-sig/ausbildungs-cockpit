@@ -195,6 +195,19 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .more-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 .more-btn.icon-only { width: 36px; padding: 0; }
 .more-btn .ico { font-size: 18px; }
+/* Menue hinter einem Knopf (ui::menu): unter dem Knopf, rechtsbuendig, bei wenig Platz darueber */
+.menu { position: absolute; z-index: 45; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 2px; min-width: 200px;
+  max-width: min(320px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--elevated);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .18); }
+.menu.up { top: auto; bottom: calc(100% + 6px); }
+.menu-h { padding: 8px 10px 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); font-size: 14px; text-align: left; white-space: nowrap; cursor: pointer; }
+.menu-item .ico { flex: none; font-size: 18px; color: var(--muted); }
+.menu-item:hover, .menu-item:focus-visible { background: var(--hover); }
+.menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.menu-item.danger, .menu-item.danger .ico { color: var(--bad); }
+@media (pointer: coarse) { .menu-item { min-height: 44px; } }
 .wk-row3 { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 16px; align-items: start; }
 .wk-sum { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; line-height: 20px; }
 .wk-sum strong { font-size: 15px; font-weight: 600; }
