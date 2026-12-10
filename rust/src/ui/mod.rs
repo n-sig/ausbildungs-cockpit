@@ -109,7 +109,7 @@ fn install_global_handlers(ctx: Ctx) {
             return;
         }
         // Offenes Fenster (Import, Einstellungen, Material): das entscheidet selbst
-        if crate::util::document().query_selector("dialog[open], .modal").ok().flatten().is_some() {
+        if crate::util::document().query_selector("dialog[open]").ok().flatten().is_some() {
             return;
         }
         // In Eingabefeldern entscheidet das Feld selbst (Notiz-Editor)

@@ -1,8 +1,12 @@
 //! Woche aus Copilot uebernehmen: Prompt kopieren, Antwort einfuegen oder Datei
 //! waehlen, Vorschau pruefen, uebernehmen. Uebernommen wird immer als Entwurf.
+//!
+//! Das Fenster (ui::modal) hat einen festen Kopf und Fuss, nur die Mitte scrollt. Ab 960 px
+//! stehen Schritte und Vorschau nebeneinander. Strg+Enter loest die Hauptaktion aus.
 
 use crate::import::{self, Mode, Parsed, PromptInfo};
 use crate::state::*;
+use crate::ui::modal::{Modal, ModalHead};
 use crate::util::*;
 use crate::week::*;
 use leptos::html;
@@ -11,10 +15,33 @@ use leptos::task::spawn_local;
 
 const MAX_FILE: f64 = 5_000_000.0;
 
+const ICON_CHECK: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>"#;
+const ICON_ALERT: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>"#;
+
+fn icon(svg: &'static str) -> impl IntoView {
+    view! { <span class="ico" aria-hidden="true" inner_html=svg></span> }
+}
+
+/// Was der Fuss gerade zeigt
+#[derive(Clone, Copy, PartialEq)]
+enum Foot {
+    /// noch kein lesbarer Text
+    Empty,
+    /// Text gehoert zu einer anderen Woche
+    Other((i32, u32)),
+    /// Woche wird noch geladen
+    Loading,
+    /// leere Woche: nur "Übernehmen"
+    Take,
+    /// Woche hat schon Inhalt: "Ergänzen" und "Ersetzen …"
+    Merge,
+}
+
 #[component]
 pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoView {
     let ctx = ctx();
     let close = move || open.set(false);
+    let on_close = Callback::new(move |_: ()| close());
     let key = Memo::new(move |_| {
         let (y, k) = ctx.sel.get();
         week_key(y, k)
@@ -45,10 +72,31 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             (p, target)
         }))
     });
+    let foot_state = Memo::new(move |_| match parsed.get() {
+        None | Some(Err(_)) => Foot::Empty,
+        Some(Ok((_, target))) if target != ctx.sel.get() => Foot::Other(target),
+        Some(Ok(_)) => match week.get() {
+            None => Foot::Loading,
+            Some(w) if w.is_blank() => Foot::Take,
+            Some(_) => Foot::Merge,
+        },
+    });
+    // Ersetzen fragt im Fuss nach, nicht im grauen Browserfenster
+    let confirm_replace = RwSignal::new(false);
+    Effect::new(move |_| {
+        parsed.track();
+        key.track();
+        confirm_replace.set(false);
+    });
 
+    // Prompt kopieren: Rueckmeldung im Fenster, auch wenn der Browser das Kopieren ablehnt
+    let copied = RwSignal::new(None::<bool>);
     let copy_prompt = move |_| {
-        copy_text(&prompt.get_untracked());
-        ctx.toast("success", "Prompt kopiert. Jetzt im Copilot deines Betriebs einfügen, am besten in einem neuen Chat.");
+        let p = prompt.get_untracked();
+        spawn_local(async move {
+            let ok = copy_text_checked(&p).await;
+            let _ = copied.try_set(Some(ok));
+        });
     };
 
     let apply = move |mode: Mode| {
@@ -57,31 +105,12 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             return;
         }
         let Some(w) = week.get_untracked() else { return };
-        if mode == Mode::Ersetzen {
-            let hit = import::replaced_days(&w, &p);
-            let topic = import::topic_replaced(&w, &p);
-            let mut what = vec![];
-            if !hit.is_empty() {
-                let names: Vec<&str> = hit.iter().map(|i| DAY_NAMES[*i]).collect();
-                let list = match names.split_last() {
-                    Some((last, rest)) if !rest.is_empty() => format!("{} und {}", rest.join(", "), last),
-                    _ => names.join(""),
-                };
-                what.push(format!("die vorhandenen Einträge am {}", list));
-            }
-            if topic {
-                what.push("dein Thema der Woche".to_string());
-            }
-            if !what.is_empty() && !confirm(&format!("Ersetzen überschreibt {} mit dem Import.\n\nFortfahren?", what.join(" und "))) {
-                return;
-            }
-        }
         let before: usize = w.days.iter().map(|d| d.entries.len()).sum();
         let after = import::apply(&w, &p, mode, new_id);
         if import::changes_nothing(&w, &after) {
             // nichts Neues: die Woche bleibt, auch ihr Status
             text.set(String::new());
-            open.set(false);
+            close();
             ctx.toast("info", "Nichts Neues gefunden, die Woche bleibt, wie sie ist.");
             return;
         }
@@ -89,7 +118,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         let n = if mode == Mode::Ergaenzen { now.saturating_sub(before) } else { p.entry_count() };
         ctx.edit_week(&key.get_untracked(), move |wk| *wk = after);
         text.set(String::new());
-        open.set(false);
+        close();
         ctx.toast(
             "success",
             format!(
@@ -100,37 +129,70 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             ),
         );
     };
+    // "Ersetzen …": ersetzt es etwas, erst nachfragen
+    let back_btn = NodeRef::<html::Button>::new();
+    let replace_btn = NodeRef::<html::Button>::new();
+    let ask_replace = move || {
+        let (Some(Ok((p, _))), Some(w)) = (parsed.get_untracked(), week.get_untracked()) else { return };
+        if import::replaced_days(&w, &p).is_empty() && !import::topic_replaced(&w, &p) {
+            apply(Mode::Ersetzen);
+            return;
+        }
+        confirm_replace.set(true);
+        request_animation_frame(move || {
+            if let Some(b) = back_btn.try_get_untracked().flatten() {
+                let _ = b.focus();
+            }
+        });
+    };
+    let cancel_replace = move || {
+        confirm_replace.set(false);
+        request_animation_frame(move || {
+            if let Some(b) = replace_btn.try_get_untracked().flatten() {
+                let _ = b.focus();
+            }
+        });
+    };
+    let go_to = move |(y, k): (i32, u32)| ctx.select_week(y, k);
+    // Hauptaktion (Strg+Enter): nie das Ersetzen
+    let primary = move || match foot_state.get_untracked() {
+        Foot::Take => apply(Mode::Ersetzen),
+        Foot::Merge if !confirm_replace.get_untracked() => apply(Mode::Ergaenzen),
+        Foot::Other(t) => go_to(t),
+        _ => {}
+    };
 
-    let dialog = NodeRef::<html::Div>::new();
-    // Nach dem Einfuegen die Vorschau ins Bild holen: sie entsteht sonst unterhalb
-    // des sichtbaren Bereichs, und man sieht keine Reaktion
+    let body = NodeRef::<html::Div>::new();
+    // Nach dem Einfuegen die Vorschau ins Bild holen: unter 960 px steht sie unter dem Textfeld
     let show_preview = move || {
         request_animation_frame(move || {
-            let Some(d) = dialog.get_untracked() else { return };
+            let Some(d) = body.try_get_untracked().flatten() else { return };
             let (found, block) = match d.query_selector(".imp-preview").ok().flatten() {
                 Some(el) => (Some(el), web_sys::ScrollLogicalPosition::Start),
                 None => (d.query_selector(".imp-err").ok().flatten(), web_sys::ScrollLogicalPosition::Nearest),
             };
-            if let Some(el) = found {
-                // weich nur, wenn das System Bewegung nicht reduziert haben will
-                let calm = crate::util::window()
-                    .match_media("(prefers-reduced-motion: reduce)")
-                    .ok()
-                    .flatten()
-                    .is_some_and(|m| m.matches());
-                let opts = web_sys::ScrollIntoViewOptions::new();
-                opts.set_behavior(if calm { web_sys::ScrollBehavior::Auto } else { web_sys::ScrollBehavior::Smooth });
-                opts.set_block(block);
-                el.scroll_into_view_with_scroll_into_view_options(&opts);
+            let Some(el) = found else { return };
+            // nur, wenn sie nicht schon zu sehen ist (nebeneinander steht sie oben)
+            let (r, b) = (el.get_bounding_client_rect(), d.get_bounding_client_rect());
+            if r.top() >= b.top() && r.top() < b.bottom() - 80.0 {
+                return;
             }
+            // weich nur, wenn das System Bewegung nicht reduziert haben will
+            let calm = crate::util::window().match_media("(prefers-reduced-motion: reduce)").ok().flatten().is_some_and(|m| m.matches());
+            let opts = web_sys::ScrollIntoViewOptions::new();
+            opts.set_behavior(if calm { web_sys::ScrollBehavior::Auto } else { web_sys::ScrollBehavior::Smooth });
+            opts.set_block(block);
+            el.scroll_into_view_with_scroll_into_view_options(&opts);
         });
     };
     // Einfuegen im Textfeld: nur zur Vorschau springen, wenn sie dadurch erst entsteht.
     // Wer im Text korrigiert oder eine weitere Antwort anhaengt, behaelt das Feld im Bild.
-    let has_preview = move || dialog.get_untracked().and_then(|d| d.query_selector(".imp-preview").ok().flatten()).is_some();
+    let has_preview = move || body.try_get_untracked().flatten().and_then(|d| d.query_selector(".imp-preview").ok().flatten()).is_some();
 
     let file_input = NodeRef::<html::Input>::new();
     let drag = RwSignal::new(false);
+    // Hinweis unter dem Textfeld (z. B. dieselbe Antwort noch einmal eingefuegt)
+    let field_msg = RwSignal::new(None::<&'static str>);
     let load_file = move |file: web_sys::File| {
         let name = file.name();
         if file.size() > MAX_FILE {
@@ -160,46 +222,59 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             } else {
                 import::decode_text(&bytes)
             };
-            text.set(content);
+            let _ = text.try_set(content);
             show_preview();
         });
     };
 
-    let go_to = move |(y, k): (i32, u32)| ctx.select_week(y, k);
-
-    // Escape schliesst, egal wo der Fokus ist; das Fenster bekommt beim Oeffnen den Fokus
-    let esc = window_event_listener(leptos::ev::keydown, move |ev| {
-        if ev.key() == "Escape" {
-            close();
+    // Strg+Enter: Hauptaktion. Einfuegen und Ziehen: im ganzen Fenster (auch auf dem
+    // abgedunkelten Rand), sonst oeffnet der Browser eine gezogene Datei und das Cockpit ist weg.
+    let keys = window_event_listener(leptos::ev::keydown, move |ev| {
+        if ev.key() == "Enter" && (ev.ctrl_key() || ev.meta_key()) && !ev.is_composing() && !ev.repeat() {
+            ev.prevent_default();
+            primary();
         }
     });
-    on_cleanup(move || esc.remove());
-    Effect::new(move |_| {
-        if let Some(d) = dialog.get() {
-            let _ = d.focus();
-        }
-    });
-
-    // Einfuegen ausserhalb des Textfelds: Text uebernehmen statt Screenshot hochladen
-    let on_paste = move |ev: web_sys::ClipboardEvent| {
-        if in_field(ev.target()) {
-            // der Browser fuegt selbst ein
+    let paste = window_event_listener(leptos::ev::paste, move |ev: web_sys::ClipboardEvent| {
+        let t = ev.clipboard_data().and_then(|d| d.get_data("text/plain").ok()).unwrap_or_default();
+        if let Some(ta) = imp_field(ev.target()) {
+            // dieselbe Antwort noch einmal: das Feld bleibt, wie es ist
+            let collapsed = matches!((ta.selection_start(), ta.selection_end()), (Ok(Some(a)), Ok(Some(b))) if a == b);
+            let clip = t.trim();
+            if collapsed && clip.chars().count() > 20 && text.with_untracked(|x| x.replace("\r\n", "\n").contains(&clip.replace("\r\n", "\n"))) {
+                ev.prevent_default();
+                field_msg.set(Some("Diese Antwort steht schon im Feld."));
+                return;
+            }
+            // sonst fuegt der Browser selbst ein
+            field_msg.set(None);
             if !has_preview() {
                 show_preview();
             }
             return;
         }
+        if in_field(ev.target()) {
+            return;
+        }
         ev.prevent_default();
-        let t = ev.clipboard_data().and_then(|d| d.get_data("text/plain").ok()).unwrap_or_default();
         if t.trim().is_empty() {
             ctx.toast("warn", "Hier geht nur Text, eine Text- oder Word-Datei. Bilder kannst du unter Notizen einfügen.");
         } else {
+            field_msg.set(None);
             text.set(t);
             show_preview();
         }
-    };
-    // Datei irgendwo im Fenster ablegen (sonst oeffnet der Browser sie und das Cockpit ist weg)
-    let on_drop = move |ev: web_sys::DragEvent| {
+    });
+    let dragover = window_event_listener(leptos::ev::dragover, move |ev: web_sys::DragEvent| {
+        // Text ueber dem Textfeld: der Browser fuegt ihn selbst ein
+        if in_field(ev.target()) && !has_files(&ev) {
+            return;
+        }
+        ev.prevent_default();
+        drag.set(true);
+    });
+    let dragleave = window_event_listener(leptos::ev::dragleave, move |_| drag.set(false));
+    let drop = window_event_listener(leptos::ev::drop, move |ev: web_sys::DragEvent| {
         drag.set(false);
         let dt = ev.data_transfer();
         if let Some(f) = dt.as_ref().and_then(|d| d.files()).and_then(|f| f.get(0)) {
@@ -219,90 +294,197 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             text.set(t);
             show_preview();
         }
-    };
+    });
+    on_cleanup(move || {
+        keys.remove();
+        paste.remove();
+        dragover.remove();
+        dragleave.remove();
+        drop.remove();
+    });
+
+    let sub = Signal::derive(move || {
+        let (y, k) = ctx.sel.get();
+        format!("aus Copilot oder einer Datei · KW {} · {}", k, range_label(y, k))
+    });
 
     view! {
-        <div class="modal-back" on:click=move |_| close()
-            on:dragover=move |ev: web_sys::DragEvent| {
-                // Text ueber dem Textfeld: der Browser fuegt ihn selbst ein
-                if in_field(ev.target()) && !has_files(&ev) {
-                    return;
-                }
-                ev.prevent_default();
-                drag.set(true);
-            }
-            on:dragleave=move |_| drag.set(false)
-            on:drop=on_drop>
-            <div class="modal imp" role="dialog" aria-modal="true" aria-label="Woche aus Copilot übernehmen" tabindex="-1" node_ref=dialog
-                on:click=|ev| ev.stop_propagation()
-                on:paste=on_paste>
-                <header class="modal-head">
-                    <h2>"Woche aus Copilot übernehmen"</h2>
-                    <button class="icon-btn" aria-label="Schließen" on:click=move |_| close()>"×"</button>
-                </header>
+        <Modal class="imp" labelledby="imp-title" on_close=on_close>
+            <ModalHead id="imp-title" title="Woche importieren" sub=sub on_close=on_close/>
+            <div class="dlg-body imp-body" node_ref=body>
+                <div class="imp-cols">
+                    <div class="imp-steps">
+                        <section class="imp-step">
+                            <h3><span class="imp-num" aria-hidden="true">"1"</span>"Copilot-Prompt"</h3>
+                            <div class="imp-row">
+                                // erster Schritt: der Knopf hat beim Oeffnen den Fokus, Enter kopiert
+                                <button class="btn primary big imp-copy" type="button" autofocus=true on:click=copy_prompt
+                                    title="Prompt für diese Woche kopieren und in Copilot Chat einfügen">"Copilot-Prompt kopieren"</button>
+                                <span class="muted small">{move || format!("{} Zeichen", prompt.with(|p| p.chars().count()))}</span>
+                            </div>
+                            <p class="imp-status" role="status">
+                                {move || match copied.get() {
+                                    Some(true) => view! {
+                                        <span class="imp-ok">{icon(ICON_CHECK)}"Kopiert. Füg ihn in Copilot Chat ein (App, Browser oder links in Teams), am besten in einem neuen Chat."</span>
+                                    }.into_any(),
+                                    Some(false) => view! {
+                                        <span class="imp-fail">{icon(ICON_ALERT)}"Kopieren ging nicht. Öffne „Prompt ansehen“ und kopier den Text von Hand."</span>
+                                    }.into_any(),
+                                    None => ().into_any(),
+                                }}
+                            </p>
+                            <p class="small muted">
+                                {move || { let (y, k) = ctx.sel.get(); format!("Der Prompt gilt für KW {} ({}). ", k, range_label(y, k)) }}
+                                "Copilot sucht damit in Outlook (Mails, Kalender), Teams (Chats, Kanäle, Besprechungen), OneDrive, SharePoint und Planner, was du in der Woche gemacht hast, und schreibt die Woche im Format fürs Cockpit. Füg ihn in Copilot Chat ein (App, Browser oder links in Teams), nicht in den Copilot eines einzelnen Chats."
+                            </p>
+                            <details class="imp-more">
+                                <summary>"Prompt ansehen"</summary>
+                                <pre class="imp-prompt">{move || prompt.get()}</pre>
+                            </details>
+                            <details class="imp-more">
+                                <summary>"Copilot findet nichts?"</summary>
+                                <ul class="small">
+                                    <li>"Schau in Copilot unter deinem Namen: Steht dort „Premium“, kann Copilot Kalender, Mails und Teams lesen, solange der Schalter „Work IQ“ an ist."</li>
+                                    <li>"Bei „Basic“ sieht Copilot deine Arbeitsdaten nicht. Dann nimm Copilot in Outlook (im Web oder im neuen Outlook; kennt Postfach und Kalender, Teams-Chats meist nicht) oder schreib am Ende des Prompts unter „Meine Stichpunkte“, was du an jedem Tag gemacht hast."</li>
+                                    <li>"Antwortet Copilot mit „RÜCKFRAGE“, sieht er deine Daten nicht. Schreib ihm im selben Chat deine Stichpunkte je Tag und füg dann seine neue Antwort hier ein."</li>
+                                    <li>"Fehlt etwas (siehe „Quellen“ und „Offene Fragen“ über dem Codeblock), frag im selben Chat nach, z. B. „Such noch in meinen Teams-Chats vom Mittwoch und gib die ganze Woche neu aus“. Füg danach die neue Antwort ein; das Cockpit nimmt die letzte vollständige Fassung."</li>
+                                    <li>"Arbeiten ohne Spur in Mails oder Kalender (Serverraum, Hardware, Konsole) kennt Copilot nicht. Die gehören in deine Stichpunkte."</li>
+                                    <li>"Fang jede Woche einen neuen Chat an. Ob du Copilot dafür nutzen darfst, klärst du am besten kurz mit deiner Ausbilderin oder deinem Ausbilder."</li>
+                                </ul>
+                            </details>
+                        </section>
 
-                <section>
-                    <h3>"1. Prompt kopieren"</h3>
-                    <p class="small muted">
-                        {move || { let (y, k) = ctx.sel.get(); format!("Der Prompt gilt für KW {} ({}). ", k, range_label(y, k)) }}
-                        "Copilot sucht damit in Kalender, Mails und Teams, was du in der Woche gemacht hast, und schreibt die Einträge in einem festen Format."
-                    </p>
-                    <div class="imp-row">
-                        <button class="btn primary" on:click=copy_prompt>"Prompt kopieren"</button>
-                        <span class="muted small">{move || format!("{} Zeichen", prompt.with(|p| p.chars().count()))}</span>
+                        <section class="imp-step">
+                            <h3><span class="imp-num" aria-hidden="true">"2"</span><label for="imp-text">"Antwort einfügen"</label></h3>
+                            <textarea id="imp-text" class="imp-text" class:dragging=move || drag.get() rows="8" spellcheck="false"
+                                aria-describedby="imp-field-msg"
+                                placeholder="Antwort von Copilot hier einfügen – am einfachsten mit dem Kopieren-Knopf an ihrem Codeblock. Der ganze Chat geht auch."
+                                prop:value=move || text.get()
+                                on:input=move |ev| { field_msg.set(None); text.set(event_target_value(&ev)); }></textarea>
+                            <p id="imp-field-msg" class="imp-field-msg" role="status">{move || field_msg.get()}</p>
+                            <div class="imp-row">
+                                <button class="btn small" type="button" on:click=move |_| { if let Some(i) = file_input.get() { i.click(); } }>"Datei wählen"</button>
+                                <span class="muted small">"Text (.txt, .md) oder Word (.docx), auch per Ziehen"</span>
+                                <Show when=move || !text.with(|t| t.is_empty())>
+                                    <button class="btn small" type="button" on:click=move |_| { field_msg.set(None); text.set(String::new()); }>"Leeren"</button>
+                                </Show>
+                                <input type="file" accept=".txt,.md,.text,.docx,text/plain" node_ref=file_input style="display:none" tabindex="-1"
+                                    on:change=move |ev| {
+                                        let input: web_sys::HtmlInputElement = event_target(&ev);
+                                        if let Some(f) = input.files().and_then(|f| f.get(0)) { load_file(f); }
+                                        input.set_value("");
+                                    }/>
+                            </div>
+                        </section>
                     </div>
-                    <details class="imp-more">
-                        <summary>"Prompt ansehen"</summary>
-                        <pre class="imp-prompt">{move || prompt.get()}</pre>
-                    </details>
-                    <details class="imp-more">
-                        <summary>"Copilot findet nichts?"</summary>
-                        <ul class="small">
-                            <li>"Schau in Copilot unter deinem Namen: Steht dort „Premium“, kann Copilot Kalender, Mails und Teams lesen, solange der Schalter „Work IQ“ an ist."</li>
-                            <li>"Bei „Basic“ sieht Copilot deine Arbeitsdaten nicht. Dann nimm Copilot in Outlook (im Web oder im neuen Outlook; kennt Postfach und Kalender, Teams-Chats meist nicht) oder schreib am Ende des Prompts unter „Meine Stichpunkte“, was du an jedem Tag gemacht hast."</li>
-                            <li>"Arbeiten ohne Spur in Mails oder Kalender (Serverraum, Hardware, Konsole) kennt Copilot nicht. Die gehören in deine Stichpunkte."</li>
-                            <li>"Fang jede Woche einen neuen Chat an. Ob du Copilot dafür nutzen darfst, klärst du am besten kurz mit deiner Ausbilderin oder deinem Ausbilder."</li>
-                        </ul>
-                    </details>
-                </section>
 
-                <section>
-                    <h3>"2. Antwort einfügen"</h3>
-                    <textarea class="imp-text" class:dragging=move || drag.get() rows="8" spellcheck="false"
-                        placeholder="Antwort von Copilot hier einfügen – am einfachsten mit dem Kopieren-Knopf an ihrem Codeblock. Der ganze Chat geht auch."
-                        prop:value=move || text.get()
-                        on:input=move |ev| text.set(event_target_value(&ev))></textarea>
-                    <div class="imp-row">
-                        <button class="btn small" on:click=move |_| { if let Some(i) = file_input.get() { i.click(); } }>"Datei wählen"</button>
-                        <span class="muted small">"Text (.txt, .md) oder Word (.docx), auch per Ziehen"</span>
-                        <Show when=move || !text.with(|t| t.is_empty())>
-                            <button class="btn small" on:click=move |_| text.set(String::new())>"Leeren"</button>
-                        </Show>
-                        <input type="file" accept=".txt,.md,.text,.docx,text/plain" node_ref=file_input style="display:none"
-                            on:change=move |ev| {
-                                let input: web_sys::HtmlInputElement = event_target(&ev);
-                                if let Some(f) = input.files().and_then(|f| f.get(0)) { load_file(f); }
-                                input.set_value("");
-                            }/>
+                    <div class="imp-result">
+                        {move || match parsed.get() {
+                            None => view! {
+                                <p class="imp-wait muted">"Hier erscheint die Vorschau, sobald eine Antwort im Feld steht."</p>
+                            }.into_any(),
+                            Some(Err(e)) => view! { <section><p class="imp-err" role="alert">{e}</p></section> }.into_any(),
+                            Some(Ok((p, target))) => {
+                                let sel = ctx.sel.get();
+                                let w = week.get();
+                                preview(p, target, sel, w, text).into_any()
+                            }
+                        }}
                     </div>
-                </section>
-
-                {move || parsed.get().map(|r| match r {
-                    Err(e) => view! { <section><p class="imp-err">{e}</p></section> }.into_any(),
-                    Ok((p, target)) => {
-                        let sel = ctx.sel.get();
-                        let w = week.get();
-                        preview(p, target, sel, w, go_to).into_any()
-                    }
-                })}
-                // direkt im Dialog statt in der Vorschau: so klebt die Leiste im ganzen
-                // Dialog unten, auch wenn man oben bei Schritt 1 oder 2 ist
-                {move || parsed.with(|r| match r { Some(Ok((_, target))) => Some(*target), _ => None }).map(|target| {
-                    let w = week.get();
-                    actions(target != ctx.sel.get(), w.map(|w| !w.is_blank()), apply, close)
-                })}
+                </div>
             </div>
-        </div>
+            <footer class="dlg-foot imp-foot" class:warn=move || confirm_replace.get()>
+                {move || {
+                    let state = foot_state.get();
+                    let info = foot_info(state, parsed, week, confirm_replace.get());
+                    view! {
+                        <p class="imp-sum">{info}</p>
+                        <div class="imp-actions">
+                            {match (state, confirm_replace.get()) {
+                                (_, true) => view! {
+                                    <button class="btn ghost" type="button" node_ref=back_btn on:click=move |_| cancel_replace()>"Zurück"</button>
+                                    <button class="btn danger-solid" type="button" on:click=move |_| apply(Mode::Ersetzen)>"Ersetzen"</button>
+                                }.into_any(),
+                                (Foot::Merge, false) => view! {
+                                    <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
+                                    <button class="btn" type="button" node_ref=replace_btn on:click=move |_| ask_replace()
+                                        title="Tage aus dem Import austauschen">"Ersetzen …"</button>
+                                    <button class="btn primary" type="button" on:click=move |_| apply(Mode::Ergaenzen)
+                                        title="Vorhandenes behalten, Neues dazunehmen (Strg+Enter)">"Ergänzen"</button>
+                                }.into_any(),
+                                (Foot::Take, _) => view! {
+                                    <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
+                                    <button class="btn primary" type="button" on:click=move |_| apply(Mode::Ersetzen)
+                                        title="In die leere Woche übernehmen (Strg+Enter)">"Übernehmen"</button>
+                                }.into_any(),
+                                (Foot::Other(t), _) => view! {
+                                    <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
+                                    <button class="btn primary" type="button" on:click=move |_| go_to(t)>{format!("Zu KW {} wechseln", t.1)}</button>
+                                }.into_any(),
+                                (Foot::Empty | Foot::Loading, _) => view! {
+                                    <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
+                                    <button class="btn primary" type="button" disabled=true>"Übernehmen"</button>
+                                }.into_any(),
+                            }}
+                        </div>
+                    }
+                }}
+            </footer>
+        </Modal>
+    }
+}
+
+/// Text links im Fuss: was der Klick bewirkt
+fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), String>>>, week: Memo<Option<Week>>, replace: bool) -> String {
+    let days = |v: &[usize]| {
+        let names: Vec<&str> = v.iter().map(|i| DAY_NAMES[*i]).collect();
+        match names.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} und {}", rest.join(", "), last),
+            _ => names.join(""),
+        }
+    };
+    let entries = |n: usize| if n == 1 { "1 Eintrag".to_string() } else { format!("{} Einträge", n) };
+    match state {
+        Foot::Empty => match parsed.with(|p| p.as_ref().map(|r| r.is_err())) {
+            Some(true) => "Nichts zu übernehmen.".into(),
+            _ => "Erst Antwort einfügen.".into(),
+        },
+        Foot::Other((y, k)) => format!("Der Text gehört zu KW {}/{}.", k, y),
+        Foot::Loading => "Woche wird geladen …".into(),
+        Foot::Take | Foot::Merge => {
+            let (Some(Ok((p, _))), Some(w)) = (parsed.get(), week.get()) else { return String::new() };
+            if replace {
+                let hit = import::replaced_days(&w, &p);
+                let mut what = vec![];
+                if !hit.is_empty() {
+                    what.push(format!("die Einträge am {}", days(&hit)));
+                }
+                if import::topic_replaced(&w, &p) {
+                    what.push("dein Thema der Woche".to_string());
+                }
+                return format!("Ersetzt {}. Rückgängig geht danach nur von Hand.", what.join(" und "));
+            }
+            let mode = if state == Foot::Take { Mode::Ersetzen } else { Mode::Ergaenzen };
+            let after = import::apply(&w, &p, mode, String::new);
+            let count = |w: &Week| w.days.iter().map(|d| d.entries.len()).sum::<usize>();
+            let topic = (w.topic_title.trim().is_empty() && after.topic_title != w.topic_title) || (w.topic_text.trim().is_empty() && after.topic_text != w.topic_text);
+            let hours = format!("danach {} von {} h", fmt_h(after.total()), fmt_h(after.target()));
+            if state == Foot::Take {
+                let n = count(&after);
+                return format!("Übernimmt {}{} · {}", entries(n), if topic { " und das Thema" } else { "" }, hours);
+            }
+            let added = count(&after).saturating_sub(count(&w));
+            let skipped = p.entry_count().saturating_sub(added);
+            if import::changes_nothing(&w, &after) {
+                return "Nichts Neues: Alles steht schon in der Woche.".into();
+            }
+            let mut parts = vec![format!("Ergänzt {}{}", entries(added), if topic { " und das Thema" } else { "" })];
+            if skipped > 0 {
+                parts.push(format!("{} schon eingetragen", skipped));
+            }
+            parts.push(hours);
+            parts.join(" · ")
+        }
     }
 }
 
@@ -319,13 +501,14 @@ fn in_field(target: Option<web_sys::EventTarget>) -> bool {
         .unwrap_or(false)
 }
 
-fn preview(
-    p: Parsed,
-    target: (i32, u32),
-    sel: (i32, u32),
-    week: Option<Week>,
-    go_to: impl Fn((i32, u32)) + Copy + 'static,
-) -> impl IntoView {
+/// Das Antwortfeld des Imports, wenn es das Ziel ist
+fn imp_field(target: Option<web_sys::EventTarget>) -> Option<web_sys::HtmlTextAreaElement> {
+    target
+        .and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlTextAreaElement>(t).ok())
+        .filter(|t| t.class_list().contains("imp-text"))
+}
+
+fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, text: RwSignal<String>) -> impl IntoView {
     let other = target != sel;
     let (y, k) = sel;
     let existing: usize = week.as_ref().map(|w| w.days.iter().map(|d| d.entries.len()).sum()).unwrap_or(0);
@@ -335,38 +518,55 @@ fn preview(
     let days = (0..5)
         .map(|i| {
             let date = de_short(day_date(target.0, target.1, i));
-            let cur_target = week.as_ref().filter(|_| !other).map(|w| w.days[i].target);
+            let cur = week.as_ref().filter(|_| !other);
+            let cur_target = cur.map(|w| w.days[i].target);
             let body = match &p.days[i] {
-                None => view! { <span class="muted small">"bleibt, wie er ist"</span> }.into_any(),
+                None => view! { <p class="imp-keep">"bleibt, wie er ist"</p> }.into_any(),
                 Some(d) => {
                     let empty = d.entries.is_empty();
-                    // ein blosses "Betrieb" ohne Eintraege aendert nichts
-                    let kind = d.kind.filter(|k| !(empty && *k == DayKind::Betrieb)).map(|k| k.label());
                     let sum = cur_target.and_then(|t| import::day_sum_note(d, t));
                     let hint = match d.kind {
                         _ if !empty => "",
-                        Some(DayKind::Schule) => " Themen trägst du selbst ein",
+                        Some(DayKind::Schule) => "Themen trägst du selbst ein",
                         Some(k) if k.is_absence() => "",
-                        _ => " Nichts gefunden, der Tag bleibt, wie er ist",
+                        _ => "Nichts gefunden, der Tag bleibt, wie er ist",
                     };
                     view! {
-                        {kind.map(|k| view! { <span class="imp-kind">{k}</span> })}
-                        {(!hint.is_empty()).then(|| view! { <span class="muted small">{hint}</span> })}
-                        <ul>
-                            {d.entries.iter().map(|(t, h)| view! {
-                                <li><span class="imp-h">{format!("{} h", fmt_h(*h))}</span><span>{t.clone()}</span></li>
-                            }).collect_view()}
-                        </ul>
-                        {sum.map(|s| view! { <div class="imp-warn">{s}</div> })}
+                        {(!hint.is_empty()).then(|| view! { <p class="imp-keep">{hint}</p> })}
+                        {(!empty).then(|| view! {
+                            <ul class="imp-entries">
+                                {d.entries.iter().map(|(t, h)| {
+                                    let times = p.times(i, t, *h);
+                                    let known = cur.map(|w| import::already_in(w, i, t)).unwrap_or(false);
+                                    view! {
+                                        <li class:known=known>
+                                            <span class="imp-e">
+                                                {t.clone()}
+                                                {(times > 1).then(|| view! { <span class="imp-cap" title="So oft steht die Zeile im eingefügten Text, übernommen wird sie einmal">{format!("{}× im Text", times)}</span> })}
+                                                {known.then(|| view! { <span class="imp-cap known">"schon eingetragen"</span> })}
+                                            </span>
+                                            <span class="imp-h">{format!("{} h", fmt_h(*h))}</span>
+                                        </li>
+                                    }
+                                }).collect_view()}
+                            </ul>
+                        })}
+                        {sum.map(|s| view! { <p class="imp-warn">{icon(ICON_ALERT)}{s}</p> })}
                     }
                     .into_any()
                 }
             };
+            // ein blosses "Betrieb" ohne Eintraege aendert nichts
+            let kind = p.days[i].as_ref().and_then(|d| d.kind.filter(|k| !(d.entries.is_empty() && *k == DayKind::Betrieb))).map(|k| k.label());
             view! {
-                <tr>
-                    <th>{DAY_NAMES[i]}<small>{date}</small></th>
-                    <td>{body}</td>
-                </tr>
+                <div class="imp-day">
+                    <div class="imp-dh">
+                        <strong>{DAY_NAMES[i]}</strong>
+                        <span class="imp-date">{date}</span>
+                        {kind.map(|k| view! { <span class="imp-kind">{k}</span> })}
+                    </div>
+                    {body}
+                </div>
             }
         })
         .collect_view();
@@ -378,24 +578,46 @@ fn preview(
             </div>
         }
     });
+    // mehrmals eingefuegt: eine Zeile mit Knopf zum Aufraeumen
+    let copies = (p.copies > 1).then(|| {
+        let msg = if p.copies_same {
+            format!("Die Antwort steht {}-mal im Feld, übernommen wird sie einmal.", p.copies)
+        } else {
+            format!("Im Feld stehen {} verschiedene Antworten. Übernommen wird die letzte vollständige (Antwort {}), nichts wird vermischt.", p.copies, p.copy_used)
+        };
+        let keep = p.copy_text.clone();
+        let label = if p.copies_same { "Feld aufräumen".to_string() } else { format!("Nur Antwort {} behalten", p.copy_used) };
+        view! {
+            <li class="imp-copies">
+                <span>{msg}</span>
+                <button class="btn small" type="button" on:click=move |_| {
+                    text.set(keep.clone());
+                    // der Knopf verschwindet mit dem Hinweis: Fokus ins Textfeld statt ins Leere
+                    if let Some(t) = crate::util::document().get_element_by_id("imp-text").and_then(|e| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(e).ok()) {
+                        let _ = t.focus();
+                    }
+                }>{label}</button>
+            </li>
+        }
+    });
     let notes = p.notes.clone();
     view! {
-        <section class="imp-preview">
-            <h3>"3. Prüfen und übernehmen"</h3>
+        <section class="imp-preview" aria-label="Vorschau">
+            <h3 class="imp-ph">"Vorschau"</h3>
+            {(copies.is_some() || !notes.is_empty()).then(|| view! {
+                <ul class="imp-notes">
+                    {copies}
+                    {notes.into_iter().map(|n| view! { <li>{n}</li> }).collect_view()}
+                </ul>
+            })}
             {other.then(|| view! {
-                <div class="imp-week">
-                    <span>{format!("Der Text gehört zu KW {}/{} ({}). Angezeigt ist gerade KW {}.", target.1, target.0, range_label(target.0, target.1), k)}</span>
-                    <button class="btn small primary" on:click=move |_| go_to(target)>{format!("Zu KW {} wechseln", target.1)}</button>
-                </div>
+                <p class="imp-week">{format!("Der Text gehört zu KW {}/{} ({}). Angezeigt ist gerade KW {}.", target.1, target.0, range_label(target.0, target.1), k)}</p>
             })}
             {(!other && p.week.is_none() && p.kw.is_none()).then(|| view! {
                 <p class="small muted">{format!("Im Text steht keine Kalenderwoche. Übernommen wird in KW {} ({}).", k, range_label(y, k))}</p>
             })}
-            <table class="imp-table">{days}</table>
+            <div class="imp-days">{days}</div>
             {topic}
-            {(!notes.is_empty()).then(|| view! {
-                <ul class="imp-notes">{notes.into_iter().map(|n| view! { <li>{n}</li> }).collect_view()}</ul>
-            })}
             {(has_content && !other).then(|| view! {
                 <p class="small muted">{format!(
                     "{} „Ergänzen“ behält alles und fügt nur Neues hinzu{}. „Ersetzen“ tauscht die Tage aus dem Import aus und fragt vorher.",
@@ -409,33 +631,5 @@ fn preview(
             })}
             <p class="imp-sign small">"Übernommen wird als Entwurf. Lies jeden Eintrag noch einmal und pass ihn an: Mit deiner Unterschrift bestätigst du, dass alles stimmt."</p>
         </section>
-    }
-}
-
-/// Aktionsleiste unten im Dialog. `content`: None = Woche wird noch geladen,
-/// Some(true) = in der Woche steht schon etwas.
-fn actions(
-    other: bool,
-    content: Option<bool>,
-    apply: impl Fn(Mode) + Copy + 'static,
-    close: impl Fn() + Copy + 'static,
-) -> impl IntoView {
-    view! {
-        <div class="imp-actions">
-            {match (other, content) {
-                (true, _) => view! { <span class="muted small">"Erst zur passenden Woche wechseln."</span> }.into_any(),
-                (false, None) => view! { <span class="muted small">"Woche wird geladen …"</span> }.into_any(),
-                (false, Some(true)) => view! {
-                    <button class="btn primary" on:click=move |_| apply(Mode::Ergaenzen)>"Ergänzen"</button>
-                    <button class="btn" on:click=move |_| apply(Mode::Ersetzen)>"Ersetzen"</button>
-                }
-                .into_any(),
-                (false, Some(false)) => {
-                    view! { <button class="btn primary" on:click=move |_| apply(Mode::Ersetzen)>"Übernehmen"</button> }.into_any()
-                }
-            }}
-            // der Text bleibt erhalten, wie beim Schliessen ueber das Kreuz
-            <button class="btn" on:click=move |_| close()>"Abbrechen"</button>
-        </div>
     }
 }

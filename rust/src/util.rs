@@ -255,6 +255,12 @@ pub fn copy_text(text: &str) {
     let _ = clip.write_text(text);
 }
 
+/// Kopieren mit Rueckmeldung: false, wenn der Browser es ablehnt (keine Berechtigung, kein Fokus)
+pub async fn copy_text_checked(text: &str) -> bool {
+    let clip = window().navigator().clipboard();
+    wasm_bindgen_futures::JsFuture::from(clip.write_text(text)).await.is_ok()
+}
+
 pub fn confirm(msg: &str) -> bool {
     window().confirm_with_message(msg).unwrap_or(false)
 }

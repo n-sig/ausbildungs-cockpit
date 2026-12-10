@@ -2155,6 +2155,11 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
     w
 }
 
+/// Steht dieser Eintrag schon an dem Tag? ("Ergänzen" laesst ihn dann weg)
+pub fn already_in(week: &Week, day: usize, text: &str) -> bool {
+    week.days[day].entries.iter().any(|e| norm(&e.text) == norm(text))
+}
+
 /// Wuerde "Ersetzen" ein vorhandenes, anderes Thema der Woche ueberschreiben?
 pub fn topic_replaced(week: &Week, p: &Parsed) -> bool {
     let differs = |cur: &str, new: &Option<String>| new.as_ref().map(|n| !cur.trim().is_empty() && norm(cur) != norm(n)).unwrap_or(false);
@@ -3450,6 +3455,10 @@ ENDE
         assert_eq!(p.times(0, "Teamrunde", 1.0), 2);
         assert_eq!(p.times(0, "Teamrunde [prüfen]", 1.0), 2);
         assert!(!p.notes.iter().any(|n| n.contains("mehrmals")), "{:?}", p.notes);
+        // "schon eingetragen" wie beim Ergaenzen: gleicher Text, Leerraum und Gross-/Kleinschreibung egal
+        let mut w = Week::empty(2026, 50, &T);
+        w.days[0].entries.push(Entry { id: "a".into(), text: "server  Gepatcht".into(), hours: 1.0 });
+        assert!(already_in(&w, 0, "Server gepatcht") && !already_in(&w, 1, "Server gepatcht") && !already_in(&w, 0, "Teamrunde"));
         // gleicher Text mit anderen Stunden: beide bleiben, ein Hinweis
         let q = parse("COCKPIT-WOCHE KW 50/2026\nMontag | Betrieb\n- 1 h | Teamrunde\n- 1,5 h | Teamrunde\nENDE").unwrap();
         assert_eq!(q.days[0].as_ref().unwrap().entries.len(), 2);

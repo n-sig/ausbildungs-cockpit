@@ -121,9 +121,6 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .loading, .empty { color: var(--muted); padding: 12px; text-align: center; }
 
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
-/* Im Import-Dialog kleben die Knoepfe unten am Fensterrand: Meldungen stehen dort oben, sonst
-   verdeckten sie die Knoepfe */
-html:has(.modal.imp) .toasts { top: 16px; bottom: auto; }
 /* Bei offenem Fenster stehen die Meldungen im Fenster (die Seite dahinter ist inert und verdeckt):
    unten rechts im scrollenden Teil, also ueber dem Fuss. Kopf- und Fussknoepfe bleiben frei.
    Beide Rasterlinien angeben: ein offenes Ende waere bei absoluter Lage der Fensterrand */
@@ -379,56 +376,69 @@ dialog.dlg::backdrop { background: rgb(2 6 23 / .45); }
 .keys li { margin: 4px 0; }
 .release-notes summary { cursor: pointer; font-weight: 600; }
 
-/* Import (noch altes Fenster) */
-.modal-back { position: fixed; inset: 0; background: rgba(2, 6, 23, .55); z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 30px 12px; overflow-y: auto; }
-.modal { background: var(--card); border-radius: 18px; width: 100%; max-width: 560px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
-.modal-head { display: flex; justify-content: space-between; align-items: center; }
-.modal section { border-top: 1px solid var(--line); padding: 12px 0; }
-/* Woche aus Copilot importieren */
-/* Der Dialog passt ins Fenster und scrollt innen; die Seite dahinter bleibt stehen */
-.modal.imp { max-width: 760px; display: flex; flex-direction: column; max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px);
-  overflow-y: auto; overscroll-behavior: contain; }
-.modal.imp > * { flex: none; }
-/* Seite hinter dem Dialog sperren; die Breite bleibt dank scrollbar-gutter gleich. Der freie
-   Streifen der Leiste bekommt dieselbe Abdunklung wie .modal-back, sonst bliebe er hell */
-@media screen {
-  html:has(.modal-back) { overflow: hidden; background-color: color-mix(in srgb, rgb(2, 6, 23) 55%, var(--bg)); }
-}
-.imp h3 { margin: 0 0 6px; font-size: 1rem; }
+/* Woche importieren: Schritte links, Vorschau rechts (ab 960 px), sonst untereinander */
+dialog.dlg.imp { max-width: 780px; }
+.imp h3 { margin: 0 0 8px; font-size: 1rem; }
 .imp p { margin: 0 0 8px; }
+.imp-step { padding: 14px 0; border-top: 1px solid var(--line); }
+.imp-step:first-child { border-top: 0; }
+.imp-step h3 { display: flex; align-items: center; gap: 8px; }
+.imp-num { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font-size: .8rem; font-weight: 700; }
 .imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.imp-row + p, .imp-row + .imp-status { margin-top: 8px; }
+.imp-status { font-size: .88rem; font-weight: 600; }
+.imp-status:empty { margin: 0; }
+.imp-ok, .imp-fail { display: inline-flex; gap: 6px; align-items: flex-start; }
+/* Text in Textfarbe (Gruen auf Weiss waere zu blass), nur das Haekchen gruen */
+.imp-ok .ico { color: var(--ok); } .imp-fail { color: var(--bad); }
+.imp-ok .ico, .imp-fail .ico, .imp-warn .ico { margin-top: .2em; }
 .imp-more { margin-top: 8px; }
 .imp-more summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
 .imp-more ul { margin: 6px 0 0; padding-left: 18px; }
 .imp-more li { margin: 4px 0; }
 .imp-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; margin: 6px 0 0; padding: 10px 12px;
   background: var(--card2); border: 1px solid var(--line); border-radius: 10px; font-family: var(--mono); font-size: .78rem; }
-.imp-text { display: block; width: 100%; box-sizing: border-box; min-height: 150px; max-height: 40vh; margin-bottom: 8px; resize: vertical;
+.imp-text { display: block; width: 100%; box-sizing: border-box; min-height: 150px; max-height: 40vh; margin-bottom: 6px; resize: vertical;
   font-family: var(--mono); font-size: .82rem; }
 .imp-text.dragging { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.imp-field-msg { color: var(--warn); font-size: .85rem; font-weight: 600; }
+.imp-field-msg:empty { margin: 0; }
+.imp-result { padding: 14px 0 4px; border-top: 1px solid var(--line); }
+.imp-wait { margin: 0; padding: 18px 0; text-align: center; }
 .imp-err { color: var(--bad); font-weight: 600; }
-.imp-week { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px;
-  padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); }
-.imp-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-.imp-table th, .imp-table td { border-top: 1px solid var(--line); padding: 8px 0; vertical-align: top; text-align: left; }
-.imp-table th { width: 1%; white-space: nowrap; padding-right: 14px; }
-.imp-table th small { display: block; color: var(--muted); font-weight: 400; }
-.imp-table ul { list-style: none; margin: 0; padding: 0; }
-.imp-table li { display: flex; gap: 10px; padding: 2px 0; }
-.imp-table li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.imp-h { flex: none; min-width: 58px; text-align: right; font-family: var(--mono); font-size: .85rem; color: var(--muted); }
-.imp-kind { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); font-size: .78rem; font-weight: 700; }
-.imp-warn { margin-top: 4px; color: var(--warn); font-size: .85rem; font-weight: 600; }
+.imp-week { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); }
+.imp-days { margin-bottom: 10px; }
+.imp-day { padding: 8px 0; border-top: 1px solid var(--line); }
+.imp-dh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 2px; }
+.imp-date { color: var(--muted); font-size: .85rem; }
+.imp-kind { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); font-size: .78rem; font-weight: 700; }
+.imp-keep { color: var(--muted); font-size: .85rem; }
+.imp-day .imp-keep { margin: 0; }
+.imp-entries { list-style: none; margin: 0; padding: 0; }
+.imp-entries li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.imp-e { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.imp-h { flex: none; min-width: 48px; text-align: right; font-family: var(--mono); font-size: .85rem; color: var(--muted); }
+.imp-entries li.known .imp-e { color: var(--muted); }
+.imp-cap { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent);
+  font-size: .74rem; font-weight: 700; line-height: 1.6; white-space: nowrap; }
+.imp-cap.known { background: var(--card2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.imp-warn { display: flex; gap: 6px; margin: 4px 0 0; color: var(--warn); font-size: .85rem; font-weight: 600; }
 .imp-topic { margin-bottom: 10px; }
 .imp-topic-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 170px; overflow: auto; margin-top: 4px; color: var(--muted); }
-.modal.imp:focus { outline: none; }
 .imp-notes { margin: 0 0 10px; padding: 8px 12px 8px 28px; border-radius: 10px; background: var(--warn-soft); font-size: .88rem; }
 .imp-notes li { margin: 3px 0; }
+.imp-notes li.imp-copies { list-style: none; margin-left: -16px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; }
 .imp-sign { padding: 8px 12px; border-radius: 10px; background: var(--info-soft); }
-/* Knoepfe bleiben unten im Dialog sichtbar, auch wenn die Vorschau lang ist */
-.imp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center;
-  position: sticky; bottom: -20px; z-index: 1; margin: 0 -22px -20px; padding: 10px 22px 20px; background: var(--card);
-  border-top: 1px solid var(--line); border-radius: 0 0 18px 18px; }
+.imp-sum { flex: 1 1 260px; min-width: 0; margin: 0; color: var(--muted); font-size: .88rem; }
+.imp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-left: auto; }
+.imp-foot.warn { background: var(--bad-soft); }
+.imp-foot.warn .imp-sum { color: var(--bad); font-weight: 600; }
+@media (min-width: 960px) {
+  dialog.dlg.imp { max-width: 1100px; }
+  .imp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .imp-result { border-top: 0; padding-top: 14px; }
+}
 
 /* Material zu einem Tag (Fotos, Sprachnachrichten, Notizen vom Handy-Bot) */
 .ico { display: inline-flex; line-height: 0; }
@@ -499,11 +509,6 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .days { grid-template-columns: minmax(0, 1fr); }
   .own-form { grid-template-columns: 1fr; }
   .stats { gap: 14px; }
-  .imp-table th, .imp-table td { display: block; width: auto; }
-  .imp-table th { border-top: 1px solid var(--line); padding: 8px 0 2px; }
-  .imp-table th small { display: inline; margin-left: 6px; }
-  .imp-table td { border-top: 0; padding: 0 0 8px; }
-  .imp-h { min-width: 48px; }
 }
 /* Handy: Fenster fast bildschirmfuellend, grosse Knoepfe, Abstand zur Gestenleiste */
 @media (max-width: 600px) {
@@ -513,6 +518,9 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .dlg-body { padding: 2px 14px 12px; }
   .dlg-foot { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
   .dlg-foot .btn { min-height: 48px; }
+  .imp-actions { width: 100%; }
+  .imp-actions .btn { flex: 1 1 auto; }
+  .imp-copy { width: 100%; min-height: 48px; }
 }
 
 /* Drucken: nur der Ausbildungsnachweis */
@@ -520,7 +528,7 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
 @media print {
   @page { size: A4; margin: 15mm; }
   body { background: #fff; color: #000; font-size: 11pt; }
-  header.top, .foot, .toasts, .demo-bar, .week-head, .strip, .days, .topic, .modal-back, dialog, .view:not(:first-child) { display: none !important; }
+  header.top, .foot, .toasts, .demo-bar, .week-head, .strip, .days, .topic, dialog, .view:not(:first-child) { display: none !important; }
   .main { padding: 0; max-width: none; }
   .print-only { display: block; }
   .print-only h1 { font-size: 15pt; }
