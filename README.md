@@ -21,6 +21,7 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 - **Strg + V** irgendwo im Cockpit lädt einen Screenshot hoch, Dateien ziehst du unter **Notizen** in die Liste.
 - Volltextsuche, Inbox für alles vom Handy.
 - Dateien umbenennen und in andere Ordner verschieben. Verweise in deinen Notizen werden mit angepasst.
+- Links in Notizen öffnen die verlinkte Notiz oder Woche direkt im Cockpit, `#abschnitt` springt zur Überschrift.
 - Aus jeder Notiz mit einem Klick einen Eintrag fürs Berichtsheft machen.
 
 **Lernen**: Programmieren in kleinen Schritten, mit Python und dem Pseudocode aus der Abschlussprüfung Teil 1 (AP1)

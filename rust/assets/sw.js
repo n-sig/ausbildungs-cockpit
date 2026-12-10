@@ -9,7 +9,7 @@
 //   Fremde Adressen (GitHub-API, Python-Download) fasst der Worker nie an.
 // =========================================================================
 
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const CACHE_NAME = 'cockpit-cache-' + CACHE_VERSION;
 const CORE_ASSETS = [
   './dropzone.html',
