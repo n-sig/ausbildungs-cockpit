@@ -868,6 +868,22 @@ impl Ctx {
         }
     }
 
+    /// Wie `read_file`, aber ohne Fehlermeldung (Vorschaubilder: ein Fehler zeigt nur ein
+    /// Symbol, sonst gaebe es eine Meldung je Bild). Fehlt das Netz, zeigt die Leiste „offline“.
+    pub async fn read_file_quiet(&self, path: &str) -> Option<Vec<u8>> {
+        let be = self.be()?;
+        let entry = self.file(path)?;
+        match be.read_entry(&entry).await {
+            Ok(b) => Some(b),
+            Err(e) => {
+                if e == GhError::Network {
+                    self.report(&e);
+                }
+                None
+            }
+        }
+    }
+
     /// Viele Dateien lesen, mehrere gleichzeitig. Zurueck: gelesene Dateien und die Zahl der
     /// Fehlschlaege. Inhalte bleiben nach sha im Zwischenspeicher (ein Blob aendert sich nie).
     pub async fn read_many(&self, entries: Vec<FileEntry>) -> (Vec<(FileEntry, Vec<u8>)>, usize) {

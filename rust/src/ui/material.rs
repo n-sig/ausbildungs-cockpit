@@ -7,13 +7,13 @@ use crate::fs::FileEntry;
 use crate::material::{self, MAX_DAY, MAX_HITS, MAX_LIST};
 use crate::state::*;
 use crate::ui::notes::{folder_label, Kind, NoteItem, ToReport};
-use crate::ui::widgets::repo_blob_url;
+use crate::ui::widgets::repo_blob_url_quiet;
 use crate::week::{day_date, DAY_NAMES};
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Vorschaubilder laden sich nur fuer die ersten Zeilen von selbst …
 const AUTO_THUMBS: usize = 16;
@@ -52,12 +52,21 @@ thread_local! {
     static RUNNING: Cell<usize> = const { Cell::new(0) };
     /// Zusammenfassungen nach sha (ein Blob aendert sich nie)
     static SUMMARIES: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+    /// Vorschaubilder, die nicht zu laden waren (nach sha): beim naechsten Oeffnen nicht von selbst
+    /// wieder anfragen
+    static FAILED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
-fn want_thumb(ctx: Ctx, path: String, sig: RwSignal<Load>) {
-    if sig.get_untracked() != Load::Idle {
+/// Vorschaubild anfordern. `auto`: von selbst (nicht, wenn es schon einmal nicht ging).
+fn want_thumb(ctx: Ctx, path: String, sha: &str, sig: RwSignal<Load>, auto: bool) {
+    if !matches!(sig.get_untracked(), Load::Idle | Load::Failed) {
         return;
     }
+    if auto && FAILED.with(|f| f.borrow().contains(sha)) {
+        sig.set(Load::Failed);
+        return;
+    }
+    FAILED.with(|f| f.borrow_mut().remove(sha));
     sig.set(Load::Waiting);
     QUEUE.with(|q| q.borrow_mut().push_back((path, sig)));
     pump(ctx);
@@ -72,7 +81,12 @@ fn pump(ctx: Ctx) {
         }
         RUNNING.with(|r| r.set(r.get() + 1));
         spawn_local(async move {
-            let url = repo_blob_url(ctx, &path).await;
+            let url = repo_blob_url_quiet(ctx, &path).await;
+            if url.is_none() {
+                if let Some(e) = ctx.file(&path) {
+                    FAILED.with(|f| f.borrow_mut().insert(e.sha));
+                }
+            }
             let _ = sig.try_set(url.map(Load::Ready).unwrap_or(Load::Failed));
             RUNNING.with(|r| r.set(r.get().saturating_sub(1)));
             pump(ctx);
@@ -385,16 +399,16 @@ fn MatRow(
     let thumb = RwSignal::new(Load::Idle);
     let audio = RwSignal::new(Load::Idle);
     if item.kind == Kind::Image {
-        let p = item.path.clone();
+        let (p, s) = (item.path.clone(), item.sha.clone());
         Effect::new(move |_| {
-            if rank.get() < AUTO_THUMBS {
-                want_thumb(ctx, p.clone(), thumb);
+            if rank.get() < AUTO_THUMBS && thumb.get_untracked() == Load::Idle {
+                want_thumb(ctx, p.clone(), &s, thumb, true);
             }
         });
     }
     let preview = match item.kind {
         Kind::Image => {
-            let p = item.path.clone();
+            let (p, sha) = (item.path.clone(), item.sha.clone());
             (move || match thumb.get() {
                 Load::Ready(u) => view! {
                     <div class="mat-thumb"><img src=u alt="" decoding="async" on:error=move |_| thumb.set(Load::Failed)/></div>
@@ -403,10 +417,10 @@ fn MatRow(
                 Load::Waiting => view! { <div class="mat-thumb"><span class="mat-ph"></span></div> }.into_any(),
                 Load::Failed => view! { <div class="mat-thumb" title="Keine Vorschau">{icon(ICON_IMAGE)}</div> }.into_any(),
                 Load::Idle => {
-                    let p = p.clone();
+                    let (p, s) = (p.clone(), sha.clone());
                     view! {
                         <button class="mat-thumb" type="button" aria-label="Vorschau laden" title="Vorschau laden"
-                            on:click=move |_| want_thumb(ctx, p.clone(), thumb)>{icon(ICON_IMAGE)}</button>
+                            on:click=move |_| want_thumb(ctx, p.clone(), &s, thumb, false)>{icon(ICON_IMAGE)}</button>
                     }
                     .into_any()
                 }
@@ -422,7 +436,7 @@ fn MatRow(
                 audio.set(Load::Waiting);
                 let p = p.clone();
                 spawn_local(async move {
-                    let url = repo_blob_url(ctx, &p).await;
+                    let url = repo_blob_url_quiet(ctx, &p).await;
                     if url.is_none() {
                         ctx.toast("error", "Die Sprachnachricht konnte nicht geladen werden.");
                     }

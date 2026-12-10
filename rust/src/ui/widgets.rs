@@ -18,11 +18,20 @@ thread_local! {
 
 /// Blob-URL fuer eine Datei im Repository (zwischengespeichert pro sha).
 pub async fn repo_blob_url(ctx: Ctx, path: &str) -> Option<String> {
+    blob_url_for(ctx, path, false).await
+}
+
+/// Wie `repo_blob_url`, aber ohne Fehlermeldung (fuer Vorschaubilder in Listen).
+pub async fn repo_blob_url_quiet(ctx: Ctx, path: &str) -> Option<String> {
+    blob_url_for(ctx, path, true).await
+}
+
+async fn blob_url_for(ctx: Ctx, path: &str, quiet: bool) -> Option<String> {
     let entry = ctx.file(path)?;
     if let Some(u) = BLOBS.with(|b| b.borrow().get(&entry.sha).cloned()) {
         return Some(u);
     }
-    let bytes = ctx.read_file(path).await?;
+    let bytes = if quiet { ctx.read_file_quiet(path).await? } else { ctx.read_file(path).await? };
     let url = crate::util::blob_url(&bytes, crate::util::mime_for(path))?;
     BLOBS.with(|b| b.borrow_mut().insert(entry.sha.clone(), url.clone()));
     Some(url)
