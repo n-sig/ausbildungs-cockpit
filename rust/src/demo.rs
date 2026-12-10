@@ -102,6 +102,32 @@ pub fn files() -> Vec<(String, Vec<u8>)> {
         "04_Assets_Screenshots/Netzplan.svg".into(),
         NETZPLAN.as_bytes().to_vec(),
     ));
+
+    // Material vom Handy-Bot (Loeten im Betrieb), Namen wie vom Bot: an einem Werktag dieser
+    // Woche (heute, am Wochenende der Freitag) und am Werktag davor. Damit zeigt die Tageskarte
+    // den Material-Knopf und das Fenster etwas zum Uebernehmen.
+    let a = t - Duration::days((chrono::Datelike::weekday(&t).num_days_from_monday() as i64 - 4).max(0));
+    let b = a - Duration::days(if chrono::Datelike::weekday(&a) == chrono::Weekday::Mon { 3 } else { 1 });
+    let ts = |d: chrono::NaiveDate, hms: &str| format!("{}_{}", iso_date(d), hms);
+    out.push((format!("04_Assets_Screenshots/img_{}_e3a1.svg", ts(a, "091204")), FOTO_ELKO.as_bytes().to_vec()));
+    out.push((
+        format!("05_Transfer_Inbox/voice_{}_b7c2.md", ts(a, "101522")),
+        format!(
+            "# 🎙️ Sprachnotiz ({})\n\n**Dauer:** 21 Sekunden\n\n## Transkription\n> Elko C12 auf der Netzteilplatine getauscht, 470 Mikrofarad, 25 Volt. Polung vorher markiert, alte Lötstellen mit Entlötlitze gereinigt.\n",
+            ts(a, "101522")
+        )
+        .into_bytes(),
+    ));
+    out.push((format!("04_Assets_Screenshots/img_{}_4d9f.svg", ts(a, "103847")), FOTO_LOETSTELLEN.as_bytes().to_vec()));
+    out.push((
+        format!("03_Betrieb_Notizen/note_{}_a0c6.md", ts(a, "135210")),
+        format!(
+            "# 📝 Notiz vom {}\n\nDurchgang nach dem Löten gemessen: Stecker J2, jeden Pin gegen den Nachbarpin, kein Kurzschluss. Lötkolben auf 350 °C, bleifreies Lot, Flussmittel sparsam.\n",
+            ts(a, "135210")
+        )
+        .into_bytes(),
+    ));
+    out.push((format!("04_Assets_Screenshots/img_{}_5be8.svg", ts(b, "143015")), FOTO_UEBUNG.as_bytes().to_vec()));
     out
 }
 
@@ -113,4 +139,46 @@ const NETZPLAN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 <g fill="#e2e8f0" stroke="#334155"><rect x="30" y="165" width="110" height="34" rx="6"/><rect x="185" y="165" width="110" height="34" rx="6"/><rect x="340" y="165" width="110" height="34" rx="6"/></g>
 <g fill="#0f172a" text-anchor="middle"><text x="85" y="187">VLAN 10 /26</text><text x="240" y="187">VLAN 20 /26</text><text x="395" y="187">VLAN 30 /27</text></g>
 <g stroke="#334155" stroke-width="2"><line x1="215" y1="131" x2="85" y2="165"/><line x1="240" y1="131" x2="240" y2="165"/><line x1="265" y1="131" x2="395" y2="165"/></g>
+</svg>"##;
+
+// Skizzen statt Fotos (frei gezeichnet): Elko auf einer Platine, gute und kalte Loetstelle,
+// Uebungsplatine mit Loetpunkten.
+const FOTO_ELKO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" font-family="Arial,sans-serif">
+<rect width="480" height="360" fill="#cdc6ba"/>
+<rect x="28" y="26" width="424" height="308" rx="14" fill="#1d6644"/>
+<g stroke="#2d8a5b" stroke-width="7" fill="none" stroke-linecap="round"><path d="M60 78H190V130"/><path d="M60 280H172V232"/><path d="M300 64V120H420"/><path d="M310 300V248H420"/></g>
+<g fill="#c9a45c"><circle cx="190" cy="130" r="9"/><circle cx="172" cy="232" r="9"/><circle cx="300" cy="120" r="9"/><circle cx="310" cy="248" r="9"/></g>
+<g><rect x="74" y="150" width="76" height="22" rx="9" fill="#d8bf8c"/><rect x="92" y="150" width="7" height="22" fill="#7a4a21"/><rect x="106" y="150" width="7" height="22" fill="#222"/><rect x="120" y="150" width="7" height="22" fill="#c0392b"/></g>
+<circle cx="250" cy="182" r="64" fill="#2a4370" stroke="#121d33" stroke-width="3"/>
+<path d="M250 118A64 64 0 0 1 306 150L250 182Z" fill="#b9c8df"/>
+<path d="M230 162L270 202M270 162L230 202" stroke="#8ea2c2" stroke-width="5" stroke-linecap="round"/>
+<text x="196" y="132" fill="#e9f1ea" font-size="24">+</text>
+<text x="250" y="282" fill="#e9f1ea" font-size="22" text-anchor="middle">C12</text>
+<text x="380" y="190" fill="#e9f1ea" font-size="16" text-anchor="middle">470µF 25V</text>
+</svg>"##;
+
+const FOTO_LOETSTELLEN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" font-family="Arial,sans-serif">
+<rect width="480" height="360" fill="#1d6644"/>
+<g fill="#c9a45c"><circle cx="150" cy="200" r="58"/><circle cx="330" cy="200" r="58"/></g>
+<g fill="#1d6644"><circle cx="150" cy="200" r="16"/><circle cx="330" cy="200" r="16"/></g>
+<path d="M100 214Q150 120 200 214Z" fill="#d7dde2" stroke="#9aa5ad" stroke-width="2"/>
+<rect x="144" y="70" width="12" height="100" rx="5" fill="#b8c0c6"/>
+<path d="M118 196Q140 170 150 150" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".7"/>
+<ellipse cx="330" cy="196" rx="44" ry="34" fill="#9aa1a6" stroke="#6f7679" stroke-width="2"/>
+<rect x="324" y="70" width="12" height="96" rx="5" fill="#b8c0c6"/>
+<g fill="#7d8488"><circle cx="314" cy="188" r="6"/><circle cx="344" cy="206" r="5"/><circle cx="336" cy="184" r="3"/></g>
+<text x="150" y="300" fill="#e9f1ea" font-size="22" text-anchor="middle">gut</text>
+<text x="330" y="300" fill="#e9f1ea" font-size="22" text-anchor="middle">kalt</text>
+<text x="24" y="40" fill="#e9f1ea" font-size="18">J2</text>
+</svg>"##;
+
+const FOTO_UEBUNG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360">
+<rect width="480" height="360" fill="#cdc6ba"/>
+<rect x="40" y="40" width="400" height="280" rx="10" fill="#c98b4f"/>
+<g fill="#7a4f2a"><circle cx="80" cy="80" r="5"/><circle cx="120" cy="80" r="5"/><circle cx="160" cy="80" r="5"/><circle cx="200" cy="80" r="5"/><circle cx="240" cy="80" r="5"/><circle cx="280" cy="80" r="5"/><circle cx="320" cy="80" r="5"/><circle cx="360" cy="80" r="5"/><circle cx="400" cy="80" r="5"/>
+<circle cx="80" cy="280" r="5"/><circle cx="120" cy="280" r="5"/><circle cx="160" cy="280" r="5"/><circle cx="200" cy="280" r="5"/><circle cx="240" cy="280" r="5"/><circle cx="280" cy="280" r="5"/><circle cx="320" cy="280" r="5"/><circle cx="360" cy="280" r="5"/><circle cx="400" cy="280" r="5"/></g>
+<g fill="#d3d9de" stroke="#8f999f" stroke-width="2"><circle cx="80" cy="140" r="13"/><circle cx="120" cy="140" r="13"/><circle cx="160" cy="140" r="13"/><circle cx="200" cy="140" r="13"/><circle cx="240" cy="140" r="13"/><circle cx="280" cy="140" r="13"/><circle cx="320" cy="140" r="13"/><circle cx="360" cy="140" r="13"/><circle cx="400" cy="140" r="13"/>
+<circle cx="80" cy="200" r="13"/><circle cx="120" cy="200" r="13"/><circle cx="160" cy="200" r="13"/><circle cx="200" cy="200" r="13"/><circle cx="240" cy="200" r="13"/></g>
+<path d="M280 200H400" stroke="#d3d9de" stroke-width="12" stroke-linecap="round"/>
+<g fill="#7a4f2a"><circle cx="80" cy="240" r="5"/><circle cx="120" cy="240" r="5"/><circle cx="160" cy="240" r="5"/><circle cx="200" cy="240" r="5"/><circle cx="240" cy="240" r="5"/><circle cx="280" cy="240" r="5"/><circle cx="320" cy="240" r="5"/><circle cx="360" cy="240" r="5"/><circle cx="400" cy="240" r="5"/></g>
 </svg>"##;
