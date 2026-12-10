@@ -177,9 +177,6 @@ pub fn WeekView() -> impl IntoView {
         <Show when=move || imp_open.get()>
             <super::import::ImportDialog open=imp_open text=imp_text/>
         </Show>
-        <datalist id="recent-entries">
-            {move || recent_texts(ctx).into_iter().map(|t| view! { <option value=t></option> }).collect_view()}
-        </datalist>
     }
 }
 
@@ -251,28 +248,6 @@ fn WeekBar(week: Memo<Option<Week>>) -> impl IntoView {
     }
 }
 
-/// Zuletzt benutzte Taetigkeiten als Vorschlaege beim Tippen.
-fn recent_texts(ctx: Ctx) -> Vec<String> {
-    ctx.weeks.with(|m| {
-        let mut seen = std::collections::BTreeSet::new();
-        let mut out = vec![];
-        for s in m.values().rev() {
-            for d in &s.week.days {
-                for e in d.entries.iter().rev() {
-                    let t = e.text.trim().to_string();
-                    if t.len() > 2 && seen.insert(t.to_lowercase()) {
-                        out.push(t);
-                    }
-                    if out.len() >= 60 {
-                        return out;
-                    }
-                }
-            }
-        }
-        out
-    })
-}
-
 #[component]
 fn WeekBody(key: String) -> impl IntoView {
     let ctx = ctx();
@@ -316,6 +291,8 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
 
     let text = RwSignal::new(String::new());
     let hours = RwSignal::new("1".to_string());
+    // Stunden seit dem letzten Hinzufuegen selbst geaendert: dann setzt ein Vorschlag sie nicht
+    let hours_touched = RwSignal::new(false);
     let input = NodeRef::<html::Input>::new();
 
     let k_add = key.clone();
@@ -329,11 +306,28 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
             w.days[idx].entries.push(crate::week::Entry { id: new_id(), text: t, hours: h });
         });
         text.set(String::new());
+        hours_touched.set(false);
         if let Some(i) = input.get() {
             i.set_value("");
             let _ = i.focus();
         }
     };
+
+    // Vorschlaege: alle geladenen Wochen, erst beim Tippen berechnet (Memo ist faul)
+    let pool = Memo::new(move |_| {
+        ctx.weeks.with(|m| super::suggest::collect(m.iter().filter_map(|(k, s)| split_key(k).map(|(y, kw)| (y, kw, &s.week)))))
+    });
+    let now = super::suggest::week_ord(y, kw);
+    let source = Callback::new(move |q: String| {
+        let d = day.get_untracked();
+        let texts: Vec<String> = d.entries.iter().map(|e| e.text.clone()).collect();
+        pool.with_untracked(|p| super::suggest::rank(p, &q, &texts, d.kind == DayKind::Schule, idx, now))
+    });
+    let on_take = Callback::new(move |h: super::suggest::Hit| {
+        if !hours_touched.get_untracked() {
+            hours.set(fmt_h(h.hours));
+        }
+    });
 
     let k_kind = key.clone();
     let set_kind = move |ev| {
@@ -405,19 +399,13 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
                     })
                 }}
                 <form class="add" on:submit=move |ev| { ev.prevent_default(); add(); }>
-                    <input
-                        node_ref=input
-                        class="add-text"
-                        type="text"
-                        list="recent-entries"
-                        aria-label=format!("Neuer Eintrag am {}", name)
-                        placeholder=move || if day.get().kind == DayKind::Schule { "Fach / Lernfeld und Thema …" } else { "Was hast du gemacht?" }
-                        on:input=move |ev| text.set(event_target_value(&ev))
-                    />
+                    <super::suggest::SuggestInput input=input text=text source=source on_take=on_take
+                        label=format!("Neuer Eintrag am {}", name)
+                        placeholder=Signal::derive(move || if day.get().kind == DayKind::Schule { "Fach / Lernfeld und Thema …".to_string() } else { "Was hast du gemacht?".to_string() })/>
                     <span class="hbox">
                         <input class="add-h" type="text" inputmode="decimal" aria-label=format!("Stunden für den neuen Eintrag am {}", name)
                             title="Stunden (z. B. 1,5 oder 1:30)"
-                            prop:value=move || hours.get() on:input=move |ev| hours.set(event_target_value(&ev))/>
+                            prop:value=move || hours.get() on:input=move |ev| { hours.set(event_target_value(&ev)); hours_touched.set(true); }/>
                         <span class="h-unit" aria-hidden="true">"h"</span>
                     </span>
                     <button class="add-btn" type="submit" aria-label=format!("Eintrag am {} hinzufügen", name) title="Eintrag hinzufügen (Enter)">

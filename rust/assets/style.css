@@ -220,6 +220,8 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 /* Wochenblatt */
 .sheet, .topic { --rail: 200px; container-type: inline-size; background: var(--card); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: var(--shadow); margin-bottom: 16px; }
+/* Vorschlagsliste und Menue „…“ am Freitag reichen ueber das Blatt hinaus: Blatt ueber das Thema legen */
+.sheet { position: relative; z-index: 2; }
 @media (max-width: 959px) { .sheet, .topic { --rail: 160px; } }
 .dayrow { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); border-top: 1px solid var(--line); scroll-margin-top: 72px; }
 .dayrow:first-child { border-top: 0; border-radius: 15px 15px 0 0; }
@@ -291,8 +293,27 @@ button.e-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .absence { margin: 2px 0 0 12px; color: var(--muted); font-style: italic; }
 .add { display: grid; grid-template-columns: minmax(0, 1fr) 72px 36px; column-gap: 8px; align-items: start; }
 .add input.add-text { height: 36px; padding: 0 12px; border-color: var(--border-input); border-radius: 10px; background: var(--card2); }
-/* Pfeil der Vorschlagsliste (datalist) ausblenden: sah wie ein Fehler aus */
-.add input::-webkit-calendar-picker-indicator { display: none !important; }
+/* Vorschlagsliste „Schon mal eingetragen“ unter (oder ueber) dem Feld */
+.sugg-wrap { position: relative; display: block; min-width: 0; }
+.sugg-wrap input.add-text { width: 100%; }
+.sugg { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: min(320px, 50vh); overflow-y: auto; padding: 4px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--elevated); box-shadow: 0 8px 24px rgba(15, 23, 42, .16); }
+.sugg[hidden] { display: none; }
+.sugg.up { top: auto; bottom: calc(100% + 4px); }
+.sugg-h { padding: 6px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.sugg-opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.sugg-opt:hover { background: var(--hover); }
+.sugg-opt[aria-selected="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.sugg-t { overflow-wrap: anywhere; }
+.sugg-t mark { padding: 0; background: none; color: inherit; font-weight: 700; }
+.sugg-hours { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sugg-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; padding: 6px 10px 4px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 12px; }
+.sugg-foot kbd { font-size: 11px; }
+@media (pointer: coarse) {
+  .sugg-foot { display: none; }
+  .sugg-opt { min-height: 44px; align-items: center; }
+}
 .hbox { position: relative; display: block; }
 .hbox input { width: 100%; height: 36px; padding: 0 24px 0 6px; border-color: var(--border-input); border-radius: 10px; text-align: right; font-variant-numeric: tabular-nums; }
 .h-unit { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }

@@ -9,6 +9,7 @@ pub mod modal;
 pub mod notes;
 pub mod settings;
 pub mod setup;
+pub mod suggest;
 pub mod week;
 pub mod widgets;
 
