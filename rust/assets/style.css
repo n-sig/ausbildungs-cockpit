@@ -122,8 +122,12 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
 /* Im Import-Dialog kleben die Knoepfe unten am Fensterrand: Meldungen stehen dort oben, sonst
-   verdeckten sie die Knoepfe. Nur dort: in anderen Dialogen laegen sie oben ueber Schliessen und Suche */
+   verdeckten sie die Knoepfe */
 html:has(.modal.imp) .toasts { top: 16px; bottom: auto; }
+/* Bei offenem Fenster stehen die Meldungen im Fenster (die Seite dahinter ist inert und verdeckt):
+   unten rechts im scrollenden Teil, also ueber dem Fuss. Kopf- und Fussknoepfe bleiben frei.
+   Beide Rasterlinien angeben: ein offenes Ende waere bei absoluter Lage der Fensterrand */
+.toasts.dlg-toasts { position: absolute; grid-row: 2 / 3; grid-column: 1 / 2; inset: auto 12px 12px auto; z-index: 2; max-width: min(380px, calc(100% - 24px)); }
 .toast { padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); cursor: pointer; animation: pop .2s ease-out; border-left: 4px solid var(--accent); }
 .toast.success { border-left-color: var(--ok); } .toast.error { border-left-color: var(--bad); } .toast.warn { border-left-color: var(--warn); }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
@@ -331,11 +335,39 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 @media (min-width: 761px) { .spick td code.nowrap { white-space: pre-wrap; } }
 .playground { max-width: 900px; margin: 0 auto 14px; }
 
+/* Fenster (ui::modal): natives <dialog> in der obersten Ebene. Kopf und Fuss stehen fest, nur die
+   Mitte scrollt. Oben ausgerichtet, damit es beim Suchen oder Einfuegen nicht springt */
+dialog.dlg { padding: 0; border: 0; color: var(--text); background: var(--card); border-radius: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35);
+  width: calc(100% - 24px); max-width: 560px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); margin: 24px auto auto; overflow: hidden; }
+dialog.dlg[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
+dialog.dlg:focus { outline: none; }
+dialog.dlg::backdrop { background: rgb(2 6 23 / .45); }
+:root[data-theme="dark"] dialog.dlg::backdrop { background: rgb(0 0 0 / .6); }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] dialog.dlg::backdrop { background: rgb(0 0 0 / .6); } }
+/* Seite dahinter sperren; die Breite bleibt dank scrollbar-gutter gleich. Der freie Streifen der
+   Leiste bekommt dieselbe Abdunklung wie der Hintergrund, sonst bliebe er hell */
+@media screen {
+  html:has(dialog.dlg[open]) { overflow: hidden; background-color: color-mix(in srgb, rgb(2 6 23) 45%, var(--bg)); }
+  html[data-theme="dark"]:has(dialog.dlg[open]) { background-color: color-mix(in srgb, #000 60%, var(--bg)); }
+}
+@media screen and (prefers-color-scheme: dark) {
+  html[data-theme="auto"]:has(dialog.dlg[open]) { background-color: color-mix(in srgb, #000 60%, var(--bg)); }
+}
+.dlg-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 10px; padding: 14px 12px 12px 20px; border-bottom: 1px solid var(--line); }
+.dlg-head h2 { margin: 0; font-size: 1.15rem; line-height: 1.35; overflow-wrap: anywhere; }
+.dlg-sub { margin: 2px 0 0; color: var(--muted); font-size: .85rem; }
+.dlg-x { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; margin: -6px 0; font-size: 20px; color: var(--muted); }
+.dlg-x:hover { color: var(--text); }
+.dlg-head-more { grid-column: 1 / -1; padding-right: 8px; }
+.dlg-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 16px; }
+.dlg-body > section { border-top: 1px solid var(--line); padding: 12px 0; }
+.dlg-body > section:first-child { border-top: 0; }
+.dlg-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 20px; border-top: 1px solid var(--line); background: var(--card); }
+.btn.ghost { background: transparent; }
+.btn.danger-solid { background: var(--bad); border-color: var(--bad); color: var(--card); }
+.btn.danger-solid:hover:not(:disabled) { filter: brightness(1.08); }
+
 /* Einstellungen */
-.modal-back { position: fixed; inset: 0; background: rgba(2, 6, 23, .55); z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 30px 12px; overflow-y: auto; }
-.modal { background: var(--card); border-radius: 18px; width: 100%; max-width: 560px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
-.modal-head { display: flex; justify-content: space-between; align-items: center; }
-.modal section { border-top: 1px solid var(--line); padding: 12px 0; }
 .targets { display: flex; gap: 6px; }
 .target { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .target input { width: 56px; text-align: center; }
@@ -347,6 +379,11 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .keys li { margin: 4px 0; }
 .release-notes summary { cursor: pointer; font-weight: 600; }
 
+/* Import (noch altes Fenster) */
+.modal-back { position: fixed; inset: 0; background: rgba(2, 6, 23, .55); z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 30px 12px; overflow-y: auto; }
+.modal { background: var(--card); border-radius: 18px; width: 100%; max-width: 560px; padding: 20px 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; }
+.modal section { border-top: 1px solid var(--line); padding: 12px 0; }
 /* Woche aus Copilot importieren */
 /* Der Dialog passt ins Fenster und scrollt innen; die Seite dahinter bleibt stehen */
 .modal.imp { max-width: 760px; display: flex; flex-direction: column; max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px);
@@ -407,17 +444,10 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .mat-btn:focus-visible { color: var(--accent); }
 /* auf dem Handy groessere Trefferflaeche, ohne etwas zu verschieben */
 @media (pointer: coarse) { .mat-btn::after { content: ""; position: absolute; inset: -11px -6px; } }
-/* Fenster: Kopf, Suche und Fuss stehen fest, nur die Liste scrollt */
-.modal.mat { max-width: 720px; padding: 0; display: flex; flex-direction: column; overflow: hidden;
-  max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px); }
-.modal.mat:focus { outline: none; }
-.mat-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 8px 20px; }
-.mat-head h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
-.mat-x { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; font-size: 20px; color: var(--muted); }
-.mat-x:hover { color: var(--text); }
-.mat-search { flex: none; padding: 0 20px 12px; border-bottom: 1px solid var(--line); }
+/* Fenster: Kopf mit Suche und Fuss stehen fest, nur die Liste scrollt */
+dialog.dlg.mat { max-width: 720px; }
 .mat-search input { width: 100%; }
-.mat-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 14px; }
+.mat-body { padding: 4px 20px 14px; }
 .mat-sec { margin: 14px 0 2px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .mat-list { list-style: none; margin: 0; padding: 0; }
 .mat-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
@@ -443,21 +473,14 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
 .mat-entry .to-report-form .grow { min-width: 0; flex: 1 1 200px; }
 .mat-actions .btn[aria-disabled="true"] { opacity: .6; cursor: default; border-color: var(--line); }
 .mat-empty { color: var(--muted); margin: 14px 0; }
-.mat-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--line); }
 @media (max-width: 760px) {
   /* Handy: Fenster fast vollflaechig, Ziele mindestens 44 px */
-  .mat-back { padding: 8px; }
-  .modal.mat { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); border-radius: 14px; }
-  .mat-head { padding: 8px 6px 6px 14px; }
-  .mat-x { min-width: 44px; min-height: 44px; }
-  .mat-search { padding: 0 14px 10px; }
   .mat-search input { min-height: 44px; }
   .mat-body { padding: 2px 14px 12px; }
-  .mat-foot { padding: 8px 14px; }
-  .mat-foot .btn, .mat-actions .btn, .mat-entry input { min-height: 44px; }
+  .mat-actions .btn, .mat-entry input { min-height: 44px; }
   button.mat-thumb { min-height: 56px; }
 }
-@media print { .mat-btn, .mat-back { display: none !important; } }
+@media print { .mat-btn, dialog { display: none !important; } }
 
 /* Handy / schmale Fenster */
 @media (max-width: 760px) {
@@ -482,13 +505,22 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .imp-table td { border-top: 0; padding: 0 0 8px; }
   .imp-h { min-width: 48px; }
 }
+/* Handy: Fenster fast bildschirmfuellend, grosse Knoepfe, Abstand zur Gestenleiste */
+@media (max-width: 600px) {
+  dialog.dlg { width: calc(100% - 12px); max-width: none; max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); margin-top: 6px; border-radius: 14px; }
+  .dlg-head { padding: 8px 6px 8px 14px; }
+  .dlg-x { min-width: 44px; min-height: 44px; margin: -4px 0; }
+  .dlg-body { padding: 2px 14px 12px; }
+  .dlg-foot { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .dlg-foot .btn { min-height: 48px; }
+}
 
 /* Drucken: nur der Ausbildungsnachweis */
 .print-only { display: none; }
 @media print {
   @page { size: A4; margin: 15mm; }
   body { background: #fff; color: #000; font-size: 11pt; }
-  header.top, .foot, .toasts, .demo-bar, .week-head, .strip, .days, .topic, .modal-back, .view:not(:first-child) { display: none !important; }
+  header.top, .foot, .toasts, .demo-bar, .week-head, .strip, .days, .topic, .modal-back, dialog, .view:not(:first-child) { display: none !important; }
   .main { padding: 0; max-width: none; }
   .print-only { display: block; }
   .print-only h1 { font-size: 15pt; }

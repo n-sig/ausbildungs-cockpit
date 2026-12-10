@@ -6,6 +6,7 @@
 use crate::fs::FileEntry;
 use crate::material::{self, MAX_DAY, MAX_HITS, MAX_LIST};
 use crate::state::*;
+use crate::ui::modal::{Modal, ModalHead};
 use crate::ui::notes::{folder_label, Kind, NoteItem, ToReport};
 use crate::ui::widgets::repo_blob_url_quiet;
 use crate::week::{day_date, DAY_NAMES};
@@ -29,7 +30,6 @@ const ICON_MIC: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 const ICON_PLAY: &str = r#"<svg viewBox="0 0 24 24" fill="currentColor" focusable="false"><path d="M8 5.5v13l10.5-6.5z"/></svg>"#;
 const ICON_TEXT: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 16.5h7"/></svg>"#;
 const ICON_FILE: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>"#;
-const ICON_CLOSE: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>"#;
 
 fn icon(svg: &'static str) -> impl IntoView {
     view! { <span class="ico" aria-hidden="true" inner_html=svg></span> }
@@ -220,51 +220,9 @@ fn MaterialDialog(key: String, idx: usize, close: Callback<()>) -> impl IntoView
     }
     on_cleanup(|| QUEUE.with(|q| q.borrow_mut().clear()));
 
-    let dialog = NodeRef::<html::Div>::new();
-    let search = NodeRef::<html::Input>::new();
-    // Escape schliesst; Fokus beim Oeffnen ins Suchfeld (am Handy aufs Fenster, sonst springt die Tastatur auf)
-    let esc = window_event_listener(leptos::ev::keydown, move |ev| {
-        if ev.key() == "Escape" {
-            close.run(());
-        }
-    });
-    on_cleanup(move || esc.remove());
-    Effect::new(move |_| {
-        let (Some(d), Some(s)) = (dialog.get(), search.get()) else { return };
-        let touch = crate::util::window().match_media("(pointer: coarse)").ok().flatten().map(|m| m.matches()).unwrap_or(false);
-        if touch {
-            let _ = d.focus();
-        } else {
-            let _ = s.focus();
-        }
-    });
-    // Tab bleibt im Fenster
-    let trap = move |ev: web_sys::KeyboardEvent| {
-        if ev.key() != "Tab" {
-            return;
-        }
-        let Some(d) = dialog.try_get_untracked().flatten() else { return };
-        let Ok(list) = d.query_selector_all("button:not([disabled]), input, select, textarea, audio[controls], [href]") else { return };
-        let n = list.length();
-        if n == 0 {
-            return;
-        }
-        let (Some(first), Some(last)) = (list.item(0), list.item(n - 1)) else { return };
-        let active: Option<wasm_bindgen::JsValue> = crate::util::document().active_element().map(Into::into);
-        let is = |node: &web_sys::Node| active.as_ref() == Some(node.as_ref());
-        let d_node: &web_sys::Node = d.as_ref();
-        let target = if ev.shift_key() && (is(&first) || is(d_node)) {
-            Some(last)
-        } else if !ev.shift_key() && is(&last) {
-            Some(first)
-        } else {
-            None
-        };
-        if let Some(t) = target.and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(t).ok()) {
-            ev.prevent_default();
-            let _ = t.focus();
-        }
-    };
+    // Esc, Fokusfalle und Fokus-Rueckgabe macht das Fenster (ui::modal). Fokus beim Oeffnen ins
+    // Suchfeld, am Handy aufs Fenster (sonst springt die Tastatur auf)
+    let touch = crate::util::window().match_media("(pointer: coarse)").ok().flatten().map(|m| m.matches()).unwrap_or(false);
 
     let title = format!("Material für {}", material::day_title(day));
     let day_name = DAY_NAMES[idx.min(4)];
@@ -298,17 +256,10 @@ fn MaterialDialog(key: String, idx: usize, close: Callback<()>) -> impl IntoView
     let row_key = |i: &NoteItem| format!("{}|{}", i.path, i.sha);
 
     view! {
-        <div class="modal-back mat-back" on:click=move |_| close.run(())>
-            <div class="modal mat" role="dialog" aria-modal="true" aria-labelledby="mat-title" tabindex="-1" node_ref=dialog
-                on:click=|ev| ev.stop_propagation() on:keydown=trap>
-                <header class="mat-head">
-                    <h2 id="mat-title">{title}</h2>
-                    <button class="icon-btn mat-x" type="button" aria-label="Schließen" title="Schließen" on:click=move |_| close.run(())>
-                        {icon(ICON_CLOSE)}
-                    </button>
-                </header>
+        <Modal class="mat" labelledby="mat-title" on_close=close focus_self=touch>
+            <ModalHead id="mat-title" title=title on_close=close>
                 <div class="mat-search">
-                    <input type="search" class="search" node_ref=search aria-label="Material durchsuchen" aria-describedby="mat-status"
+                    <input type="search" class="search" autofocus=!touch aria-label="Material durchsuchen" aria-describedby="mat-status"
                         placeholder="Suchen: Titel, Ordner, Datum, Uhrzeit" autocomplete="off"
                         prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev))
                         on:keydown=move |ev: web_sys::KeyboardEvent| {
@@ -320,37 +271,37 @@ fn MaterialDialog(key: String, idx: usize, close: Callback<()>) -> impl IntoView
                             }
                         }/>
                 </div>
-                <div class="mat-body">
-                    <Show when=move || !lists.with(|l| l.search)>
-                        <h3 class="mat-sec">{material::day_title(day)}</h3>
+            </ModalHead>
+            <div class="dlg-body mat-body">
+                <Show when=move || !lists.with(|l| l.search)>
+                    <h3 class="mat-sec">{material::day_title(day)}</h3>
+                    <ul class="mat-list">
+                        <For each=move || lists.with(|l| l.on.clone()) key=row_key children=row/>
+                    </ul>
+                    {move || lists.with(|l| l.on.is_empty()).then(|| view! {
+                        <p class="mat-empty">"An diesem Tag liegt nichts in den Notizen."</p>
+                    })}
+                    <Show when=move || !lists.with(|l| l.near.is_empty())>
+                        <h3 class="mat-sec">"Nahe Tage"</h3>
                         <ul class="mat-list">
-                            <For each=move || lists.with(|l| l.on.clone()) key=row_key children=row/>
+                            <For each=move || lists.with(|l| l.near.clone()) key=row_key children=row/>
                         </ul>
-                        {move || lists.with(|l| l.on.is_empty()).then(|| view! {
-                            <p class="mat-empty">"An diesem Tag liegt nichts in den Notizen."</p>
-                        })}
-                        <Show when=move || !lists.with(|l| l.near.is_empty())>
-                            <h3 class="mat-sec">"Nahe Tage"</h3>
-                            <ul class="mat-list">
-                                <For each=move || lists.with(|l| l.near.clone()) key=row_key children=row/>
-                            </ul>
-                        </Show>
                     </Show>
-                    <Show when=move || lists.with(|l| l.search)>
-                        <ul class="mat-list">
-                            <For each=move || lists.with(|l| l.hits.clone()) key=row_key children=row/>
-                        </ul>
-                        {move || lists.with(|l| l.total == 0).then(|| view! {
-                            <p class="mat-empty">"Nichts gefunden. Probier ein anderes Wort, ein Datum wie „10.12.“ oder einen Ordner wie „Bilder“."</p>
-                        })}
-                    </Show>
-                </div>
-                <footer class="mat-foot">
-                    <span id="mat-status" class="muted small" role="status" aria-live="polite">{status}</span>
-                    <button class="btn" type="button" on:click=move |_| close.run(())>"Schließen"</button>
-                </footer>
+                </Show>
+                <Show when=move || lists.with(|l| l.search)>
+                    <ul class="mat-list">
+                        <For each=move || lists.with(|l| l.hits.clone()) key=row_key children=row/>
+                    </ul>
+                    {move || lists.with(|l| l.total == 0).then(|| view! {
+                        <p class="mat-empty">"Nichts gefunden. Probier ein anderes Wort, ein Datum wie „10.12.“ oder einen Ordner wie „Bilder“."</p>
+                    })}
+                </Show>
             </div>
-        </div>
+            <footer class="dlg-foot mat-foot">
+                <span id="mat-status" class="muted small" role="status" aria-live="polite">{status}</span>
+                <button class="btn" type="button" on:click=move |_| close.run(())>"Schließen"</button>
+            </footer>
+        </Modal>
     }
 }
 

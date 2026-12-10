@@ -4,6 +4,7 @@ use crate::state::*;
 use crate::update;
 use crate::util::*;
 use crate::week::DAY_NAMES;
+use crate::ui::modal::{Modal, ModalHead};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -74,23 +75,14 @@ pub fn Settings() -> impl IntoView {
         });
     };
     let source = update::is_source_repo(&ctx.repo.get_untracked());
+    let on_close = Callback::new(move |_: ()| close());
 
-    // Escape schliesst, egal wo der Fokus ist (nach dem Klick aufs Zahnrad liegt er noch dort)
-    let esc = window_event_listener(leptos::ev::keydown, move |ev| {
-        if ev.key() == "Escape" {
-            close();
-        }
-    });
-    on_cleanup(move || esc.remove());
-
+    // Esc schliesst ueber das native Fenster, auch ohne Fokus darin (der Fokus liegt beim Oeffnen
+    // auf dem Fenster selbst, damit am Handy keine Tastatur aufspringt)
     view! {
-        <div class="modal-back" on:click=move |_| close()>
-            <div class="modal" role="dialog" aria-label="Einstellungen" on:click=|ev| ev.stop_propagation()>
-                <header class="modal-head">
-                    <h2>"Einstellungen"</h2>
-                    <button class="icon-btn" aria-label="Schließen" on:click=move |_| close()>"×"</button>
-                </header>
-
+        <Modal class="set" labelledby="set-title" on_close=on_close focus_self=true>
+            <ModalHead id="set-title" title="Einstellungen" on_close=on_close/>
+            <div class="dlg-body">
                 <section>
                     <h3>"Profil" <span class="muted small">" (gilt auf allen Geräten)"</span></h3>
                     {text_field("Name", s0.name.clone(), None, |s, v| s.name = v)}
@@ -209,12 +201,13 @@ pub fn Settings() -> impl IntoView {
                     <h3>"Tastenkürzel"</h3>
                     <ul class="keys">
                         <li><kbd>"Strg"</kbd>" + "<kbd>"V"</kbd>" Screenshot hochladen (außerhalb von Textfeldern)"</li>
-                        <li><kbd>"Strg"</kbd>" + "<kbd>"Enter"</kbd>" Code ausführen"</li>
+                        <li><kbd>"Strg"</kbd>" + "<kbd>"Enter"</kbd>" Code ausführen, im Import übernehmen"</li>
                         <li><kbd>"Strg"</kbd>" + "<kbd>"S"</kbd>" Notiz speichern"</li>
                         <li><kbd>"Enter"</kbd>" Eintrag im Berichtsheft hinzufügen"</li>
+                        <li><kbd>"Esc"</kbd>" Fenster schließen"</li>
                     </ul>
                 </section>
             </div>
-        </div>
+        </Modal>
     }
 }

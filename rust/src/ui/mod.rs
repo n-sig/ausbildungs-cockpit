@@ -3,6 +3,7 @@
 pub mod import;
 pub mod learn;
 pub mod material;
+pub mod modal;
 pub mod notes;
 pub mod settings;
 pub mod setup;
@@ -107,8 +108,8 @@ fn install_global_handlers(ctx: Ctx) {
         if ctx.phase.get_untracked() != Phase::Ready {
             return;
         }
-        // Offenes Fenster (Import, Einstellungen): das entscheidet selbst
-        if crate::util::document().query_selector(".modal").ok().flatten().is_some() {
+        // Offenes Fenster (Import, Einstellungen, Material): das entscheidet selbst
+        if crate::util::document().query_selector("dialog[open], .modal").ok().flatten().is_some() {
             return;
         }
         // In Eingabefeldern entscheidet das Feld selbst (Notiz-Editor)
@@ -225,9 +226,10 @@ fn SyncBadge() -> impl IntoView {
 fn Toasts() -> impl IntoView {
     let ctx = ctx();
     view! {
+        // bei offenem Fenster stehen die Meldungen dort (ui::modal); hier waeren sie verdeckt
         <div class="toasts" role="status" aria-live="polite">
             <For
-                each=move || ctx.toasts.get()
+                each=move || if ctx.modals.get() == 0 { ctx.toasts.get() } else { vec![] }
                 key=|t| t.id
                 children=move |t| {
                     let id = t.id;

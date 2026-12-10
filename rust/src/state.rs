@@ -190,6 +190,8 @@ pub struct Ctx {
     pub sync: RwSignal<SyncState>,
     pub toasts: RwSignal<Vec<Toast>>,
     pub settings_open: RwSignal<bool>,
+    /// Zahl der offenen Fenster (ui::modal): Meldungen stehen dann im Fenster
+    pub modals: RwSignal<u32>,
     pub update_tag: RwSignal<Option<String>>,
     pub backend: StoredValue<Option<Backend>>,
     saving: StoredValue<bool>,
@@ -223,6 +225,7 @@ impl Ctx {
             sync: RwSignal::new(SyncState::Ok),
             toasts: RwSignal::new(vec![]),
             settings_open: RwSignal::new(false),
+            modals: RwSignal::new(0),
             update_tag: RwSignal::new(None),
             backend: StoredValue::new(None),
             saving: StoredValue::new(false),
