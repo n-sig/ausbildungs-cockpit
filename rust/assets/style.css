@@ -390,6 +390,72 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
   position: sticky; bottom: -20px; z-index: 1; margin: 0 -22px -20px; padding: 10px 22px 20px; background: var(--card);
   border-top: 1px solid var(--line); border-radius: 0 0 18px 18px; }
 
+/* Material zu einem Tag (Fotos, Sprachnachrichten, Notizen vom Handy-Bot) */
+.ico { display: inline-flex; line-height: 0; }
+.ico svg { width: 1em; height: 1em; display: block; }
+/* Knopf an der Tageskarte: kleines Schildchen auf der oberen Kante. Absolut gesetzt, damit die
+   Kopfzeile der Karte bei keiner Breite umbricht oder sich verschiebt. */
+.day { position: relative; }
+.mat-btn { position: absolute; top: -13px; right: 16px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--muted); font-size: .75rem; font-weight: 700;
+  line-height: 1; cursor: pointer; white-space: nowrap; }
+.mat-btn .ico { font-size: 12px; }
+.mat-btn:hover { border-color: var(--accent); color: var(--accent); }
+.mat-btn:focus-visible { color: var(--accent); }
+/* auf dem Handy groessere Trefferflaeche, ohne etwas zu verschieben */
+@media (pointer: coarse) { .mat-btn::after { content: ""; position: absolute; inset: -11px -6px; } }
+/* Fenster: Kopf, Suche und Fuss stehen fest, nur die Liste scrollt */
+.modal.mat { max-width: 720px; padding: 0; display: flex; flex-direction: column; overflow: hidden;
+  max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px); }
+.modal.mat:focus { outline: none; }
+.mat-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 8px 20px; }
+.mat-head h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.mat-x { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; font-size: 20px; color: var(--muted); }
+.mat-x:hover { color: var(--text); }
+.mat-search { flex: none; padding: 0 20px 12px; border-bottom: 1px solid var(--line); }
+.mat-search input { width: 100%; }
+.mat-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 14px; }
+.mat-sec { margin: 14px 0 2px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.mat-list { list-style: none; margin: 0; padding: 0; }
+.mat-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+.mat-list > .mat-row:first-child { border-top: 0; }
+.mat-thumb { flex: none; width: 56px; height: 56px; border-radius: 9px; border: 1px solid var(--line); background: var(--card2); color: var(--muted);
+  display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 24px; padding: 0; }
+.mat-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+button.mat-thumb { cursor: pointer; }
+button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
+.mat-thumb.play { color: var(--accent); font-size: 22px; }
+.mat-ph { width: 100%; height: 100%; background: linear-gradient(90deg, var(--card2) 25%, var(--line) 50%, var(--card2) 75%); background-size: 200% 100%; animation: mat-shimmer 1.2s linear infinite; }
+@keyframes mat-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .mat-ph { animation: none; } }
+.mat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mat-title { font-weight: 650; overflow-wrap: anywhere; }
+.mat-meta { font-size: .8rem; color: var(--muted); }
+.mat-sum { font-size: .88rem; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; }
+.mat-audio { width: 100%; max-width: 360px; height: 36px; margin-top: 6px; }
+.mat-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.mat-actions .to-report { margin: 0; padding: 0; border: 0; }
+/* offenes Formular: eigene Zeile unter den Knoepfen */
+.mat-entry:has(form) { order: 5; flex-basis: 100%; }
+.mat-entry .to-report-form .grow { min-width: 0; flex: 1 1 200px; }
+.mat-actions .btn[aria-disabled="true"] { opacity: .6; cursor: default; border-color: var(--line); }
+.mat-empty { color: var(--muted); margin: 14px 0; }
+.mat-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--line); }
+@media (max-width: 760px) {
+  /* Handy: Fenster fast vollflaechig, Ziele mindestens 44 px */
+  .mat-back { padding: 8px; }
+  .modal.mat { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); border-radius: 14px; }
+  .mat-head { padding: 8px 6px 6px 14px; }
+  .mat-x { min-width: 44px; min-height: 44px; }
+  .mat-search { padding: 0 14px 10px; }
+  .mat-search input { min-height: 44px; }
+  .mat-body { padding: 2px 14px 12px; }
+  .mat-foot { padding: 8px 14px; }
+  .mat-foot .btn, .mat-actions .btn, .mat-entry input { min-height: 44px; }
+  button.mat-thumb { min-height: 56px; }
+}
+@media print { .mat-btn, .mat-back { display: none !important; } }
+
 /* Handy / schmale Fenster */
 @media (max-width: 760px) {
   header.top { flex-wrap: wrap; padding: 6px 10px; }

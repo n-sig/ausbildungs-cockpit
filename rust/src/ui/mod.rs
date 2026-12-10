@@ -2,6 +2,7 @@
 
 pub mod import;
 pub mod learn;
+pub mod material;
 pub mod notes;
 pub mod settings;
 pub mod setup;

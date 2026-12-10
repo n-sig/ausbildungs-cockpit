@@ -276,6 +276,60 @@ pub fn append_attachment(topic: &str, line: &str) -> String {
     format!("{}{}{}", body, sep, line)
 }
 
+/// %XX im Dateinamen zurueck in Zeichen (fuer den Ausdruck).
+fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = (b[i] == b'%' && i + 2 < b.len())
+            .then(|| std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()))
+            .flatten();
+        match hex {
+            Some(v) => {
+                out.push(v);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn print_line(l: &str) -> String {
+    if !is_attachment_line(l) {
+        return l.to_string();
+    }
+    let (Some(open), Some(mid)) = (l.find('['), l.find("](")) else { return l.to_string() };
+    if mid < open {
+        return l.to_string();
+    }
+    let after = &l[mid + 2..];
+    let (dest, rest) = match after.strip_prefix('<') {
+        Some(inner) => match inner.find(">)") {
+            Some(e) => (&inner[..e], &inner[e + 2..]),
+            None => return l.to_string(),
+        },
+        None => match after.find(')') {
+            Some(e) => (after[..e].split_whitespace().next().unwrap_or(""), &after[e + 1..]),
+            None => return l.to_string(),
+        },
+    };
+    let file = pct_decode(dest.rsplit('/').next().unwrap_or(dest));
+    let name = l[open + 1..mid].trim();
+    let shown = if name.is_empty() || name == file { file } else { format!("{} ({})", name, file) };
+    format!("{}{}{}", &l[..open], shown, rest)
+}
+
+/// Fuer den Ausdruck: „- Anlage: [Foto vom …](../../04_Assets_Screenshots/img_….svg)“ wird zu
+/// „- Anlage: Foto vom … (img_….svg)“. Andere Zeilen bleiben, wie sie sind.
+pub fn print_text(topic: &str) -> String {
+    topic.split('\n').map(print_line).collect::<Vec<_>>().join("\n")
+}
+
 // ---------------------------------------------------------------------------
 // Zusammenfassung einer Notiz
 // ---------------------------------------------------------------------------
@@ -580,6 +634,23 @@ mod tests {
         assert!(has_attachment("[x](../../04_ASSETS_Screenshots/IMG_2026-12-11_094213_a3f1.jpg \"Foto\")", &foto.path, week));
         // anderer Ordner zaehlt nicht
         assert!(!has_attachment("[x](../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)", &foto.path, week));
+    }
+
+    #[test]
+    fn anlagen_im_ausdruck_lesbar() {
+        let t = "Text mit [Link](x.md)\n\n- Anlage: [Foto vom 11.12.2026, 09:42](../../04_Assets_Screenshots/img_2026-12-11_094201_e3a1.jpg)\n\
+                 - Anlage: [Plan](<../../05_Transfer_Inbox/Mein Plan.pdf>) Seite 2\n\
+                 * Anlage: [Mein%20Plan.pdf](../../a/Mein%20Plan.pdf)\n\
+                 - Anlage: kaputt [ohne Ziel";
+        assert_eq!(
+            print_text(t),
+            "Text mit [Link](x.md)\n\n- Anlage: Foto vom 11.12.2026, 09:42 (img_2026-12-11_094201_e3a1.jpg)\n\
+             - Anlage: Plan (Mein Plan.pdf) Seite 2\n\
+             * Anlage: Mein%20Plan.pdf (Mein Plan.pdf)\n\
+             - Anlage: kaputt [ohne Ziel"
+        );
+        assert_eq!(print_text("- Anlage: [a.pdf](../../x/a.pdf)"), "- Anlage: a.pdf");
+        assert_eq!(pct_decode("%C3%BCber%2"), "über%2");
     }
 
     #[test]

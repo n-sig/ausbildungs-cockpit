@@ -1034,50 +1034,110 @@ pub fn first_line(text: &str) -> String {
     crate::material::meaningful_line(text, false)
 }
 
-/// Aus einer Notiz einen Eintrag im Berichtsheft (aktuelle Woche) machen.
+/// Aus einer Notiz einen Eintrag im Berichtsheft machen. Ohne `target`: aktuelle Woche, Tag waehlbar.
+/// Mit `target` (Jahr, KW, Tag 0-4): genau an diesem Tag, ohne Auswahl (Material-Fenster der Tageskarte).
+/// Der Text folgt `text` (kann nachgeladen werden), bis man selbst tippt.
 #[component]
-pub fn ToReport(#[prop(into)] text: String, #[prop(optional, into)] hours: Option<String>, #[prop(optional)] label: Option<&'static str>) -> impl IntoView {
+pub fn ToReport(
+    #[prop(into)] text: Signal<String>,
+    #[prop(optional, into)] hours: Option<String>,
+    #[prop(optional)] label: Option<&'static str>,
+    #[prop(optional)] target: Option<(i32, u32, usize)>,
+) -> impl IntoView {
     let ctx = ctx();
     let open = RwSignal::new(false);
-    let txt = RwSignal::new(text);
+    let typed = RwSignal::new(None::<String>);
+    let txt = move || typed.get().unwrap_or_else(|| text.get());
     let wd = today().weekday().num_days_from_monday() as usize;
-    let day = RwSignal::new(wd.min(4));
+    let day = RwSignal::new(target.map(|t| t.2).unwrap_or(wd).min(4));
     let hours = RwSignal::new(hours.unwrap_or_else(|| "1".to_string()));
     let label = label.unwrap_or("→ Berichtsheft");
+    let field = NodeRef::<html::Input>::new();
+    let trigger = NodeRef::<html::Button>::new();
+    // fester Tag: beim Oeffnen gleich ins Textfeld, beim Schliessen zurueck auf den Knopf
+    let close = move || {
+        let _ = open.try_set(false);
+        if target.is_some() {
+            request_animation_frame(move || {
+                if let Some(b) = trigger.get_untracked() {
+                    let _ = b.focus();
+                }
+            });
+        }
+    };
+    Effect::new(move |_| {
+        if target.is_some() && open.get() {
+            // erst nach dem Zeichnen, dann steht der Vorschlag schon im Feld. Cursor ans Ende:
+            // ein versehentlicher Tastendruck soll den Vorschlag nicht ersetzen.
+            request_animation_frame(move || {
+                if let Some(i) = field.get_untracked() {
+                    let _ = i.focus();
+                    let n = i.value().encode_utf16().count() as u32;
+                    let _ = i.set_selection_range(n, n);
+                }
+            });
+        }
+    });
     let add = move || {
-        let t = txt.get_untracked().trim().to_string();
+        let t = typed.get_untracked().unwrap_or_else(|| text.get_untracked()).trim().to_string();
         if t.is_empty() {
+            if let Some(i) = field.get_untracked() {
+                let _ = i.focus();
+            }
             return;
         }
         let d = day.get_untracked();
         let h = parse_hours(&hours.get_untracked()).unwrap_or(1.0);
         spawn_local(async move {
-            let (y, k) = crate::week::iso_today_key();
+            let (y, k) = match target {
+                Some((y, k, _)) => (y, k),
+                None => crate::week::iso_today_key(),
+            };
             ctx.ensure_week(y, k).await;
             let key = week_key(y, k);
             if !ctx.weeks.with_untracked(|m| m.contains_key(&key)) {
-                ctx.toast("error", "Die aktuelle Woche konnte nicht geladen werden.");
+                ctx.toast("error", if target.is_some() { format!("KW {} konnte nicht geladen werden.", k) } else { "Die aktuelle Woche konnte nicht geladen werden.".into() });
                 return;
             }
             ctx.edit_week(&key, |w| w.days[d].entries.push(crate::week::Entry { id: new_id(), text: t, hours: h }));
-            let _ = open.try_set(false);
-            ctx.toast("success", format!("Im Berichtsheft eingetragen: KW {}, {}.", k, DAY_NAMES[d]));
+            if target.is_some() {
+                let _ = typed.try_set(None);
+                close();
+                ctx.toast("success", format!("Eingetragen: {}, {} (KW {}).", DAY_NAMES[d], de_short(crate::week::day_date(y, k, d)), k));
+            } else {
+                let _ = open.try_set(false);
+                ctx.toast("success", format!("Im Berichtsheft eingetragen: KW {}, {}.", k, DAY_NAMES[d]));
+            }
         });
     };
     view! {
         <div class="to-report">
             <Show when=move || open.get() fallback=move || view! {
-                <button class="btn small" on:click=move |_| open.set(true)>{label}</button>
+                <button class="btn small" type="button" node_ref=trigger on:click=move |_| open.set(true)>{label}</button>
             }>
-                <form class="to-report-form" on:submit=move |ev| { ev.prevent_default(); add(); }>
-                    <input type="text" class="grow" prop:value=move || txt.get() on:input=move |ev| txt.set(event_target_value(&ev))/>
-                    <select on:change=move |ev| day.set(event_target_value(&ev).parse().unwrap_or(0))>
-                        {(0..5).map(|i| view! { <option value=i.to_string() selected=move || day.get() == i>{DAY_NAMES[i]}</option> }).collect_view()}
-                    </select>
-                    <input class="h" type="text" inputmode="decimal" prop:value=move || hours.get() on:input=move |ev| hours.set(event_target_value(&ev))/>
+                <form class="to-report-form" on:submit=move |ev| { ev.prevent_default(); add(); }
+                    on:keydown=move |ev: web_sys::KeyboardEvent| {
+                        // im Material-Fenster schliesst Escape erst das Formular, nicht das Fenster
+                        if target.is_some() && ev.key() == "Escape" {
+                            ev.stop_propagation();
+                            close();
+                        }
+                    }>
+                    <input type="text" class="grow" node_ref=field aria-label="Text des Eintrags" placeholder="Was hast du gemacht?"
+                        prop:value=txt on:input=move |ev| typed.set(Some(event_target_value(&ev)))/>
+                    {target.is_none().then(|| view! {
+                        <select aria-label="Tag" on:change=move |ev| day.set(event_target_value(&ev).parse().unwrap_or(0))>
+                            {(0..5).map(|i| view! { <option value=i.to_string() selected=move || day.get() == i>{DAY_NAMES[i]}</option> }).collect_view()}
+                        </select>
+                    })}
+                    <input class="h" type="text" inputmode="decimal" aria-label="Stunden" prop:value=move || hours.get() on:input=move |ev| hours.set(event_target_value(&ev))/>
                     <span>"h"</span>
                     <button class="btn small primary" type="submit">"Eintragen"</button>
-                    <button class="btn small" type="button" on:click=move |_| open.set(false)>"×"</button>
+                    {if target.is_some() {
+                        view! { <button class="btn small" type="button" on:click=move |_| close()>"Abbrechen"</button> }.into_any()
+                    } else {
+                        view! { <button class="btn small" type="button" aria-label="Abbrechen" on:click=move |_| open.set(false)>"×"</button> }.into_any()
+                    }}
                 </form>
             </Show>
         </div>

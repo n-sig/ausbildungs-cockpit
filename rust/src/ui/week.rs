@@ -216,6 +216,7 @@ fn DayCard(key: String, idx: usize) -> impl IntoView {
                     <strong>{DAY_NAMES[idx]}</strong>
                     <span class="muted">" " {de_short(date)}</span>
                     {is_today.then(|| view! { <span class="pill">"heute"</span> })}
+                    <super::material::MaterialButton key=key.clone() idx=idx/>
                 </div>
                 <select class="kind" on:change=set_kind prop:value=move || day.get().kind.key().to_string() title="Art des Tages">
                     {DayKind::ALL.iter().map(|k| view! { <option value=k.key()>{k.label()}</option> }).collect_view()}
@@ -520,7 +521,7 @@ fn PrintSheet() -> impl IntoView {
                     </table>
                     {(!w.topic_title.trim().is_empty() || !w.topic_text.trim().is_empty()).then(|| view! {
                         <h2>{format!("Thema der Woche: {}", w.topic_title)}</h2>
-                        <p class="print-topic">{w.topic_text.clone()}</p>
+                        <p class="print-topic">{crate::material::print_text(&w.topic_text)}</p>
                     })}
                     <div class="signs">
                         <div>"Datum, Unterschrift Auszubildende/r"</div>
