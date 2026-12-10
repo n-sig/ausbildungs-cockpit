@@ -248,17 +248,50 @@ pub fn attachment_line(i: &NoteItem, week_path: &str) -> String {
     format!("- Anlage: [{}]({})", attachment_name(i), md_dest(&relative_path(dir_of(week_path), &i.path)))
 }
 
+/// Ziel eines Markdown-Links direkt hinter „](“ und wo es endet: `<ziel>` oder ein Ziel ohne
+/// Leerraum, in dem Klammern paarweise stehen duerfen (wie in CommonMark: `Datei_(1).png`).
+fn link_dest(after: &str) -> Option<(&str, usize)> {
+    if let Some(inner) = after.strip_prefix('<') {
+        let e = inner.find(['>', '\n'])?;
+        return (inner.as_bytes()[e] == b'>').then(|| (&inner[..e], e + 2));
+    }
+    let mut depth = 0usize;
+    let mut escaped = false;
+    for (i, c) in after.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            '(' => depth += 1,
+            ')' if depth == 0 => return Some((&after[..i], i)),
+            ')' => depth -= 1,
+            c if c.is_whitespace() => return Some((&after[..i], i)),
+            _ => {}
+        }
+    }
+    Some((after, after.len()))
+}
+
+/// Schliessende Klammer des Links hinter dem Ziel (ein Titel in Anfuehrungszeichen davor zaehlt nicht).
+fn close_paren(tail: &str) -> Option<usize> {
+    let t = tail.trim_start();
+    let off = tail.len() - t.len();
+    let skip = match t.chars().next() {
+        Some(q @ ('"' | '\'')) => t[1..].find(q)? + 2,
+        _ => 0,
+    };
+    t[skip..].find(')').map(|e| off + skip + e)
+}
+
 /// Ziele aller Markdown-Links im Text (`[..](ziel)` und `[..](<ziel>)`).
 fn link_dests(text: &str) -> Vec<&str> {
     let mut out = vec![];
     let mut rest = text;
     while let Some(i) = rest.find("](") {
         let after = &rest[i + 2..];
-        let dest = match after.strip_prefix('<') {
-            Some(inner) => inner.split(['>', '\n']).next().unwrap_or(""),
-            None => &after[..after.find(|c: char| c == ')' || c.is_whitespace()).unwrap_or(after.len())],
-        };
-        if !dest.is_empty() {
+        if let Some((dest, _)) = link_dest(after).filter(|(d, _)| !d.is_empty()) {
             out.push(dest);
         }
         rest = after;
@@ -273,9 +306,12 @@ pub fn has_attachment(topic: &str, path: &str, week_path: &str) -> bool {
     link_dests(topic).into_iter().any(|d| resolve(dir, d).is_some_and(|p| p == path || p.to_lowercase() == lower))
 }
 
+/// „Anlage: …“, „- Anlage 2: …“, „Anlagen:“ (auch fett) – nicht „Anlagenbau …“ oder „Anlage des Netzes“.
 fn is_attachment_line(l: &str) -> bool {
-    let t = l.trim_start().trim_start_matches(['-', '*', '+']).trim_start();
-    t.to_lowercase().starts_with("anlage")
+    let t = l.trim_start_matches(['-', '*', '+', ' ', '\t']).to_lowercase();
+    let Some(r) = t.strip_prefix("anlage") else { return false };
+    let r = r.strip_prefix('n').unwrap_or(r);
+    r.trim_start_matches(|c: char| c.is_ascii_digit() || c == ' ' || c == '.').starts_with(':')
 }
 
 /// Anlage-Zeile ans Thema haengen: direkt unter andere Anlagen, sonst mit einer Leerzeile.
@@ -320,19 +356,20 @@ fn print_line(l: &str) -> String {
         return l.to_string();
     }
     let after = &l[mid + 2..];
-    let (dest, rest) = match after.strip_prefix('<') {
-        Some(inner) => match inner.find(">)") {
-            Some(e) => (&inner[..e], &inner[e + 2..]),
-            None => return l.to_string(),
-        },
-        None => match after.find(')') {
-            Some(e) => (after[..e].split_whitespace().next().unwrap_or(""), &after[e + 1..]),
-            None => return l.to_string(),
-        },
-    };
-    let file = pct_decode(dest.rsplit('/').next().unwrap_or(dest));
+    let Some((dest, end)) = link_dest(after) else { return l.to_string() };
+    let Some(close) = close_paren(&after[end..]) else { return l.to_string() };
+    let rest = &after[end + close + 1..];
+    // Weblink: nur der Text (der Dateiname einer Adresse sagt auf Papier nichts)
+    let web = dest.contains("://") || dest.to_lowercase().starts_with("mailto:");
+    let file = if web { String::new() } else { pct_decode(dest.rsplit('/').next().unwrap_or(dest)) };
     let name = l[open + 1..mid].trim();
-    let shown = if name.is_empty() || name == file { file } else { format!("{} ({})", name, file) };
+    let shown = match (name.is_empty(), file.is_empty()) {
+        (true, true) => dest.to_string(),
+        (true, false) => file,
+        (false, true) => name.to_string(),
+        (false, false) if name == file => file,
+        (false, false) => format!("{} ({})", name, file),
+    };
     format!("{}{}{}", &l[..open], shown, rest)
 }
 
@@ -684,6 +721,13 @@ mod tests {
         assert!(has_attachment("[x](../../04_ASSETS_Screenshots/IMG_2026-12-11_094213_a3f1.jpg \"Foto\")", &foto.path, week));
         // anderer Ordner zaehlt nicht
         assert!(!has_attachment("[x](../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)", &foto.path, week));
+        // Klammern im Ziel, wie CommonMark sie erlaubt
+        assert!(has_attachment("- Anlage: [x](../../04_Assets_Screenshots/Datei_(1).png)", "04_Assets_Screenshots/Datei_(1).png", week));
+        assert!(has_attachment("[x](../../04_Assets_Screenshots/Datei_(1).png \"Titel\") und mehr", "04_Assets_Screenshots/Datei_(1).png", week));
+        // nur Zeilen „Anlage:“ / „Anlage 2:“ / „Anlagen:“ zaehlen als Anlage-Zeilen
+        assert_eq!(append_attachment("Anlagenbau war spannend.", "- Anlage: [x](y)"), "Anlagenbau war spannend.\n\n- Anlage: [x](y)");
+        assert_eq!(append_attachment("Anlagen:", "- Anlage: [x](y)"), "Anlagen:\n- Anlage: [x](y)");
+        assert_eq!(append_attachment("* Anlage 1: [a](b)", "- Anlage: [x](y)"), "* Anlage 1: [a](b)\n- Anlage: [x](y)");
     }
 
     #[test]
@@ -701,6 +745,19 @@ mod tests {
         );
         assert_eq!(print_text("- Anlage: [a.pdf](../../x/a.pdf)"), "- Anlage: a.pdf");
         assert_eq!(pct_decode("%C3%BCber%2"), "über%2");
+        // Weblinks: nur der Linktext (ohne Text die Adresse), kein leeres „()“
+        assert_eq!(print_text("- Anlage: [Doku](https://example.org/)"), "- Anlage: Doku");
+        assert_eq!(print_text("- Anlage: [Doku](https://example.org/x.pdf) S. 3"), "- Anlage: Doku S. 3");
+        assert_eq!(print_text("- Anlage: [](https://example.org/)"), "- Anlage: https://example.org/");
+        // Klammern im Ziel (von Hand geschrieben), mit Nummer
+        assert_eq!(
+            print_text("- Anlage 2: [Bild](../../04_Assets_Screenshots/Datei_(1).png) rechts"),
+            "- Anlage 2: Bild (Datei_(1).png) rechts"
+        );
+        // keine Anlage-Zeile: bleibt, wie sie ist
+        let other = "Anlagenbau: siehe [Plan](../../x/Plan%20A.pdf) im Ordner";
+        assert_eq!(print_text(other), other);
+        assert_eq!(print_text("Anlage des Netzes: [Plan](../../x/p.pdf)"), "Anlage des Netzes: [Plan](../../x/p.pdf)");
     }
 
     #[test]

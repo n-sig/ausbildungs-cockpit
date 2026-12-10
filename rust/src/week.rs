@@ -444,7 +444,8 @@ pub fn week_plain(w: &Week) -> String {
         ));
     }
     if !w.topic_title.trim().is_empty() || !w.topic_text.trim().is_empty() {
-        s.push_str(&format!("Thema der Woche: {}\n{}\n", w.topic_title.trim(), w.topic_text.trim()));
+        // Anlagen lesbar wie im Ausdruck, ohne Markdown-Link und relativen Pfad
+        s.push_str(&format!("Thema der Woche: {}\n{}\n", w.topic_title.trim(), crate::material::print_text(w.topic_text.trim())));
     }
     s
 }
@@ -830,6 +831,16 @@ mod tests {
         assert_eq!(single_line("Server\r\ngepatcht\n\n  und neu gestartet\n"), "Server gepatcht und neu gestartet");
         assert_eq!(single_line("\n \n"), "");
         assert_eq!(single_line("alt\rneu"), "alt neu");
+    }
+
+    #[test]
+    fn plain_text_shows_attachments_readable() {
+        let mut w = Week::empty(2026, 50, &T);
+        w.topic_title = "Löten".into();
+        w.topic_text = "Elko getauscht.\n\n- Anlage: [Foto vom 11.12.2026](../../04_Assets_Screenshots/img_2026-12-11_094213_a3f1.jpg)\n".into();
+        let s = week_plain(&w);
+        assert!(s.ends_with("Thema der Woche: Löten\nElko getauscht.\n\n- Anlage: Foto vom 11.12.2026 (img_2026-12-11_094213_a3f1.jpg)\n"), "{}", s);
+        assert!(!s.contains("../../"));
     }
 
     #[test]
