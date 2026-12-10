@@ -211,6 +211,108 @@ pub fn range_label(year: i32, kw: u32) -> String {
     format!("{} – {}", de_short(mon), de_date(fri))
 }
 
+pub const MONTHS: [&str; 12] =
+    ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+pub const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+
+/// Zeitraum zum Lesen: „7.–11. Dezember 2026“, „30. November – 4. Dezember 2026“,
+/// „29. Dezember 2025 – 2. Januar 2026“
+pub fn range_long(year: i32, kw: u32) -> String {
+    let mon = monday_of(year, kw);
+    let fri = mon + Duration::days(4);
+    let m = |d: NaiveDate| MONTHS[d.month0() as usize];
+    if mon.year() != fri.year() {
+        format!("{}. {} {} – {}. {} {}", mon.day(), m(mon), mon.year(), fri.day(), m(fri), fri.year())
+    } else if mon.month() != fri.month() {
+        format!("{}. {} – {}. {} {}", mon.day(), m(mon), fri.day(), m(fri), fri.year())
+    } else {
+        format!("{}.–{}. {} {}", mon.day(), fri.day(), m(fri), fri.year())
+    }
+}
+
+/// Zeitraum kurz (Handy): „7.–11.12.2026“, „30.11.–4.12.2026“, „29.12.2025–2.1.2026“
+pub fn range_compact(year: i32, kw: u32) -> String {
+    let mon = monday_of(year, kw);
+    let fri = mon + Duration::days(4);
+    if mon.year() != fri.year() {
+        format!("{}.{}.{}–{}.{}.{}", mon.day(), mon.month(), mon.year(), fri.day(), fri.month(), fri.year())
+    } else if mon.month() != fri.month() {
+        format!("{}.{}.–{}.{}.{}", mon.day(), mon.month(), fri.day(), fri.month(), fri.year())
+    } else {
+        format!("{}.–{}.{}.{}", mon.day(), fri.day(), fri.month(), fri.year())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Woche abschliessen: was noch offen ist
+// ---------------------------------------------------------------------------
+
+pub const DAY_SHORT: [&str; 5] = ["Mo", "Di", "Mi", "Do", "Fr"];
+
+/// Ein Tag hat sein Soll: Abwesenheit (Urlaub, Feiertag, Krank) zaehlt immer als erfuellt.
+pub fn day_met(d: &Day) -> bool {
+    d.kind.is_absence() || d.total() + 0.001 >= d.target
+}
+
+/// Etwas, das vor dem Abschliessen noch fehlt.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Open {
+    /// Am Tag fehlen noch Stunden bis zum Soll
+    Day { idx: usize, missing: f64 },
+    /// Thema der Woche: Titel und/oder Text leer
+    Topic { title: bool, text: bool },
+}
+
+impl Open {
+    /// „Donnerstag – 1 h fehlt“, „Freitag – 6 h fehlen“, „Thema der Woche – Text fehlt“
+    pub fn label(&self) -> String {
+        match self {
+            Open::Day { idx, missing } => {
+                let h = crate::util::fmt_h(*missing);
+                format!("{} – {} h {}", DAY_NAMES[*idx], h, if h == "1" { "fehlt" } else { "fehlen" })
+            }
+            Open::Topic { title: true, text: true } => "Thema der Woche fehlt".into(),
+            Open::Topic { title: true, .. } => "Thema der Woche – Titel fehlt".into(),
+            Open::Topic { .. } => "Thema der Woche – Text fehlt".into(),
+        }
+    }
+}
+
+/// Pruefliste vor „Woche abschliessen“.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Review {
+    pub open: Vec<Open>,
+    /// Nichts eingetragen (0 h, keine Abwesenheit): nur nach ausdruecklicher Bestaetigung abschliessen
+    pub empty: bool,
+}
+
+impl Review {
+    /// Nichts offen: die Woche kann ohne Rueckfrage abgeschlossen werden
+    pub fn clear(&self) -> bool {
+        self.open.is_empty() && !self.empty
+    }
+}
+
+pub fn review(w: &Week) -> Review {
+    let mut open = vec![];
+    for (i, d) in w.days.iter().enumerate().take(5) {
+        if !day_met(d) {
+            open.push(Open::Day { idx: i, missing: ((d.target - d.total()) * 100.0).round() / 100.0 });
+        }
+    }
+    let (title, text) = (w.topic_title.trim().is_empty(), w.topic_text.trim().is_empty());
+    if title || text {
+        open.push(Open::Topic { title, text });
+    }
+    let empty = w.total() < 0.005 && !w.days.iter().any(|d| d.kind.is_absence());
+    Review { open, empty }
+}
+
+/// Tage, an denen noch Stunden fehlen: „Do, Fr“ (leer: alle erfuellt)
+pub fn open_days(w: &Week) -> String {
+    w.days.iter().enumerate().take(5).filter(|(_, d)| !day_met(d)).map(|(i, _)| DAY_SHORT[i]).collect::<Vec<_>>().join(", ")
+}
+
 /// Ausbildungsjahr (1, 2, 3 ...) einer Woche. Die Woche, in die der
 /// Jahrestag des Beginns faellt, gehoert schon zum neuen Jahr (wie v1).
 /// 0 = vor Ausbildungsbeginn.
@@ -999,6 +1101,90 @@ Zeile zwei".into();
         let out = add_new_entries(&mine, &base, &written);
         assert!(!out.days[0].entries.iter().any(|e| e.id == "e"), "geloeschter Eintrag ist zurueck");
         assert!(out.days[1].entries.iter().any(|e| e.id == "r"));
+    }
+
+    #[test]
+    fn range_texts() {
+        assert_eq!(range_long(2026, 50), "7.–11. Dezember 2026");
+        assert_eq!(range_compact(2026, 50), "7.–11.12.2026");
+        // KW 49/2026: 30.11. bis 4.12.
+        assert_eq!(range_long(2026, 49), "30. November – 4. Dezember 2026");
+        assert_eq!(range_compact(2026, 49), "30.11.–4.12.2026");
+        // KW 1/2026: 29.12.2025 bis 2.1.2026
+        assert_eq!(range_long(2026, 1), "29. Dezember 2025 – 2. Januar 2026");
+        assert_eq!(range_compact(2026, 1), "29.12.2025–2.1.2026");
+    }
+
+    fn full_day(w: &mut Week, i: usize) {
+        let t = w.days[i].target;
+        w.days[i].entries.push(Entry { id: format!("f{}", i), text: "Arbeit".into(), hours: t });
+    }
+
+    #[test]
+    fn review_before_closing() {
+        // leere Woche: 0 h, nur mit ausdruecklicher Bestaetigung
+        let w = Week::empty(2026, 50, &[8.0, 8.0, 8.0, 8.0, 6.0]);
+        let r = review(&w);
+        assert!(r.empty);
+        assert!(!r.clear());
+        assert_eq!(r.open.len(), 6);
+        assert_eq!(open_days(&w), "Mo, Di, Mi, Do, Fr");
+
+        // Eintraege ohne Stunden zaehlen wie leer
+        let mut z = w.clone();
+        z.days[0].entries.push(Entry { id: "z".into(), text: "Nur Text".into(), hours: 0.0 });
+        assert!(review(&z).empty);
+
+        // volle Woche mit Thema: nichts offen
+        let mut f = w.clone();
+        for i in 0..5 {
+            full_day(&mut f, i);
+        }
+        f.topic_title = "Arbeitsplatz".into();
+        f.topic_text = "Ausgangslage …".into();
+        let r = review(&f);
+        assert!(r.clear(), "{:?}", r);
+        assert_eq!(open_days(&f), "");
+
+        // Do 7 von 8 h, Fr leer, Thema ohne Text
+        let mut p = f.clone();
+        p.days[3].entries[0].hours = 7.0;
+        p.days[4].entries.clear();
+        p.topic_text = "  ".into();
+        let r = review(&p);
+        assert!(!r.empty);
+        let labels: Vec<String> = r.open.iter().map(|o| o.label()).collect();
+        assert_eq!(labels, vec!["Donnerstag – 1 h fehlt", "Freitag – 6 h fehlen", "Thema der Woche – Text fehlt"]);
+        assert_eq!(open_days(&p), "Do, Fr");
+
+        // Urlaub, Feiertag und Krank zaehlen als erfuellt, auch ohne Eintraege
+        let mut u = f.clone();
+        u.days[0] = Day { kind: DayKind::Urlaub, target: 8.0, ..Default::default() };
+        u.days[2] = Day { kind: DayKind::Krank, target: 8.0, ..Default::default() };
+        // auch mit Eintraegen unter dem Soll (halber Tag krank)
+        u.days[4] = Day { kind: DayKind::Feiertag, target: 6.0, entries: vec![Entry { id: "h".into(), text: "vormittags Doku".into(), hours: 2.0 }], ..Default::default() };
+        assert!(review(&u).clear(), "{:?}", review(&u));
+        // ganze Woche Urlaub ist nicht „leer“
+        let mut all = w.clone();
+        for d in &mut all.days {
+            d.kind = DayKind::Urlaub;
+        }
+        all.topic_title = "Urlaub".into();
+        all.topic_text = "Urlaub".into();
+        assert!(review(&all).clear());
+
+        // Bruchteile
+        let mut h = f.clone();
+        h.days[1].entries[0].hours = 6.5;
+        assert_eq!(review(&h).open, vec![Open::Day { idx: 1, missing: 1.5 }]);
+        assert_eq!(review(&h).open[0].label(), "Dienstag – 1,5 h fehlen");
+        // Thema ganz leer / nur Titel leer
+        let mut t = f.clone();
+        t.topic_title.clear();
+        t.topic_text.clear();
+        assert_eq!(review(&t).open[0].label(), "Thema der Woche fehlt");
+        t.topic_text = "Text".into();
+        assert_eq!(review(&t).open[0].label(), "Thema der Woche – Titel fehlt");
     }
 
     #[test]
