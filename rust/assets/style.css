@@ -468,7 +468,9 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .notes-list { position: static; max-height: 46vh; }
   .notes-tools .search { flex: 1 1 6rem; }
   .parsons { grid-template-columns: 1fr; }
-  .days { grid-template-columns: 1fr; }
+  /* minmax(0, …): sonst bestimmt die Mindestbreite des Eingabefelds die Spalte, und bei 320 px
+     wird die ganze Seite breiter als das Display (Fenster und Knoepfe rechts abgeschnitten) */
+  .days { grid-template-columns: minmax(0, 1fr); }
   .own-form { grid-template-columns: 1fr; }
   .stats { gap: 14px; }
   .imp-table th, .imp-table td { display: block; width: auto; }
