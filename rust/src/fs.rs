@@ -68,6 +68,21 @@ pub fn seed_local(files: Vec<(String, Vec<u8>)>, force: bool) {
     persist_local();
 }
 
+/// Neue Beispieldateien auch in einen schon gefuellten Demo-Speicher legen, einmal je `flag`.
+/// Vorhandene Dateien bleiben, wie sie sind.
+pub fn seed_local_once(flag: &str, files: Vec<(String, Vec<u8>)>) {
+    if crate::util::ls_get(flag).is_some() {
+        return;
+    }
+    with_local(|m| {
+        for (p, b) in files {
+            m.entry(p).or_insert(b);
+        }
+    });
+    persist_local();
+    crate::util::ls_set(flag, "1");
+}
+
 impl Backend {
     pub fn is_demo(&self) -> bool {
         matches!(self, Backend::Local)

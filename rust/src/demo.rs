@@ -103,11 +103,34 @@ pub fn files() -> Vec<(String, Vec<u8>)> {
         NETZPLAN.as_bytes().to_vec(),
     ));
 
-    // Material vom Handy-Bot (Loeten im Betrieb), Namen wie vom Bot: an einem Werktag dieser
-    // Woche (heute, am Wochenende der Freitag) und am Werktag davor. Damit zeigt die Tageskarte
-    // den Material-Knopf und das Fenster etwas zum Uebernehmen.
-    let a = t - Duration::days((chrono::Datelike::weekday(&t).num_days_from_monday() as i64 - 4).max(0));
-    let b = a - Duration::days(if chrono::Datelike::weekday(&a) == chrono::Weekday::Mon { 3 } else { 1 });
+    out.extend(material());
+    out
+}
+
+/// Tage fuer das Material in der Demo: (Hauptmaterial, Uebungsfoto). Der letzte Betriebstag
+/// dieser Woche bis heute – dienstags ist in der Demo Berufsschule, dann der Montag; am
+/// Wochenende der Freitag – und der Betriebstag davor; vom Montag aus der Donnerstag der
+/// Vorwoche (deren Freitag ist ein Feiertag).
+fn material_days(t: chrono::NaiveDate) -> (chrono::NaiveDate, chrono::NaiveDate) {
+    let wd = chrono::Datelike::weekday(&t).num_days_from_monday() as i64;
+    let a_idx = match wd.min(4) {
+        1 => 0,
+        n => n,
+    };
+    let a = t - Duration::days(wd - a_idx);
+    let b = a - Duration::days(match a_idx {
+        0 => 4,
+        2 => 2,
+        _ => 1,
+    });
+    (a, b)
+}
+
+/// Material vom Handy-Bot (Loeten im Betrieb), Namen wie vom Bot. Damit zeigt die Tageskarte
+/// den Material-Knopf und das Fenster etwas zum Uebernehmen.
+pub fn material() -> Vec<(String, Vec<u8>)> {
+    let (a, b) = material_days(today());
+    let mut out = vec![];
     let ts = |d: chrono::NaiveDate, hms: &str| format!("{}_{}", iso_date(d), hms);
     out.push((format!("04_Assets_Screenshots/img_{}_e3a1.svg", ts(a, "091204")), FOTO_ELKO.as_bytes().to_vec()));
     out.push((
@@ -129,6 +152,29 @@ pub fn files() -> Vec<(String, Vec<u8>)> {
     ));
     out.push((format!("04_Assets_Screenshots/img_{}_5be8.svg", ts(b, "143015")), FOTO_UEBUNG.as_bytes().to_vec()));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn material_nur_an_betriebstagen() {
+        let d = |s: &str| crate::util::parse_iso_date(s).unwrap();
+        // KW 50/2026: Mo 07.12. … So 13.12.; Vorwoche Do 03.12.
+        let want = [
+            ("2026-12-07", "2026-12-07", "2026-12-03"), // Mo: Material Mo, Uebung Do der Vorwoche
+            ("2026-12-08", "2026-12-07", "2026-12-03"), // Di ist Berufsschule: Mo
+            ("2026-12-09", "2026-12-09", "2026-12-07"), // Mi, Uebung am Mo (nicht Di)
+            ("2026-12-10", "2026-12-10", "2026-12-09"),
+            ("2026-12-11", "2026-12-11", "2026-12-10"),
+            ("2026-12-12", "2026-12-11", "2026-12-10"), // Wochenende: Freitag
+            ("2026-12-13", "2026-12-11", "2026-12-10"),
+        ];
+        for (today, a, b) in want {
+            assert_eq!(material_days(d(today)), (d(a), d(b)), "heute {}", today);
+        }
+    }
 }
 
 const NETZPLAN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 220" font-family="Segoe UI,Arial" font-size="13">

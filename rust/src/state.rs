@@ -300,6 +300,8 @@ impl Ctx {
 
     pub fn start_demo(&self, reset: bool) {
         crate::fs::seed_local(crate::demo::files(), reset);
+        // Material vom Handy-Bot auch in einer Demo, die schon vor dieser Funktion gefuellt war
+        crate::fs::seed_local_once("cockpit2_demo_material", crate::demo::material());
         self.demo.set(true);
         self.repo.set("demo/ausbildung".into());
         self.backend.set_value(Some(Backend::Local));
