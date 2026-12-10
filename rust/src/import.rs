@@ -68,13 +68,38 @@ const PROMPT_TAIL: &str = "MEINE STICHPUNKTE (haben Vorrang";
 
 /// Den relevanten Teil herausschneiden: den Codeblock mit der Woche, ab der Kennzeile.
 fn relevant(text: &str) -> String {
+    relevant_n(text).0
+}
+
+/// Wie `relevant`, dazu die Zahl der Kennzeilen im Text (mehr als 1: mehrfach eingefuegt)
+fn relevant_n(text: &str) -> (String, usize) {
     let mut t = text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " ");
     // ganzer Chat kopiert: den Prompt samt Beispiel weglassen, wenn danach eine Antwort kommt
     if let Some(i) = t.rfind(PROMPT_TAIL) {
-        if t[i..].to_ascii_uppercase().contains(MARKER) {
+        // ... oder Copilots Rueckfrage (Plan B): dann zaehlt sie, nicht das Beispiel im Prompt
+        if t[i..].to_ascii_uppercase().contains(MARKER) || asks_back(&t[i..]) {
             t = t[i..].to_string();
         }
     }
+    // abgebrochene Antwort, darunter die neue: "```text" oeffnet einen neuen Block, auch wenn der vorige
+    // noch offen ist. Sonst kippt die Zaehlung und die vollstaendigen Bloecke landen "ausserhalb".
+    if t.contains("```") {
+        let mut open = false;
+        let mut fixed = String::with_capacity(t.len() + 8);
+        for l in t.split_inclusive('\n') {
+            if let Some(info) = l.trim().strip_prefix("```") {
+                let info = info.trim();
+                if open && !info.is_empty() && !info.contains(' ') {
+                    fixed.push_str("```\n");
+                } else {
+                    open = !open;
+                }
+            }
+            fixed.push_str(l);
+        }
+        t = fixed;
+    }
+    let copies = t.lines().filter(|l| clean(l).to_ascii_uppercase().starts_with(MARKER)).count();
     let mut body = t.clone();
     if t.contains("```") {
         let parts: Vec<&str> = t.split("```").collect();
@@ -101,18 +126,70 @@ fn relevant(text: &str) -> String {
             };
         }
     }
-    // ASCII-Grossschreibung: die Byte-Positionen bleiben gleich
-    if let Some(i) = body.to_ascii_uppercase().find(MARKER) {
+    // mehrmals eingefuegt oder abgebrochen und neu erzeugt: ab der letzten Kennzeile mit ENDE darunter,
+    // sonst ab der letzten Kennzeile
+    let mut starts = vec![];
+    let mut pos = 0;
+    for l in body.split_inclusive('\n') {
+        if clean(l).to_ascii_uppercase().starts_with(MARKER) {
+            starts.push(pos);
+        }
+        pos += l.len();
+    }
+    let ended = |s: usize| {
+        body[s..].lines().skip(1).take_while(|l| !clean(l).to_ascii_uppercase().starts_with(MARKER)).any(|l| clean(l).trim_end_matches(['.', ':', '!']) == "ENDE")
+    };
+    if let Some(&s) = starts.iter().rev().find(|&&s| ended(s)).or(starts.last()) {
+        body = body[s..].to_string();
+    } else if let Some(i) = body.to_ascii_uppercase().find(MARKER) {
+        // ASCII-Grossschreibung: die Byte-Positionen bleiben gleich
         let line_start = body[..i].rfind('\n').map(|p| p + 1).unwrap_or(0);
         body = body[line_start..].to_string();
     }
-    body
+    (body, copies)
 }
 
-/// Markdown-Schmuck am Zeilenanfang und Fettschrift entfernen.
+/// Plan B des Prompts: Copilot sieht keine Arbeitsdaten und schreibt "RÜCKFRAGE" in die erste Zeile
+/// (auch fett, als Ueberschrift oder mit Doppelpunkt). Nur in Grossbuchstaben, wie im Prompt verlangt.
+fn asks_back(text: &str) -> bool {
+    text.lines().any(|l| {
+        let c = clean(l);
+        let w = c.split(|ch: char| !ch.is_alphanumeric()).next().unwrap_or("");
+        w == "RÜCKFRAGE" || w == "RUECKFRAGE"
+    })
+}
+
+/// Markdown-Schmuck am Zeilenanfang, Fett- und Kursivschrift entfernen.
 fn clean(line: &str) -> String {
-    let t = line.replace("**", "").replace("__", "");
+    let t = strip_emphasis(&line.replace("**", "").replace("__", ""));
     t.trim().trim_start_matches(['#', '>', ' ', '\t']).trim().to_string()
+}
+
+/// Kursiv-Sternchen um Woerter entfernen ("*Unterweisung:*", "*[prüfen]*"), aber nicht "*.log"
+/// oder das Aufzaehlungszeichen "* ". Ein Paar: oeffnendes '*' am Wortanfang vor einem Buchstaben oder einer
+/// Klammer, schliessendes '*' am Wortende nach einem Zeichen ohne Leerzeichen.
+fn strip_emphasis(s: &str) -> String {
+    if !s.contains('*') {
+        return s.to_string();
+    }
+    let ch: Vec<char> = s.chars().collect();
+    let n = ch.len();
+    let opens = |i: usize| ch[i] == '*' && (i == 0 || ch[i - 1].is_whitespace() || "([„\"|".contains(ch[i - 1])) && i + 1 < n && (ch[i + 1].is_alphanumeric() || "[(„\"".contains(ch[i + 1]));
+    let closes = |i: usize| ch[i] == '*' && i > 0 && !ch[i - 1].is_whitespace() && (i + 1 == n || ch[i + 1].is_whitespace() || ".,;:!?)]|".contains(ch[i + 1]));
+    let mut drop = vec![false; n];
+    let mut i = 0;
+    while i < n {
+        if opens(i) {
+            if let Some(j) = (i + 1..n).find(|&j| closes(j)) {
+                drop[i] = true;
+                drop[j] = true;
+                i = j + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    ch.iter().zip(drop).filter(|(_, d)| !d).map(|(c, _)| *c).collect()
 }
 
 /// Aufzaehlungszeichen am Anfang? (- * • – oder 1.)
@@ -204,8 +281,10 @@ fn is_sep(ch: char) -> bool {
 
 /// "7,75" / "2.5" / "1:30" mit Einheit h, Std., Stunden oder min -> Stunden. Ohne Einheit: None.
 fn hours_with_unit(s: &str) -> Option<f64> {
-    let t = s.trim().trim_matches(['(', ')', '[', ']', '*', ' ']).to_lowercase();
-    if let Some(v) = compound_hours(&t) {
+    let lower = s.trim().trim_matches(['(', ')', '[', ']', '*', ' ']).to_lowercase();
+    // "ca. 2 h", "~1 h", "etwa 1,5 Std.": Copilot schaetzt, die Zahl gilt
+    let t = approx(&lower);
+    if let Some(v) = compound_hours(t) {
         return Some(v);
     }
     let units: [(&str, f64); 8] = [
@@ -261,11 +340,30 @@ fn compound_hours(t: &str) -> Option<f64> {
     (v > 0.0 && v <= 24.0 && m < 60.0).then_some((v * 100.0).round() / 100.0)
 }
 
+/// Vorsatz einer geschaetzten Zahl weglassen: "ca. 2 h" -> "2 h", "~1 h" -> "1 h"
+fn approx(t: &str) -> &str {
+    for p in ["ca.", "ca ", "circa ", "etwa ", "rund ", "ungefähr ", "~", "≈"] {
+        if t.len() > p.len() && t.is_char_boundary(p.len()) && t[..p.len()].eq_ignore_ascii_case(p) && t[p.len()..].trim_start().starts_with(|c: char| c.is_ascii_digit()) {
+            return t[p.len()..].trim_start();
+        }
+    }
+    t
+}
+
+/// Spanne statt Stunden: "1–2 h", "1-1,5 Std."
+fn hour_range(s: &str) -> bool {
+    let lower = s.trim().to_lowercase();
+    let t = approx(&lower);
+    let Some(n) = ["stunden", "std.", "std", "h"].iter().find_map(|u| t.strip_suffix(u)) else { return false };
+    let parts: Vec<&str> = n.trim().split(['–', '-', '—']).map(str::trim).collect();
+    parts.len() == 2 && parts.iter().all(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit() || c == ',' || c == '.'))
+}
+
 /// Eintragszeile zerlegen: (Text, Stunden). Erkennt "2,5 h | Text", "Text | 2,5 h",
 /// "2,5 h: Text", "Text (2,5 h)", "Text – 2,5 h".
 fn entry_line(line: &str) -> (String, Option<f64>) {
-    let l = line.replace("**", "").replace('\t', " ");
-    let l = l.trim();
+    let l = strip_emphasis(&line.replace("**", "").replace('\t', " "));
+    let l = approx(l.trim());
     if l.contains('|') {
         let parts: Vec<&str> = l.split('|').map(str::trim).filter(|p| !p.is_empty()).collect();
         let plain = |p: &str| p.chars().all(|c| c.is_ascii_digit() || c == ',' || c == '.' || c == ':') && crate::util::parse_hours(p).map(|v| v > 0.0).unwrap_or(false);
@@ -278,6 +376,10 @@ fn entry_line(line: &str) -> (String, Option<f64>) {
         // "? h | Text": Platzhalter statt Stunden
         if parts.len() >= 2 && parts[0].chars().count() <= 8 && parts[0].contains('?') {
             return (parts[1..].join(" – "), None);
+        }
+        // "1–2 h | Text": Spanne, keine sichere Zahl. Ohne Stunden, take_entry nennt die Spanne im Hinweis
+        if let Some(r) = parts.iter().position(|p| hour_range(p)).filter(|_| parts.len() >= 2) {
+            return (parts.iter().enumerate().filter(|(i, _)| *i != r).map(|(_, p)| *p).collect::<Vec<_>>().join(" – "), None);
         }
     }
     // Zellen ohne Stunden: wie eine Zeile mit Gedankenstrichen weiterlesen
@@ -545,21 +647,73 @@ fn short(s: &str) -> String {
     }
 }
 
-/// Quellenverweise wie "[1]" oder "[^2]" am Ende entfernen (Copilot haengt sie gern an).
+/// Quellenverweise entfernen (Copilot haengt sie gern an): "[1]", "[^2]", "[2][3]" auch vor "[prüfen]",
+/// "[6](https://…)", hochgestellte Ziffern und "(Quelle: …)" am Ende. "[prüfen]" bleibt.
 fn strip_citations(s: &str) -> String {
-    let mut t = s.trim_end().to_string();
+    let mut t = strip_inline_refs(s).trim_end().to_string();
+    let mut tail = String::new();
+    let lt = t.to_lowercase();
+    if let Some(m) = ["[prüfen]", "[pruefen]"].iter().find(|m| lt.ends_with(**m)) {
+        let cut = t.len() - m.len();
+        tail = t[cut..].to_string();
+        t.truncate(cut);
+    }
     loop {
-        let Some(open) = t.rfind('[') else { break };
-        let inner = &t[open + 1..];
-        let Some(inner) = inner.strip_suffix(']') else { break };
-        let inner = inner.trim_start_matches('^');
-        if inner.is_empty() || !inner.chars().all(|c| c.is_ascii_digit()) {
+        let before = t.len();
+        t = t.trim_end().trim_end_matches(['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', '⁰']).trim_end().to_string();
+        if let Some(open) = t.rfind('[') {
+            let inner = t[open + 1..].strip_suffix(']').map(|x| x.trim_start_matches('^')).unwrap_or("");
+            if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_digit()) {
+                t.truncate(open);
+            }
+        }
+        if t.ends_with(')') {
+            if let Some(open) = t.rfind('(') {
+                let l = t[open + 1..].to_lowercase();
+                if l.starts_with("quelle:") || l.starts_with("quellen:") {
+                    t.truncate(open);
+                }
+            }
+        }
+        if t.len() == before {
             break;
         }
-        t.truncate(open);
-        t = t.trim_end().to_string();
     }
-    t
+    let t = t.trim_end();
+    if tail.is_empty() {
+        t.to_string()
+    } else {
+        format!("{} {}", t, tail)
+    }
+}
+
+/// "[1]", "[^4]", "[5][7]" und "[6](https://…)" ueberall entfernen (Fliesstext im Thema, Eintraege)
+fn strip_inline_refs(s: &str) -> String {
+    if !s.contains('[') {
+        return s.to_string();
+    }
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find('[') {
+        let inner = rest[i + 1..].trim_start_matches('^');
+        let d = inner.chars().take_while(|c| c.is_ascii_digit()).count();
+        if d > 0 && d <= 2 && inner[d..].starts_with(']') {
+            out.push_str(rest[..i].trim_end_matches(' '));
+            let mut r = &inner[d + 1..];
+            // als Link: "[6](https://…)"
+            if let Some(link) = r.strip_prefix('(') {
+                if let Some(close) = link.find(')') {
+                    r = &link[close + 1..];
+                }
+            }
+            rest = r;
+            continue;
+        }
+        out.push_str(&rest[..i + 1]);
+        rest = &rest[i + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Ist das nur eine Tagesart ("Berufsschule", "Urlaub – ganzer Tag", "Feiertag (Tag der Arbeit)")?
@@ -619,6 +773,8 @@ const KIND_FILL: &[&str] = &[
 /// "AU liegt vor", "Tag der Deutschen Einheit", "bereits eingetragen"). Alles andere kann eine Taetigkeit sein.
 fn label_only(z: &str) -> bool {
     const LABEL: &[&str] = &[
+        // "- 0 h | Betriebsruhe (ganztägiger Kalendereintrag)", "(laut Abwesenheitsnotiz)"
+        "ganztägiger", "ganztägige", "ganztaegiger", "ganztaegige", "kalendereintrag", "abwesenheitsnotiz", "abwesenheit",
         "heiligabend", "weihnachten", "weihnachtstag", "weihnachtsfeiertag", "silvester", "neujahr", "neujahrstag", "brückentag", "brueckentag", "deutschen", "einheit",
         "arbeit", "ostern", "ostermontag", "karfreitag", "pfingsten", "pfingstmontag", "christi", "himmelfahrt", "fronleichnam", "allerheiligen", "reformationstag", "mariä",
         "mariae", "heilige", "heiligen", "drei", "könige", "koenige", "buß", "buss", "bettag", "weltkindertag", "frauentag", "internationaler", "erster", "zweiter", "des",
@@ -1004,6 +1160,17 @@ fn take_entry(p: &mut Parsed, i: usize, item: &str, open_days: &mut Vec<&'static
         }
         return;
     }
+    // "- 8 h | Berufsschule (Unterricht laut Stundenplan)" am Schultag, "- 8 h | Urlaub" am Urlaubstag: nur die
+    // Tagesart mit ihrer Sollzeit, kein Eintrag ("- 3 h | Lernfeld 4" oder "- 2 h | Berufsschule: LF 3 Subnetting" bleiben)
+    if hours.is_some() {
+        if let Some(k) = day.kind.filter(|k| *k == DayKind::Schule || k.is_absence()) {
+            let named = kt.split(|ch: char| !ch.is_alphanumeric()).any(|w| w != "lernfeld" && word_kind(w).is_some());
+            if named && kind_only(kt) == Some(k) {
+                p.notes.push(format!("{}: „{}“ nennt nur die Tagesart und ist nicht übernommen.", DAY_NAMES[i], short(&t)));
+                return;
+            }
+        }
+    }
     // "bereits eingetragen": Copilot hat einen schon gefuellten Tag ausgelassen. Stunden daran sind nur
     // Copilots Platzhalter ("- 7,75 h | bereits eingetragen"), dann mit Hinweis
     if left_out(&lt) {
@@ -1022,8 +1189,24 @@ fn take_entry(p: &mut Parsed, i: usize, item: &str, open_days: &mut Vec<&'static
         p.notes.push(format!("{}: Summenzeile „{}“ nicht übernommen, die Summe rechnet das Cockpit selbst.", DAY_NAMES[i], short(&t)));
         return;
     }
+    // dieselbe Taetigkeit mehrmals (Termin und Recap, Antwort doppelt eingefuegt): einmal uebernehmen,
+    // ein "[prüfen]" der spaeteren Zeile bleibt erhalten
+    let key = |s: &str| norm(s).trim_end_matches("[prüfen]").trim_end_matches("[pruefen]").trim_end().to_string();
+    let h0 = hours.unwrap_or(0.0);
+    if let Some(e) = p.days[i].as_mut().and_then(|d| d.entries.iter_mut().find(|e| key(&e.0) == key(&t) && (e.1 - h0).abs() < 0.001)) {
+        let el = e.0.to_lowercase();
+        if unsure.is_some() && !el.ends_with("[prüfen]") && !el.ends_with("[pruefen]") {
+            e.0.push_str(" [prüfen]");
+        }
+        let note = format!("{}: „{}“ steht mehrmals da und ist nur einmal übernommen.", DAY_NAMES[i], short(t.trim_end_matches("[prüfen]").trim_end_matches("[pruefen]").trim_end()));
+        if !p.notes.contains(&note) {
+            p.notes.push(note);
+        }
+        return;
+    }
     if hours.is_none() {
-        no_hours.push(format!("{}: „{}“", DAY_NAMES[i], short(&t)));
+        let range = item.split('|').map(str::trim).find(|c| hour_range(c)).map(|r| format!(" (Copilot nennt {})", r)).unwrap_or_default();
+        no_hours.push(format!("{}: „{}“{}", DAY_NAMES[i], short(&t), range));
     } else if more_hours(&t) || more_numbers {
         p.notes.push(format!(
             "{}: In „{}“ steht noch eine Stundenangabe, übernommen sind {} h. Prüf, ob das stimmt.",
@@ -1078,8 +1261,11 @@ fn block_has_bullets(below: &[&str]) -> bool {
 
 /// Text lesen. Err = darin ist keine Woche zu erkennen.
 pub fn parse(text: &str) -> Result<Parsed, String> {
-    let body = relevant(text);
+    let (body, copies) = relevant_n(text);
     let mut p = Parsed::default();
+    if copies > 1 {
+        p.notes.push(format!("Die Woche steht {}-mal im Text (mehrfach eingefügt oder neu erzeugt). Übernommen ist nur die letzte vollständige Fassung.", copies));
+    }
     let mut kw_line: Option<(Option<i32>, u32)> = None;
     let mut kw_weak: Option<(Option<i32>, u32)> = None;
     let mut first_date: Option<(usize, NaiveDate)> = None;
@@ -1402,6 +1588,16 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                 if t.trim().is_empty() && topic.is_empty() {
                     continue;
                 }
+                // "THEMA:" allein, der Titel in der Zeile darunter, danach ein Abschnitt ("Ausgangslage: …")
+                if p.topic_title.is_none() && topic.is_empty() && last_head_empty && strip_bullet(raw).is_none() {
+                    let c2 = clean(t);
+                    let next = lines[li + 1..].iter().map(|l| l.trim()).find(|l| !l.is_empty());
+                    if c2.chars().count() <= 120 && !c2.ends_with(['.', '!', '?', ':']) && topic_section(&c2).is_none() && next.map(|l| topic_section(l).is_some()).unwrap_or(false) {
+                        p.topic_title = Some(c2);
+                        last_head_empty = false;
+                        continue;
+                    }
+                }
                 // nur Tagesabsaetze unter "Durchführung", kein Datum aus Ausgangslage oder Ausblick
                 if let Some((i, r)) = weekday_head(raw).filter(|_| topic.iter().rev().find_map(|l| topic_section(l)) == Some(true)) {
                     if let Some(d) = head_date(&r, kw_line.and_then(|k| k.0)) {
@@ -1414,7 +1610,7 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
                         topic_days.push(i);
                     }
                 }
-                topic.push(t.trim_start_matches('>').trim_start_matches(' ').replace("**", ""));
+                topic.push(strip_inline_refs(&strip_emphasis(&t.trim_start_matches('>').trim_start_matches(' ').replace("**", ""))));
                 continue;
             }
         }
@@ -1513,6 +1709,16 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
             "Im Thema nicht übernommen, weil es nach einer Rückfrage von Copilot aussieht: {}. Gehört es zum Thema, ergänz es selbst.",
             dropped_topic.join(", ")
         ));
+    }
+    // Plan B: Copilot sieht keine Daten und bittet um Stichpunkte ("RÜCKFRAGE" laut Prompt, sonst an der
+    // Bitte erkannt). Seine Tagesliste und Beispielzeile ("Mo: 3 h Notebooks …") sind keine Woche.
+    // Eine echte Woche hat Stunden an mehr als einem Tag. Vor "keine Woche", damit die Meldung passt.
+    let lb = body.to_lowercase();
+    let asks = asks_back(&body)
+        || (lb.contains("stichpunkt") && ["schick mir", "schreib mir", "gib mir", "nenn mir", "teil mir", "sobald ich", "sobald du"].iter().any(|k| lb.contains(k)));
+    let days_with_hours = p.days.iter().flatten().filter(|d| d.entries.iter().any(|e| e.1 > 0.0)).count();
+    if !has_marker && asks && days_with_hours <= 1 {
+        return Err("Copilot hat noch keine Woche geschrieben, sondern bittet um Stichpunkte. Antworte Copilot im selben Chat mit deinen Stichpunkten je Tag und füge dann seine neue Antwort hier ein.".into());
     }
     if p.day_count() == 0 && p.topic_title.is_none() && p.topic_text.is_none() {
         return Err("Darin ist keine Woche zu erkennen. Füge die ganze Antwort von Copilot ein, mit den Zeilen „Montag …“ bis „Freitag …“.".into());
@@ -1949,34 +2155,42 @@ pub fn copilot_prompt(i: &PromptInfo) -> String {
         example.push('\n');
     }
     format!(
-        "Du hilfst mir, meinen Ausbildungsnachweis (Berichtsheft) zu schreiben.
+        "Du hilfst mir, meinen Ausbildungsnachweis (Berichtsheft) zu schreiben. Ziel: meine Arbeit dieser Woche möglichst vollständig aus meinen Microsoft-365-Daten zusammentragen und so ausgeben, dass ich sie direkt in mein Berichtsheft übernehmen kann. Arbeite gründlich, auch wenn es länger dauert.
 
 ZEITRAUM
-KW {kw}/{year}: Montag {von} bis Freitag {bis}. Nur diese fünf Tage.
+KW {kw}/{year}: Montag {von} bis Freitag {bis}, Zeitzone Europe/Berlin. Nur diese fünf Tage. Rechne mit diesen Daten, nicht mit „letzte Woche“.
 
 ÜBER MICH
 Auszubildende/r {beruf}, {jahr}. Ausbildungsjahr. Sollzeit: {soll}.{known}{filled}
 
-SCHRITT 1: QUELLEN
-Sag in einem Satz, welche dieser Quellen du lesen kannst: Kalender, E-Mails, Teams-Chats, Dateien. Arbeite mit allem, was du lesen kannst, und mit meinen Stichpunkten unten. Nur wenn du nichts davon lesen kannst und unten keine Stichpunkte stehen: Frag mich nach Stichpunkten zu jedem Tag und gib sonst nichts aus.
+ZUGRIFF
+Prüf zuerst, welche Quellen aus der Liste unten du lesen kannst. Arbeite mit allem, was du lesen kannst, und mit meinen Stichpunkten. Fehlt eine Quelle, arbeite mit dem Rest und nenne die Lücke in der Prüfliste. Siehst du gar keine Arbeitsdaten und stehen unten keine Stichpunkte, schreib in die erste Zeile nur das Wort RÜCKFRAGE. Darunter sagst du in einem Satz, was du nicht lesen kannst, und bittest mich um Stichpunkte je Tag (was, womit, wie lange), ohne Beispielzeilen mit Wochentag oder Stunden und ohne Codeblock. Aus meiner Antwort schreibst du dann die Woche nach diesen Regeln.
 
-SCHRITT 2: BELEGE SAMMELN
-Schau für jeden Tag nach: Termine und Besprechungen, E-Mails, die ich geschrieben oder bearbeitet habe, Teams-Chats, Besprechungsnotizen, Dateien, die ich bearbeitet habe. Eine Einladung allein beweist nicht, dass ich dabei war.
-
-SCHRITT 3: SCHREIBEN
+EINTRÄGE
 - Nur, was die Belege oder meine Stichpunkte hergeben. Erfinde nichts. Findest du zu einem Tag nichts, schreib dort nur „- ? h | OFFEN“.
-- Bist du unsicher (z. B. nur ein Termin ohne Notizen), häng „[prüfen]“ an den Eintrag.
-- Sachliche Stichpunkte mit Fachbegriffen: was, womit, mit welchem Ergebnis. Also „Notebook mit Intune bereitgestellt und übergeben“, nicht „IT-Support“.
-- Ein Eintrag = eine Tätigkeit, höchstens etwa 120 Zeichen.
-- Stunden in Viertelstunden (0,25 h), aus der Dauer von Terminen oder aus meinen Stichpunkten; geschätzte Stunden mit „[prüfen]“. Ein Tag hat höchstens seine Sollzeit. Reichen die Belege nicht, bleibt die Summe kleiner, den Rest trage ich selbst ein. Füll nichts auf.
+- Was zur selben Tätigkeit gehört (Termin, Mails, Chat, Datei), wird ein Eintrag. Läuft etwas über mehrere Tage, schreib je Tag nur den Teil dieses Tages.
+- Sachliche Stichpunkte mit Fachbegriffen: was, womit, mit welchem Ergebnis. Also „Notebook mit Intune bereitgestellt und übergeben“, nicht „IT-Support“. Höchstens etwa 120 Zeichen je Eintrag.
+- Kurze Absprachen gehören zur Tätigkeit. Regeltermine (z. B. Teamrunde) kurz, Inhalt nur aus Notizen oder Transkript.
 - Unterweisungen und Schulungen als eigener Eintrag, beginnend mit „Unterweisung:“ oder „Schulung:“.
-- Berufsschule: nur die Zeile mit der Tagesart, die Themen trage ich selbst ein. Urlaub, Krank, Feiertag: auch nur die Tagesart.
-- Keine Namen von Personen, Kunden oder Firmen (schreib „für die Buchhaltung“), keine E-Mail- oder IP-Adressen, Rechnernamen, Ticketnummern, Telefonnummern, Links, Datei- oder Freigabepfade, Passwörter oder Lizenzschlüssel. Zitiere keine Mails oder Chats wörtlich, keine Quellenverweise wie [1] im Codeblock.
+- Bist du unsicher (z. B. nur ein Termin ohne Notizen), häng „[prüfen]“ an den Eintrag.
+- Keine Namen von Personen, Kunden oder Firmen (schreib „für die Buchhaltung“), keine E-Mail- oder IP-Adressen, Rechnernamen, Ticketnummern, Telefonnummern, Links, Datei- oder Freigabepfade, Passwörter oder Lizenzschlüssel, nichts Vertrauliches. Zitiere keine Mails oder Chats wörtlich.
 - Schreib auf Deutsch, auch wenn Belege englisch sind.
-- THEMA: ein Arbeitsvorgang der Woche, den die Belege gut abdecken, bis 1200 Zeichen, Absätze Ausgangslage, Durchführung, Ergebnis. Was ich dabei gelernt habe, schreibe ich selbst. Gibt es keinen solchen Vorgang, schreib nur „THEMA:“ ohne Text darunter.
+
+STUNDEN UND TAGESART
+- Stunden immer als eine Zahl in Viertelstunden mit h, z. B. „1,5 h“, ohne „ca.“, „~“, Minuten oder Spannen wie „1–2 h“. Termine mit ihrer Dauer, Überschneidungen nur einmal. Bei Mails, Chats und Dateien schätz vorsichtig, die Zeitspanne der Nachrichten ist nur eine Obergrenze. Grob geschätzt: deine beste Schätzung und „[prüfen]“.
+- Ein Tag hat höchstens seine Sollzeit. Reichen die Belege nicht, bleibt die Summe kleiner, den Rest trage ich selbst ein. Füll nichts auf.
+- Was oben feststeht, gilt. Sonst erkennst du Schule, Urlaub, Krank oder Feiertag an ganztägigen Kalendereinträgen oder einer Abwesenheitsnotiz. Schreib dann „[prüfen]“ hinter die Tagesart.
+- An Schul-, Urlaubs-, Krank- und Feiertagen steht unter der Tageszeile nichts, auch keine Zeile mit 0 h oder mit der Sollzeit. Die Schulthemen trage ich selbst ein.
+
+THEMA
+Ein Arbeitsvorgang der Woche mit möglichst viel eigenem Anteil, den die Belege gut abdecken. Den Titel schreibst du in dieselbe Zeile wie „THEMA:“, darunter bis 1200 Zeichen in den Absätzen Ausgangslage, Durchführung, Ergebnis. Keine Zeile beginnt mit einem Wochentag. Was ich dabei gelernt habe, schreibe ich selbst. Gibt es keinen solchen Vorgang, schreib nur „THEMA:“ ohne Text darunter.
 
 AUSGABE
-Genau ein Codeblock in diesem Format, ohne Fettschrift. Das Beispiel zeigt nur das Format, übernimm keine Inhalte daraus:
+Zuerst, außerhalb des Codeblocks, eine Prüfliste mit höchstens 12 Zeilen (Quellenverweise erlaubt):
+Quellen: gelesen …, nicht oder nur teilweise lesbar …
+Belege Mo: … bis Belege Fr: … (Art und Uhrzeit, ohne Namen)
+Offene Fragen: …
+Danach genau ein Codeblock in diesem Format, ohne Fettschrift, Sternchen, Links und Quellenverweise (wie [1], hochgestellte Zahlen oder „Quelle:“). Das Beispiel zeigt nur das Format, übernimm keine Inhalte daraus:
 
 ```text
 {marker} KW {kw}/{year}
@@ -1990,8 +2204,17 @@ Ergebnis: …
 ENDE
 ```
 
-Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: alle übrigen Tage da, kein Tag über der Sollzeit, letzte Zeile ENDE.
-Vor dem Codeblock: pro Tag kurz die Belege (Art und Datum, ohne Namen) und deine offenen Fragen. Nach ENDE nichts mehr.
+Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: alle übrigen Tage da, keine Zeile doppelt (Termin und Recap derselben Besprechung sind ein Eintrag), kein Tag über der Sollzeit, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
+
+QUELLEN
+Geh Tag für Tag vor, Montag bis Freitag, und durchsuch an jedem Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
+1. Kalender: Termine, die ich organisiert oder angenommen habe, mit Dauer. Abgesagte, abgelehnte und private weglassen. Eine Einladung allein beweist nicht, dass ich dabei war.
+2. Teams-Besprechungen: Transkripte, Zusammenfassungen (Recap), Notizen, Besprechungschats.
+3. Outlook: Gesendete Elemente (geschrieben, beantwortet, weitergeleitet) und Mails, die ich bearbeitet habe. Newsletter und automatische Mails nur, wenn sie meine Arbeit belegen.
+4. Teams-Chats und Kanalbeiträge, in denen ich geschrieben habe.
+5. Dateien in OneDrive, SharePoint und Teams (Word, Excel, PowerPoint, OneNote, PDF), die ich erstellt oder bearbeitet habe.
+6. Aufgaben in Planner und To Do, die ich erledigt oder bearbeitet habe.
+7. Alles Weitere, was du erreichst (z. B. Loop, Ticketsystem, Wiki).
 
 MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
 - ",
@@ -2195,7 +2418,9 @@ Offene Fragen:
         assert!(pf.contains("Schon eingetragen, bitte weglassen: Montag, Mittwoch."), "{}", pf);
         assert!(!pf.contains("Montag 30.11.2026 |") && !pf.contains("Mittwoch 02.12.2026 |"), "{}", pf);
         // kurz genug fuer das Eingabefeld von Copilot
-        assert!(pr.chars().count() < 3500, "{} Zeichen", pr.chars().count());
+        assert!(pr.chars().count() < 6000, "{} Zeichen", pr.chars().count());
+        // der Prompt selbst ist keine Rueckfrage (sonst schnitte relevant() falsch ab)
+        assert!(!asks_back(&pr));
         // nur den Prompt eingefuegt: Hinweis statt Platzhaltern
         let e = parse(&pr).unwrap_err();
         assert!(e.contains("Beispiel aus dem Prompt"), "{}", e);
@@ -2766,5 +2991,135 @@ Offene Fragen:
         let p = parse("COCKPIT-WOCHE KW 49/2026\nTHEMA: Drucker\nDurchführung:\nMontag\n- 3 h | Drucker abgebaut\nErgebnis: Fertig.\nENDE").unwrap();
         assert_eq!(p.day_count(), 0);
         assert!(p.notes.iter().any(|n| n.starts_with("Im Thema stehen Tagesabsätze mit Stunden (Montag)")), "{:?}", p.notes);
+    }
+
+    const V2_ANSWER: &str = "Quellen: gelesen Kalender, Outlook, Teams-Chats, OneDrive; nicht lesbar: Planner [1]
+Belege Mo: 09:00–09:15 Teamrunde (Termin), 10:12 Mail gesendet an max@firma.de, 13:00–15:30 Chat und Datei [2]
+Belege Di: Berufsschule laut Kalender
+Belege Mi: ganztägig Urlaub im Kalender
+Belege Do: keine
+Belege Fr: 08:30–10:00 Besprechung mit Transkript, Server 10.0.0.5
+Offene Fragen: Was war am Donnerstag?
+
+```text
+COCKPIT-WOCHE KW 50/2026
+
+Montag 07.12.2026 | Betrieb
+- 0,25 h | Teamrunde: Wochenplanung im Service Desk
+- 2,5 h | Benutzerkonten im Active Directory angelegt und Gruppen zugewiesen [2]
+- 1,5 h | Druckerwarteschlange geprüft und Treiber aktualisiert [prüfen]
+
+Dienstag 08.12.2026 | Schule
+
+Mittwoch 09.12.2026 | Urlaub [prüfen]
+
+Donnerstag 10.12.2026 | Betrieb
+- ? h | OFFEN
+
+Freitag 11.12.2026 | Betrieb
+- 1,5 h | Schulung: Grundlagen Microsoft Intune
+- 2 h | Notebooks mit Intune registriert und Richtlinien zugewiesen
+
+THEMA: Notebooks mit Intune bereitgestellt
+Ausgangslage: Für zwei neue Mitarbeitende in der Buchhaltung mussten Notebooks bereitgestellt werden.
+
+Durchführung: Geräte in Intune registriert, Profile und Apps zugewiesen, Anmeldung getestet.
+
+Ergebnis: Beide Geräte waren einsatzbereit und wurden übergeben.
+ENDE
+```";
+
+    fn check_v2(p: &Parsed) {
+        assert_eq!(p.week, Some((2026, 50)), "{:?}", p);
+        let mo = &p.days[0].as_ref().unwrap().entries;
+        assert_eq!(mo.len(), 3, "{:?}", mo);
+        assert_eq!(mo[0], ("Teamrunde: Wochenplanung im Service Desk".to_string(), 0.25));
+        assert_eq!(mo[1], ("Benutzerkonten im Active Directory angelegt und Gruppen zugewiesen".to_string(), 2.5));
+        assert_eq!(mo[2], ("Druckerwarteschlange geprüft und Treiber aktualisiert [prüfen]".to_string(), 1.5));
+        assert_eq!(p.days[1].as_ref().unwrap().kind, Some(DayKind::Schule));
+        assert!(p.days[1].as_ref().unwrap().entries.is_empty());
+        assert_eq!(p.days[2].as_ref().unwrap().kind, Some(DayKind::Urlaub));
+        assert!(p.days[2].as_ref().unwrap().entries.is_empty());
+        assert!(p.notes.iter().any(|n| n.starts_with("Mittwoch: Bei „Urlaub [prüfen]“")), "{:?}", p.notes);
+        assert!(p.days[3].as_ref().unwrap().entries.is_empty());
+        assert!(p.notes.iter().any(|n| n.contains("nichts gefunden") && n.contains("Donnerstag")), "{:?}", p.notes);
+        assert_eq!(p.days[4].as_ref().unwrap().entries.len(), 2);
+        assert_eq!(p.topic_title.as_deref(), Some("Notebooks mit Intune bereitgestellt"));
+        let t = p.topic_text.as_deref().unwrap();
+        assert!(t.starts_with("Ausgangslage:") && t.ends_with("übergeben."), "{}", t);
+        // Pruefliste vor dem Block zaehlt nicht: keine Hinweise auf E-Mail- oder IP-Adresse
+        assert!(!p.notes.iter().any(|n| n.contains("abgeschnitten") || n.contains("IP-Adresse") || n.contains("E-Mail-Adresse") || n.contains("mehrmals")), "{:?}", p.notes);
+    }
+
+    fn prompt_kw50() -> String {
+        let known = [None, Some(DayKind::Schule), None, None, None];
+        copilot_prompt(&PromptInfo { year: 2026, kw: 50, profession: "", training_year: 1, targets: [8.0; 5], known, filled: [false; 5] })
+    }
+
+    #[test]
+    fn v2_antworten() {
+        let pr = prompt_kw50();
+        assert!(parse(&pr).unwrap_err().contains("Beispiel aus dem Prompt"));
+        let bare = |t: &str| t.replace("```text\n", "").replace("```\n", "").replace("```", "");
+        assert!(parse(&bare(&pr)).unwrap_err().contains("Beispiel aus dem Prompt"));
+        // nur die Antwort, ganzer Chat, ganzer Chat ohne Codebloecke, Prompt im Block und Antwort ohne
+        check_v2(&parse(V2_ANSWER).unwrap());
+        check_v2(&parse(&format!("{}\n\n{}", pr, V2_ANSWER)).unwrap());
+        check_v2(&parse(&format!("{}\n\n{}", bare(&pr), bare(V2_ANSWER))).unwrap());
+        check_v2(&parse(&format!("{}\n\n{}", pr, bare(V2_ANSWER))).unwrap());
+        // nur der Codeblock (Kopieren-Knopf)
+        let block = V2_ANSWER.split("```").nth(1).unwrap().trim_start_matches("text\n");
+        check_v2(&parse(block).unwrap());
+        // Copilot haengt trotzdem eine Rueckfrage und Quellen an
+        check_v2(&parse(&format!("{}\n\nMöchtest du, dass ich den Donnerstag aus deinem Kalender ergänze?\n[1]: https://example.invalid/a", V2_ANSWER)).unwrap());
+        // Pruefliste landet im Block hinter dem Thema: das Thema endet bei „Quellen“/„Belege“
+        let inside = V2_ANSWER.replace("übergeben.\nENDE", "übergeben.\nQuellen: gelesen Kalender, Outlook\nBelege Mo: Termin 09:00\nENDE");
+        let q = parse(&inside).unwrap();
+        assert!(q.topic_text.as_deref().unwrap().ends_with("übergeben."), "{:?}", q.topic_text);
+        // Plan B ohne RÜCKFRAGE-Zeile: an der Bitte erkannt
+        let b = parse("Ich sehe in diesem Chat keine Arbeitsdaten (Kalender, Mails, Teams). Schick mir bitte Stichpunkte je Tag:\n- Montag:\n- Dienstag:\n- Mittwoch:\n- Donnerstag:\n- Freitag:");
+        assert!(b.unwrap_err().contains("bittet um Stichpunkte"));
+        let b2 = parse("Ich sehe keine Arbeitsdaten. Schick mir bitte Stichpunkte je Tag:\nMontag: …\nDienstag: …\nMittwoch: …\nDonnerstag: …\nFreitag: …");
+        assert!(b2.unwrap_err().contains("bittet um Stichpunkte"));
+        // Stichpunkte nach Plan B: Copilot schreibt die Woche, der ganze Chat zaehlt
+        let chat = format!("{}\n\nIch sehe keine Arbeitsdaten. Schick mir bitte Stichpunkte je Tag.\n\nMo Benutzer angelegt 3h, Mi Drucker 2h\n\n{}", pr, V2_ANSWER);
+        check_v2(&parse(&chat).unwrap());
+        // Antwort doppelt eingefuegt: einmal uebernommen, mit Hinweis
+        let twice = parse(&format!("{}\n\n{}", V2_ANSWER, V2_ANSWER)).unwrap();
+        assert_eq!(twice.days[0].as_ref().unwrap().entries.len(), 3);
+        assert!(twice.notes.iter().any(|n| n.starts_with("Die Woche steht 2-mal im Text")), "{:?}", twice.notes);
+    }
+
+    #[test]
+    fn v21_rueckfrage() {
+        let pr = prompt_kw50();
+        assert!(pr.contains("schreib in die erste Zeile nur das Wort RÜCKFRAGE."));
+        let plan_b = "RÜCKFRAGE\nIch kann in diesem Chat weder Kalender noch Mails oder Teams lesen. Schreib mir bitte je Tag, was du gemacht hast, womit und wie lange.";
+        let cases = [
+            plan_b.to_string(),
+            plan_b.replace("RÜCKFRAGE\n", "**RÜCKFRAGE**\n\n"),
+            plan_b.replace("RÜCKFRAGE\n", "RÜCKFRAGE: "),
+            plan_b.replace("RÜCKFRAGE\n", "### RÜCKFRAGE\n"),
+            plan_b.replace("Schreib mir bitte je Tag", "Bitte nenne je Tag"),
+            // trotz Prompt eine Tagesliste darunter
+            format!("{}\n\nMontag 07.12.2026:\nDienstag 08.12.2026: Schule\nMittwoch 09.12.2026:\nDonnerstag 10.12.2026:\nFreitag 11.12.2026:", plan_b),
+            // ganzer Chat: Prompt und Rueckfrage, auch ohne Codebloecke
+            format!("{}\n\n{}", pr, plan_b),
+            format!("{}\n\n{}", pr.replace("```text\n", "").replace("```\n", ""), plan_b),
+        ];
+        for t in &cases {
+            let e = parse(t).unwrap_err();
+            assert!(e.contains("bittet um Stichpunkte"), "{}\n---\n{}", e, t);
+        }
+        // ganzer Chat: Prompt, Rueckfrage, meine Stichpunkte, dann die Woche
+        let chat = format!("{}\n\n{}\n\nMo 3 h Benutzer angelegt, 1,5 h Drucker\nFr Schulung Intune\n\n{}", pr, plan_b, V2_ANSWER);
+        check_v2(&parse(&chat).unwrap());
+        // Woche mit Kennzeile und RÜCKFRAGE dahinter: die Woche zaehlt
+        check_v2(&parse(&format!("{}\n\nRÜCKFRAGE: Soll ich den Donnerstag ergänzen?", V2_ANSWER)).unwrap());
+        // Woche ohne Kennzeile mit Stunden an mehreren Tagen: keine Rueckfrage
+        let p = parse("RÜCKFRAGE: Kalender fehlt, ich habe mit deinen Stichpunkten gearbeitet.\n\nMontag 07.12.2026 | Betrieb\n- 3 h | Tickets bearbeitet\n\nDienstag 08.12.2026 | Betrieb\n- 4 h | Notebooks vorbereitet").unwrap();
+        assert_eq!(p.entry_count(), 2, "{:?}", p);
+        // „Rückfrage“ in normaler Schreibweise ist keine Plan-B-Antwort
+        assert!(!asks_back("Rückfrage: Soll ich den Mittwoch ergänzen?"));
     }
 }
