@@ -6,6 +6,7 @@ pub mod fs;
 pub mod gh;
 pub mod import;
 pub mod learn;
+pub mod material;
 pub mod md;
 pub mod migrate;
 pub mod runner;

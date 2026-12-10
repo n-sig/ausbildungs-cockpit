@@ -118,6 +118,8 @@ pub struct NoteItem {
     pub top: String,
     pub title: String,
     pub date: Option<chrono::NaiveDate>,
+    /// Uhrzeit aus dem Dateinamen (HHMM oder HHMMSS hinter dem Datum)
+    pub time: Option<chrono::NaiveTime>,
     sort: String,
 }
 
@@ -236,14 +238,25 @@ pub fn renamed(name: &str, input: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// "0942" oder "094213" -> 09:42 (bzw. 09:42:13)
+fn clock(t: &str) -> Option<chrono::NaiveTime> {
+    let n = |a: usize| t.get(a..a + 2).and_then(|s| s.parse::<u32>().ok());
+    match t.len() {
+        4 => chrono::NaiveTime::from_hms_opt(n(0)?, n(2)?, 0),
+        6 => chrono::NaiveTime::from_hms_opt(n(0)?, n(2)?, n(4)?),
+        _ => None,
+    }
+}
+
 impl NoteItem {
-    fn from(e: &crate::fs::FileEntry) -> NoteItem {
+    pub(crate) fn from(e: &crate::fs::FileEntry) -> NoteItem {
         let top = e.path.split('/').next().unwrap_or("").to_string();
         let name = e.path.rsplit('/').next().unwrap_or("");
         let (stem, _) = split_ext(name);
-        let (date, sort) = match date_in(stem) {
-            Some((d, s, _, _)) => (Some(d), s),
-            None => (None, String::new()),
+        let (date, time, sort) = match date_in(stem) {
+            // Uhrzeit: die Ziffern zwischen Datum + Trennzeichen und dem Ende des Treffers
+            Some((d, s, a, b)) => (Some(d), stem.get(a + 11..b).and_then(clock), s),
+            None => (None, None, String::new()),
         };
         let (label, rest) = name_words(stem);
         let mut title = match (label, rest.is_empty()) {
@@ -258,7 +271,7 @@ impl NoteItem {
                 _ => "Notiz".into(),
             };
         }
-        NoteItem { path: e.path.clone(), sha: e.sha.clone(), size: e.size, kind: kind_of(&e.path), top, title, date, sort }
+        NoteItem { path: e.path.clone(), sha: e.sha.clone(), size: e.size, kind: kind_of(&e.path), top, title, date, time, sort }
     }
 }
 
