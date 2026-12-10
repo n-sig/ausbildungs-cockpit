@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
-  Ausbildungs-Cockpit 2.0.1 - Berichtsheft, Notizen, Programmieren lernen.
+  Ausbildungs-Cockpit 2.0.2 - Berichtsheft, Notizen, Programmieren lernen.
   Geschrieben in Rust, laeuft als WebAssembly (cockpit_bg.wasm).
   Quellcode: Ordner rust/ in https://github.com/n-sig/ausbildungs-cockpit
 
   Content-Security-Policy: Skripte nur aus dieser Seite (per Hash), Netzwerk
   nur zur GitHub-API. Der Token kann also nirgendwo anders hin.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-SxobtW3U5AotXLaOAuzS+hr1Vu8nixqdtm9WBfUx9+8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https://api.github.com; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8CXoaO8jrHBLgjKqNaAhH84Bf20bjkuzC1KtLkdk+yI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https://api.github.com; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>Ausbildungs-Cockpit</title>
@@ -161,7 +161,7 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .sq.missing { background: var(--bad-soft); color: var(--bad) !important; }
 .sq.future { background: var(--card2); }
 .sq.sel { outline: 2px solid var(--text); outline-offset: 1px; }
-.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .day { margin: 0; display: flex; flex-direction: column; gap: 6px; border-top: 4px solid var(--line); }
 .day.kind-betrieb { border-top-color: var(--accent); } .day.kind-schule { border-top-color: #8b5cf6; }
 .day.kind-urlaub, .day.kind-feiertag { border-top-color: var(--ok); } .day.kind-krank { border-top-color: var(--warn); }
@@ -205,7 +205,12 @@ header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: 
 .ni-meta { font-size: .78rem; }
 .empty-detail .tips { padding-left: 18px; }
 .nd-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 12px; }
-.nd-title { margin: 0; overflow-wrap: anywhere; }
+.nd-name { flex: 1 1 320px; min-width: 0; }
+.nd-title { margin: 0; overflow-wrap: anywhere; cursor: text; }
+.nd-title:hover { text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
+.rename { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.rn-in { flex: 1 1 200px; font-weight: 650; }
+.rn-fix { font-family: var(--mono); font-size: .8rem; color: var(--muted); }
 .nd-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
 .note-editor { font-family: var(--mono); font-size: .92rem; min-height: 320px; }
 .preview-img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); }
@@ -246,7 +251,7 @@ td .k, td .b, td .f { filter: saturate(1.2) brightness(.8); }
   background: var(--accent-soft); border-color: var(--accent); }
 .next-up h3 { font-size: 1.25rem; margin: 2px 0; }
 .tip { background: var(--card2); font-size: .92rem; }
-.units { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.units { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .unit { margin: 0; }
 .unit-head { display: flex; gap: 10px; align-items: flex-start; }
 .unit-no { font-size: .75rem; color: var(--muted); }
@@ -312,7 +317,7 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .flash-q { font-size: 1.25rem; font-weight: 700; text-align: center; padding: 20px 0; }
 .flash-a { background: var(--card2); border-radius: 10px; padding: 12px 16px; font-size: 1.02rem; }
 .flash-done { max-width: 640px; margin: 0 auto 14px; text-align: center; }
-.decks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.decks { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .deck { margin: 0; }
 .own-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
 .own-list { list-style: none; padding: 0; margin: 10px 0 0; }
@@ -340,6 +345,41 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
 .keys li { margin: 4px 0; }
 .release-notes summary { cursor: pointer; font-weight: 600; }
 
+/* Woche aus Copilot importieren */
+.modal.imp { max-width: 760px; }
+.imp h3 { margin: 0 0 6px; font-size: 1rem; }
+.imp p { margin: 0 0 8px; }
+.imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.imp-more { margin-top: 8px; }
+.imp-more summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+.imp-more ul { margin: 6px 0 0; padding-left: 18px; }
+.imp-more li { margin: 4px 0; }
+.imp-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; margin: 6px 0 0; padding: 10px 12px;
+  background: var(--card2); border: 1px solid var(--line); border-radius: 10px; font-family: var(--mono); font-size: .78rem; }
+.imp-text { display: block; width: 100%; box-sizing: border-box; min-height: 150px; margin-bottom: 8px; resize: vertical;
+  font-family: var(--mono); font-size: .82rem; }
+.imp-text.dragging { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.imp-err { color: var(--bad); font-weight: 600; }
+.imp-week { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px;
+  padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); }
+.imp-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.imp-table th, .imp-table td { border-top: 1px solid var(--line); padding: 8px 0; vertical-align: top; text-align: left; }
+.imp-table th { width: 1%; white-space: nowrap; padding-right: 14px; }
+.imp-table th small { display: block; color: var(--muted); font-weight: 400; }
+.imp-table ul { list-style: none; margin: 0; padding: 0; }
+.imp-table li { display: flex; gap: 10px; padding: 2px 0; }
+.imp-table li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.imp-h { flex: none; min-width: 58px; text-align: right; font-family: var(--mono); font-size: .85rem; color: var(--muted); }
+.imp-kind { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); font-size: .78rem; font-weight: 700; }
+.imp-warn { margin-top: 4px; color: var(--warn); font-size: .85rem; font-weight: 600; }
+.imp-topic { margin-bottom: 10px; }
+.imp-topic-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 170px; overflow: auto; margin-top: 4px; color: var(--muted); }
+.modal.imp:focus { outline: none; }
+.imp-notes { margin: 0 0 10px; padding: 8px 12px 8px 28px; border-radius: 10px; background: var(--warn-soft); font-size: .88rem; }
+.imp-notes li { margin: 3px 0; }
+.imp-sign { padding: 8px 12px; border-radius: 10px; background: var(--info-soft); }
+.imp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+
 /* Handy / schmale Fenster */
 @media (max-width: 760px) {
   header.top { flex-wrap: wrap; padding: 6px 10px; }
@@ -353,6 +393,11 @@ textarea.editor { background: var(--code-bg); color: var(--code-text); border: 1
   .days { grid-template-columns: 1fr; }
   .own-form { grid-template-columns: 1fr; }
   .stats { gap: 14px; }
+  .imp-table th, .imp-table td { display: block; width: auto; }
+  .imp-table th { border-top: 1px solid var(--line); padding: 8px 0 2px; }
+  .imp-table th small { display: inline; margin-left: 6px; }
+  .imp-table td { border-top: 0; padding: 0 0 8px; }
+  .imp-h { min-width: 48px; }
 }
 
 /* Drucken: nur der Ausbildungsnachweis */
@@ -543,6 +588,10 @@ function __wbg_get_imports() {
         __wbg_alert_97bd30812974a43e: function() { return handleError(function (arg0, arg1, arg2) {
             arg0.alert(getStringFromWasm0(arg1, arg2));
         }, arguments); },
+        __wbg_all_79a70a4b6aca6f9e: function(arg0) {
+            const ret = Promise.all(arg0);
+            return ret;
+        },
         __wbg_appendChild_dbf7ad2f48413560: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.appendChild(arg1);
             return ret;
@@ -729,6 +778,13 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
+        __wbg_getData_a7ee5645c60062ce: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+            const ret = arg1.getData(getStringFromWasm0(arg2, arg3));
+            const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
+        }, arguments); },
         __wbg_getElementById_7ee213db584f37b0: function(arg0, arg1, arg2) {
             const ret = arg0.getElementById(getStringFromWasm0(arg1, arg2));
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
@@ -793,6 +849,10 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         }, arguments); },
+        __wbg_includes_40dae55ee37516e5: function(arg0, arg1, arg2) {
+            const ret = arg0.includes(arg1, arg2);
+            return ret;
+        },
         __wbg_insertBefore_10ab0c19b463c12b: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = arg0.insertBefore(arg1, arg2);
             return ret;
@@ -1052,6 +1112,9 @@ function __wbg_get_imports() {
         __wbg_scrollTo_8447b4fdf830d055: function(arg0, arg1, arg2) {
             arg0.scrollTo(arg1, arg2);
         },
+        __wbg_select_6daf0a771fc1452a: function(arg0) {
+            arg0.select();
+        },
         __wbg_selectionEnd_4e30573dffea7048: function() { return handleError(function (arg0) {
             const ret = arg0.selectionEnd;
             return isLikeNone(ret) ? Number.MAX_SAFE_INTEGER : (ret) >>> 0;
@@ -1210,6 +1273,10 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
+        __wbg_types_9d342bd82d237873: function(arg0) {
+            const ret = arg0.types;
+            return ret;
+        },
         __wbg_value_df0a0e29a4d182fe: function(arg0, arg1) {
             const ret = arg1.value;
             const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -1237,42 +1304,42 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 2198, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 2427, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 2354, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 2583, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_7f6785e665ad8c54___JsError___true_);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("ClipboardEvent")], shim_idx: 345, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("ClipboardEvent")], shim_idx: 390, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_ClipboardEvent__ClipboardEvent______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 2186, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 2413, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_CloseEvent__CloseEvent______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 2198, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 2427, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue______true__16);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 2186, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 2413, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_CloseEvent__CloseEvent______true__17);
             return ret;
         },
         __wbindgen_generic_0000000000000007: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 2185, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 2412, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke_______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000008: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 2197, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 2426, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke_______true__1_);
             return ret;
         },
@@ -1673,7 +1740,7 @@ async function __wbg_init_once(module_or_path) {
 document.documentElement.dataset.theme = localStorage.getItem('cockpit2_theme') || 'auto';
 (async () => {
   try {
-    const res = await fetch('cockpit_bg.wasm?v=2.0.1', { cache: 'no-cache' });
+    const res = await fetch('cockpit_bg.wasm?v=2.0.2', { cache: 'no-cache' });
     if (!res.ok) throw new Error('cockpit_bg.wasm: HTTP ' + res.status);
     await __wbg_init({ module_or_path: await res.arrayBuffer() });
   } catch (err) {
