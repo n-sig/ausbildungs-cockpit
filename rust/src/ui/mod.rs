@@ -300,7 +300,10 @@ fn SyncBadge() -> impl IntoView {
                 SyncState::Offline => ("sync warn", "Offline – wird nachgeholt".to_string(), "Deine Änderungen sind im Browser gesichert und werden hochgeladen, sobald GitHub erreichbar ist.".to_string()),
                 SyncState::Error(e) => ("sync err", "Nicht gespeichert".to_string(), e),
             };
-            let txt = if ctx.demo.get() { "Demo – nur im Browser".to_string() } else { txt };
+            let demo = ctx.demo.get();
+            let txt = if demo { "Demo – nur im Browser".to_string() } else { txt };
+            // die Demo schreibt nie nach GitHub, auch wenn der Zustand „gespeichert“ ist
+            let title = if demo && cls != "sync err" { "Nur in diesem Browser gespeichert. Nichts geht an GitHub.".to_string() } else { title };
             // Punkt in der Zustandsfarbe, daneben der Zustand als Text (schmal nur fuer Screenreader)
             view! {
                 <button type="button" class=cls title=title on:click=retry>
