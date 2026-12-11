@@ -191,6 +191,10 @@ fn install_global_handlers(ctx: Ctx) {
         if !(ev.ctrl_key() || ev.meta_key()) || ev.key().to_lowercase() != "z" || in_field(&ev) {
             return;
         }
+        // offenes Fenster: die Seite dahinter ist inert, dort wird nichts zurueckgenommen
+        if ctx.modals.get_untracked() > 0 {
+            return;
+        }
         if ctx.undo_last() {
             ev.prevent_default();
         }

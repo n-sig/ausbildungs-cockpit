@@ -337,6 +337,8 @@ pub fn TopicAtts(key: String, text: Memo<String>) -> impl IntoView {
             ctx.edit_week(&k, |w| w.topic_text = attach::insert_at(&w.topic_text, i, g.clone()));
         });
     });
+    // nach „Neu wählen“: Der Knopf ist mit der alten Kachel weg, der Fokus geht an die neue
+    let replaced = Callback::new(move |i: usize| refocus(i));
     let renew = Callback::new(move |att: Att| {
         let idx = atts.with_untracked(|v| v.iter().position(|x| *x == att));
         if let Some(i) = idx {
@@ -374,7 +376,7 @@ pub fn TopicAtts(key: String, text: Memo<String>) -> impl IntoView {
             </ul>
             <p class="sr-only" role="status" aria-live="polite">{move || live.get()}</p>
         </div>
-        {move || picker.get().map(|replace| view! { <AttPicker key=k3.clone() kw=kw replace=replace close=close_picker/> })}
+        {move || picker.get().map(|replace| view! { <AttPicker key=k3.clone() kw=kw replace=replace close=close_picker replaced=replaced/> })}
     }
 }
 
@@ -574,7 +576,7 @@ fn kind_word(k: Kind) -> &'static str {
 }
 
 #[component]
-fn AttPicker(key: String, kw: u32, replace: Option<usize>, close: Callback<()>) -> impl IntoView {
+fn AttPicker(key: String, kw: u32, replace: Option<usize>, close: Callback<()>, replaced: Callback<usize>) -> impl IntoView {
     let ctx = ctx();
     let (y, _) = split_key(&key).unwrap_or((2026, kw));
     let mon = day_date(y, kw, 0);
@@ -627,6 +629,9 @@ fn AttPicker(key: String, kw: u32, replace: Option<usize>, close: Callback<()>) 
             (None, n) => format!("{} Anlagen an KW {} angehängt.", n, kw),
         });
         close.run(());
+        if let Some(i) = replace {
+            replaced.run(i);
+        }
     };
 
     // ↑↓ zwischen den Zeilen, Enter uebernimmt (Leertaste kreuzt an, wie bei jedem Kaestchen)
