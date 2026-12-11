@@ -500,6 +500,15 @@ pub fn rewrite_all(text: &str, week_path: &str, renames: &[(String, String)]) ->
     renames.iter().fold(text.to_string(), |t, (o, n)| rewrite(&t, week_path, o, n).unwrap_or(t))
 }
 
+/// Umbenennungen dieser Sitzung auf den Stand eines anderen Geraets anwenden (Zusammenfuehren).
+/// Ein Paar (alt, neu) gilt nur, solange es `alt` nicht wieder gibt (`exists`): Hat ein Geraet
+/// unter dem frei gewordenen Namen eine neue Datei angelegt – Fotos vom selben Tag heissen
+/// immer „JJJJ-MM-TT_foto.jpg“ –, meint ein Link darauf die neue Datei und bleibt.
+pub fn rewrite_renamed(text: &str, week_path: &str, renames: &[(String, String)], exists: impl Fn(&str) -> bool) -> String {
+    let live: Vec<(String, String)> = renames.iter().filter(|(o, _)| !exists(o)).cloned().collect();
+    rewrite_all(text, week_path, &live)
+}
+
 /// Titel, wie ihn das Cockpit vergibt: „Foto vom 11.12.2026“, „Screenshot 2 vom 10.12.2026“
 fn is_given_title(t: &str) -> bool {
     let Some((head, date)) = t.trim().rsplit_once(" vom ") else { return false };
@@ -1129,5 +1138,54 @@ mod tests {
         let merged = merge_text(&mine, &rewrite_all(&theirs, WEEK, &renames));
         assert_eq!(atts(&merged), vec![att("Netzplan", new)]);
         assert!(body(&merged).contains("Nachtrag"));
+    }
+
+    #[test]
+    fn umbenennung_trifft_keine_neue_datei_unter_dem_alten_namen() {
+        // PC benennt das Foto um, das iPhone laedt am selben Tag noch eins hoch und bekommt den
+        // frei gewordenen Namen wieder. Danach schreibt der PC mit veralteter sha (Konflikt).
+        let day = d("2026-12-11");
+        for (file, mime, pasted, newname, title_new) in [
+            ("image.jpg", "image/jpeg", false, "2026-12-11_Patchfeld.jpg", "Patchfeld"),
+            ("image.png", "image/png", true, "2026-12-11_Netzplan.png", "Netzplan"),
+        ] {
+            let (folder, name, title) = upload_target(file, mime, day, "Text", pasted);
+            let old = format!("{}/{}", folder, name);
+            let new = format!("{}/{}", folder, newname);
+            let renamed = rewrite(&join("Text", &[att(&title, &old)]), WEEK, &old, &new).unwrap();
+            assert_eq!(atts(&renamed), vec![att(title_new, &new)]);
+            let (f2, n2, t2) = upload_target(file, mime, day, &renamed, pasted);
+            assert_eq!(format!("{}/{}", f2, n2), old, "der Standardname wird wieder vergeben");
+            let theirs = add(&renamed, vec![att(&t2, &old)]);
+            let mine = set_body(&renamed, "Text\nNoch ein Satz vom PC");
+            let renames = vec![(old.clone(), new.clone())];
+            // die Datei unter dem alten Namen gibt es wieder: beide Anlagen kommen an
+            let again = |p: &str| p == old;
+            let merged = merge_text(&mine, &rewrite_renamed(&theirs, WEEK, &renames, again));
+            assert_eq!(atts(&merged), vec![att(title_new, &new), att(&t2, &old)]);
+            assert!(body(&merged).contains("Noch ein Satz vom PC"));
+            // ganze Woche wie in flush: lesen, zusammenfuehren, schreiben, wieder lesen
+            let targets = [8.0; 5];
+            let start = d("2026-09-01");
+            let meta = crate::week::Meta { name: "Test", profession: "FISI", company: "Firma", start };
+            let week = |t: &str| {
+                let mut w = crate::week::Week::empty(2026, 50, &targets);
+                w.topic_title = "Netzwerk".into();
+                w.topic_text = t.to_string();
+                w
+            };
+            let mut remote = crate::week::parse_markdown(&crate::week::to_markdown(&week(&theirs), &meta), 2026, 50, &targets);
+            remote.topic_text = rewrite_renamed(&remote.topic_text, WEEK, &renames, again);
+            let written = crate::week::to_markdown(&crate::week::merge(&week(&mine), &remote), &meta);
+            assert!(written.contains(&name) && written.contains(newname), "{}", written);
+            // eigener Titel zeigt weiter auf die neue Datei, nicht auf die umbenannte
+            let theirs = add(&renamed, vec![att("Serverschrank Raum 2", &old)]);
+            let merged = merge_text(&renamed, &rewrite_renamed(&theirs, WEEK, &renames, again));
+            assert_eq!(atts(&merged), vec![att(title_new, &new), att("Serverschrank Raum 2", &old)]);
+            // alter Name frei (Stand von vor dem Umbenennen): der alte Link wird wie bisher umgestellt
+            let stale = format!("{}\nNachtrag", join("Text", &[att(&title, &old)]));
+            let merged = merge_text(&renamed, &rewrite_renamed(&stale, WEEK, &renames, |_| false));
+            assert_eq!(atts(&merged), vec![att(title_new, &new)]);
+        }
     }
 }

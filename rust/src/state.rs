@@ -680,13 +680,24 @@ impl Ctx {
         self.save_timer.set_value(h);
     }
 
-    /// Stand einer Woche von GitHub mit den Umbenennungen dieser Sitzung (vor dem Zusammenfuehren)
-    fn renamed(&self, mut w: Week, path: &str) -> Week {
-        self.renames.with_value(|r| {
-            if !r.is_empty() {
-                w.topic_text = crate::attach::rewrite_all(&w.topic_text, path, r);
+    /// Stand einer Woche von GitHub mit den Umbenennungen dieser Sitzung (vor dem Zusammenfuehren).
+    /// Ein Paar (alt, neu) gilt nur, solange es `alt` nicht wieder gibt: Ein anderes Geraet kann
+    /// unter dem frei gewordenen Namen eine neue Datei angelegt haben, dann meint sein Link diese
+    /// Datei. Verweist der Stand auf einen alten Namen, wird dafuer die Dateiliste neu geladen,
+    /// hoechstens einmal je Speichern (`listed`).
+    async fn renamed(&self, be: &Backend, mut w: Week, path: &str, listed: &mut bool) -> Week {
+        let renames = self.renames.get_value();
+        if !renames.iter().any(|(old, _)| crate::attach::has(&w.topic_text, old, path)) {
+            return w;
+        }
+        if !*listed {
+            *listed = true;
+            // ohne neue Liste gilt die bekannte (dann scheitert meist auch das Schreiben)
+            if let Ok(list) = be.list().await {
+                self.files.set(list);
             }
-        });
+        }
+        w.topic_text = crate::attach::rewrite_renamed(&w.topic_text, path, &renames, |p| self.path_exists(p));
         w
     }
 
@@ -704,6 +715,7 @@ impl Ctx {
         let dirty: Vec<(String, Slot)> =
             self.weeks.with_untracked(|m| m.iter().filter(|(_, s)| s.dirty).map(|(k, s)| (k.clone(), s.clone())).collect());
         let mut failed: Option<GhError> = None;
+        let mut listed = false;
         for (key, slot) in dirty {
             let meta = Meta { name: &name, profession: &prof, company: &comp, start };
             let mut week = slot.week.clone();
@@ -712,7 +724,8 @@ impl Ctx {
                 // aus dem Offline-Speicher: erst mit dem aktuellen Stand abgleichen
                 if let Ok(Some((bytes, s))) = be.read(&slot.path).await {
                     let targets = self.shared.with_untracked(|s| s.targets);
-                    let remote = self.renamed(parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets), &slot.path);
+                    let remote = parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets);
+                    let remote = self.renamed(&be, remote, &slot.path, &mut listed).await;
                     if Some(&s) != sha.as_ref() {
                         week = merge(&week, &remote);
                     }
@@ -728,7 +741,8 @@ impl Ctx {
                 let targets = self.shared.with_untracked(|s| s.targets);
                 match be.read(&slot.path).await {
                     Ok(Some((bytes, s))) => {
-                        let remote = self.renamed(parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets), &slot.path);
+                        let remote = parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets);
+                        let remote = self.renamed(&be, remote, &slot.path, &mut listed).await;
                         week = merge(&week, &remote);
                         let meta = Meta { name: &name, profession: &prof, company: &comp, start };
                         result = be.write(&slot.path, to_markdown(&week, &meta).as_bytes(), Some(&s), &msg).await;
