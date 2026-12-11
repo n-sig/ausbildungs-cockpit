@@ -718,7 +718,7 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
                             class:bad=move || hours_bad.get() aria-invalid=move || hours_bad.get().then_some("true")
                             prop:value=move || hours.get()
                             on:input=move |ev| { hours.set(event_target_value(&ev)); hours_touched.set(true); hours_bad.set(false); }
-                            on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Enter" && !ev.is_composing() { ev.prevent_default(); add(); }/>
+                            on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Enter" && !super::composing(&ev) { ev.prevent_default(); add(); }/>
                         <span class="h-unit" aria-hidden="true">"h"</span>
                     </span>
                     <button class="add-btn" type="submit" aria-label=format!("Eintrag am {} hinzufügen", name) title="Eintrag hinzufügen (Enter)">
@@ -957,9 +957,8 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
         let save = save.clone();
         let cancel = cancel.clone();
         move |ev: web_sys::KeyboardEvent| {
-            // Enter bestaetigt eine laufende Eingabe (IME, z. B. Japanisch) und speichert nicht.
-            // Safari meldet dieses Enter nach compositionend ohne isComposing, aber mit keyCode 229.
-            if ev.is_composing() || ev.key_code() == 229 {
+            // Enter bestaetigt eine laufende Eingabe (IME, z. B. Japanisch) und speichert nicht
+            if super::composing(&ev) {
                 return;
             }
             match ev.key().as_str() {
@@ -1241,9 +1240,8 @@ fn Topic(key: String) -> impl IntoView {
                 <textarea class="topic-title" rows="1" placeholder="Worum ging es diese Woche vor allem?" aria-label="Titel des Themas"
                     enterkeyhint="next"
                     prop:value=move || title.get()
-                    // Enter, das eine IME-Eingabe bestaetigt, springt nicht: Safari meldet es nach
-                    // compositionend ohne isComposing, aber mit keyCode 229 (wie im Neu-Feld)
-                    on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Enter" && !ev.is_composing() && ev.key_code() != 229 {
+                    // Enter, das eine IME-Eingabe bestaetigt, springt nicht (wie im Neu-Feld)
+                    on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Enter" && !super::composing(&ev) {
                         ev.prevent_default();
                         if let Some(el) = area.get_untracked() {
                             let _ = el.focus();

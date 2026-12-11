@@ -651,7 +651,7 @@ fn AttPicker(key: String, kw: u32, replace: Option<usize>, close: Callback<()>, 
     };
     let on_key = move |ev: web_sys::KeyboardEvent| {
         let k = ev.key();
-        if k == "Enter" && !ev.is_composing() {
+        if k == "Enter" && !super::composing(&ev) {
             ev.prevent_default();
             commit();
             return;
@@ -774,7 +774,7 @@ fn AttPicker(key: String, kw: u32, replace: Option<usize>, close: Callback<()>, 
                                             let _ = b.focus();
                                         }
                                     }
-                                    "Enter" if !ev.is_composing() => {
+                                    "Enter" if !super::composing(&ev) => {
                                         ev.prevent_default();
                                         commit();
                                     }

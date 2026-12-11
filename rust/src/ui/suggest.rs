@@ -320,8 +320,8 @@ pub fn SuggestInput(
     });
 
     let on_key = move |ev: web_sys::KeyboardEvent| {
-        // Enter bestaetigt eine laufende Eingabe (IME); Safari meldet das ohne isComposing, mit 229
-        if ev.is_composing() || ev.key_code() == 229 {
+        // Enter bestaetigt eine laufende Eingabe (IME)
+        if super::composing(&ev) {
             return;
         }
         // Enter (auch mit Umschalt oder Strg) fuegt nie einen Umbruch ein: Eintraege sind einzeilig

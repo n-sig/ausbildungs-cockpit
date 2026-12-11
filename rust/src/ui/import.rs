@@ -245,7 +245,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     // Strg+Enter: Hauptaktion. Einfuegen und Ziehen: im ganzen Fenster (auch auf dem
     // abgedunkelten Rand), sonst oeffnet der Browser eine gezogene Datei und das Cockpit ist weg.
     let keys = window_event_listener(leptos::ev::keydown, move |ev| {
-        if ev.key() == "Enter" && (ev.ctrl_key() || ev.meta_key()) && !ev.is_composing() && !ev.repeat() {
+        if ev.key() == "Enter" && (ev.ctrl_key() || ev.meta_key()) && !super::composing(&ev) && !ev.repeat() {
             ev.prevent_default();
             primary();
         }

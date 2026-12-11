@@ -211,6 +211,12 @@ pub fn in_field(ev: &web_sys::KeyboardEvent) -> bool {
         || el.closest("[contenteditable=\"true\"], [contenteditable=\"\"]").ok().flatten().is_some()
 }
 
+/// Taste gehoert zu einer laufenden Eingabe (IME, z. B. Japanisch): Enter bestaetigt dann nur die
+/// Zeichen. Safari meldet dieses Enter nach compositionend ohne isComposing, aber mit keyCode 229.
+pub fn composing(ev: &web_sys::KeyboardEvent) -> bool {
+    ev.is_composing() || ev.key_code() == 229
+}
+
 #[component]
 fn Shell() -> impl IntoView {
     let ctx = ctx();
