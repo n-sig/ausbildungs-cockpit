@@ -736,6 +736,15 @@ impl Ctx {
         w
     }
 
+    /// Nach dem Zusammenfuehren: Verweist das Thema auf Dateien, die die Dateiliste nicht kennt
+    /// (gerade auf dem anderen Geraet hochgeladen), die Liste neu laden. Sonst zeigen ihre Kacheln
+    /// bis zum Neuladen „Fehlt“ mit „Entfernen“. Scheitert der Abruf, bleibt es dabei.
+    async fn know_files(&self, be: &Backend, w: &Week, path: &str, listed: &mut Option<bool>) {
+        if crate::attach::atts(&w.topic_text).iter().filter_map(|a| a.path(path)).any(|p| !self.path_exists(&p)) {
+            self.fresh_list(be, listed).await;
+        }
+    }
+
     /// Alle geaenderten Wochen hochladen. Laeuft nie doppelt.
     pub async fn flush(&self) {
         if self.saving.get_value() {
@@ -764,6 +773,7 @@ impl Ctx {
                     if Some(&s) != sha.as_ref() {
                         week = merge(&week, &remote);
                         week = self.drop_dead(&be, week, &remote, &slot.path, &mut listed).await;
+                        self.know_files(&be, &week, &slot.path, &mut listed).await;
                     }
                     sha = Some(s);
                 } else {
@@ -781,6 +791,7 @@ impl Ctx {
                         let remote = self.renamed(&be, remote, &slot.path, &mut listed).await;
                         week = merge(&week, &remote);
                         week = self.drop_dead(&be, week, &remote, &slot.path, &mut listed).await;
+                        self.know_files(&be, &week, &slot.path, &mut listed).await;
                         let meta = Meta { name: &name, profession: &prof, company: &comp, start };
                         result = be.write(&slot.path, to_markdown(&week, &meta).as_bytes(), Some(&s), &msg).await;
                         if result.is_ok() {
