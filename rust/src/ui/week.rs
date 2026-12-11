@@ -902,11 +902,10 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
             let id = id1.clone();
             let mut moved = None;
             ctx.edit_week(&k1, |w| {
+                // nur Geaendertes: Laedt die Woche bei offener Karte neu (anderes Geraet), wird
+                // die Zeile entsorgt und on_cleanup speichert hier – das andere Feld bleibt
                 if let Some(e) = w.days[idx].entries.iter_mut().find(|e| e.id == id) {
-                    e.text = t;
-                    if let Some(h) = h {
-                        e.hours = h;
-                    }
+                    edit_entry(e, &orig_text, orig_hours, t, h);
                 }
                 if to != idx {
                     let pos = w.days[idx].entries.iter().position(|e| e.id == id);

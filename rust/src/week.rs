@@ -359,6 +359,19 @@ pub fn move_entry(w: &mut Week, id: &str, to: usize) -> bool {
     }
 }
 
+/// Bearbeitung eines Eintrags uebernehmen: nur die Felder, die sich gegenueber dem Stand beim
+/// Oeffnen der Karte (`orig_text`, `orig_hours`) geaendert haben. Hat ein anderes Geraet
+/// inzwischen das andere Feld geaendert (Woche neu geladen, Karte noch offen), bleibt dessen
+/// Wert. `hours`: None = nicht lesbar, die Stunden bleiben.
+pub fn edit_entry(e: &mut Entry, orig_text: &str, orig_hours: f64, text: String, hours: Option<f64>) {
+    if text != orig_text {
+        e.text = text;
+    }
+    if let Some(h) = hours.filter(|h| (h - orig_hours).abs() > 1e-9) {
+        e.hours = h;
+    }
+}
+
 /// Eintrag am Tag um eine Stelle nach oben (-1) oder unten (+1)
 pub fn shift_entry(w: &mut Week, day: usize, id: &str, delta: i32) -> bool {
     let Some(list) = w.days.get_mut(day).map(|d| &mut d.entries) else { return false };
@@ -1380,6 +1393,28 @@ Zeile zwei".into();
         assert!(shift_entry(&mut u, 0, "b", 1));
         assert!(!shift_entry(&mut u, 0, "b", 1));
         assert_eq!(u.days[0].entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "c", "b"]);
+    }
+
+    #[test]
+    fn card_saves_only_changed_fields() {
+        let e = |t: &str, h: f64| Entry { id: "a".into(), text: t.into(), hours: h };
+        // Karte mit „Drucker“ (1 h) geoeffnet, am Handy den Text geaendert. Inzwischen hat der PC
+        // die Stunden auf 2 gesetzt, die Woche wurde neu geladen: Die 2 h bleiben.
+        let mut x = e("Drucker", 2.0);
+        edit_entry(&mut x, "Drucker", 1.0, "Drucker eingerichtet".into(), Some(1.0));
+        assert_eq!(x, e("Drucker eingerichtet", 2.0));
+        // umgekehrt: nur die Stunden geaendert, der Text vom PC bleibt
+        let mut x = e("Drucker im 2. OG", 1.0);
+        edit_entry(&mut x, "Drucker", 1.0, "Drucker".into(), Some(1.5));
+        assert_eq!(x, e("Drucker im 2. OG", 1.5));
+        // beide geaendert: die Eingabe gilt
+        let mut x = e("Drucker im 2. OG", 2.0);
+        edit_entry(&mut x, "Drucker", 1.0, "Drucker eingerichtet".into(), Some(0.5));
+        assert_eq!(x, e("Drucker eingerichtet", 0.5));
+        // Stunden nicht lesbar: bleiben
+        let mut x = e("Drucker", 1.0);
+        edit_entry(&mut x, "Drucker", 1.0, "Drucker neu".into(), None);
+        assert_eq!(x, e("Drucker neu", 1.0));
     }
 
     #[test]
