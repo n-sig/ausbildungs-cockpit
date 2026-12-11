@@ -837,8 +837,9 @@ dialog.dlg.imp { max-width: 780px; }
 .imp-more li { margin: 4px 0; }
 .imp-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; margin: 6px 0 0; padding: 10px 12px;
   background: var(--card2); border: 1px solid var(--line); border-radius: 10px; font-family: var(--mono); font-size: .78rem; }
+/* Antwort in UI-Schrift 14/20 (Code-Schrift nur fuer Code, „Prompt ansehen“ und kbd) */
 .imp-text { display: block; width: 100%; box-sizing: border-box; min-height: 150px; max-height: 40vh; margin-bottom: 6px; resize: vertical;
-  font-family: var(--mono); font-size: .82rem; }
+  font: 14px/20px var(--font); }
 .imp-text.dragging { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .imp-field-msg { color: var(--warn); font-size: .85rem; font-weight: 600; }
 .imp-field-msg:empty { margin: 0; }
@@ -856,7 +857,8 @@ dialog.dlg.imp { max-width: 780px; }
 .imp-entries { list-style: none; margin: 0; padding: 0; }
 .imp-entries li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
 .imp-e { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.imp-h { flex: none; min-width: 48px; text-align: right; font-family: var(--mono); font-size: .85rem; color: var(--muted); }
+/* Stunden wie im Wochenblatt: UI-Schrift, 600, Ziffern gleich breit */
+.imp-h { flex: none; min-width: 48px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
 .imp-entries li.known .imp-e { color: var(--muted); }
 .imp-cap { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent);
   font-size: .74rem; font-weight: 700; line-height: 1.6; white-space: nowrap; }
@@ -969,6 +971,8 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .imp-actions { width: 100%; }
   .imp-actions .btn { flex: 1 1 auto; }
   .imp-copy { width: 100%; min-height: 48px; }
+  /* Eingaben am Handy 16 px gegen den Zoom von iOS */
+  .imp-text { font-size: 16px; line-height: 24px; }
 }
 
 /* Kontrastmodus (Windows): Flaechen und Schatten fallen weg, deshalb Raender an allen Bedienelementen
