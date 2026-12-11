@@ -1044,6 +1044,12 @@ impl Ctx {
         match be.delete(path, &f.sha, msg).await {
             Ok(()) => {
                 self.files.update(|list| list.retain(|e| e.path != path));
+                // Platz frei (Demo-Speicher voll: „Lösch eine große Datei“): ungespeicherte
+                // Wochen sichern und gleich wieder speichern, sonst versucht es niemand erneut
+                if self.weeks.with_untracked(|m| m.values().any(|s| s.dirty)) {
+                    self.persist_pending();
+                    self.schedule_save(300);
+                }
                 true
             }
             Err(e) => {
