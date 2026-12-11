@@ -617,6 +617,8 @@ impl Ctx {
             if let Some(s) = m.get_mut(key) {
                 let before = s.week.status;
                 f(&mut s.week);
+                // Anlagen als Gruppe ans Ende (ein aelteres Geraet hat evtl. darunter weitergeschrieben)
+                s.week.topic_text = crate::attach::tidy(&s.week.topic_text);
                 s.week.updated = now_iso();
                 s.dirty = true;
                 s.rev += 1;

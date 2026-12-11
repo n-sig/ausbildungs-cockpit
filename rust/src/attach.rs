@@ -366,6 +366,17 @@ pub fn join(body: &str, atts: &[Att]) -> String {
     }
 }
 
+/// Anlagen als Gruppe ans Ende, gleiche Zeilen einmal. Ohne Verlust: `split` liest danach
+/// denselben Fliesstext und dieselben Anlagen. Ohne Anlagen bleibt der Text, wie er ist.
+pub fn tidy(text: &str) -> String {
+    let (b, a) = split(text);
+    if a.is_empty() {
+        text.to_string()
+    } else {
+        join(&b, &a)
+    }
+}
+
 /// Nur der Fliesstext (fuer Textfeld, Zeichenzaehler, Import)
 pub fn body(text: &str) -> String {
     split(text).0
@@ -1079,6 +1090,21 @@ mod tests {
         let moved = "05_Transfer_Inbox/note_2026-12-10_135210_a3f1.md";
         assert_eq!(atts(&rewrite(&t, WEEK, old, moved).unwrap())[0].title(), "Screenshot 2 vom 10.12.2026");
         assert!(!is_given_title("Foto vom Serverraum") && !is_given_title("Netzplan vom 10.12.2026") && is_given_title("Anlage vom 01.02.2027"));
+    }
+
+    #[test]
+    fn aufraeumen_ohne_verlust() {
+        let a = att("Netzplan", "04_Assets_Screenshots/netz.png");
+        let b = att("Protokoll", "03_Betrieb_Notizen/protokoll.pdf");
+        // 2.0.4 hat unter die Anlagen geschrieben, eine Zeile steht doppelt
+        let t = format!("Text\n\n{}\n{}\n{}\nNachtrag vom Laptop", a.line(), b.line(), a.line());
+        let n = tidy(&t);
+        assert_eq!(n, join("Text\n\nNachtrag vom Laptop", &[a.clone(), b.clone()]));
+        assert_eq!(split(&n), split(&t));
+        assert_eq!(tidy(&n), n);
+        for t in ["", "Nur Text\n", "Text\n\n- Anlage: kaputt"] {
+            assert_eq!(tidy(t), t);
+        }
     }
 
     #[test]
