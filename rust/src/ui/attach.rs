@@ -334,7 +334,15 @@ pub fn TopicAtts(key: String, text: Memo<String>) -> impl IntoView {
         let Some((i, g)) = gone else { return };
         refocus(i);
         let title = g.title();
-        ctx.toast_undo("info", format!("„{}“ hängt nicht mehr an. Die Datei bleibt in den Notizen.", title), move || {
+        // „bleibt in den Notizen“ stimmt nur fuer eine vorhandene Datei, nicht fuer Links
+        // (auch gesperrte) und nicht, wenn die Datei fehlt
+        let kept = g.path(&wpath.get_untracked()).is_some_and(|p| ctx.path_exists(&p));
+        let msg = if kept {
+            format!("„{}“ hängt nicht mehr an. Die Datei bleibt in den Notizen.", title)
+        } else {
+            format!("„{}“ hängt nicht mehr an.", title)
+        };
+        ctx.toast_undo("info", msg, move || {
             ctx.edit_week(&k, |w| w.topic_text = attach::insert_at(&w.topic_text, i, g.clone()));
         });
     });
