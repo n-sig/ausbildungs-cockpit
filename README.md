@@ -87,7 +87,7 @@ Der Reihe nach, dauert etwa 15 Minuten.
 
 6. **Verbinden**
 
-   Repository (`benutzername/ausbildung`) und Token eintragen, dann **Verbinden**. Danach trägst du unter ⚙️ (**Einstellungen**) Name, Beruf, Betrieb, Ausbildungsbeginn und Sollstunden ein.
+   Repository (`benutzername/ausbildung`) und Token eintragen, dann **Verbinden**. Danach trägst du in den **Einstellungen** (Zahnrad oben rechts) Name, Beruf, Betrieb, Ausbildungsbeginn und Sollstunden ein.
 
 7. **Testen**
 
@@ -113,11 +113,11 @@ Eigene Ordner im Hauptordner zeigt das Cockpit unter Notizen mit an.
 
 - Immer über das Desktop-Icon starten. Dabei holt der Starter Änderungen aus deiner Kopie (`git pull`).
 - Im Ordner deiner Kopie nichts von Hand ändern, löschen oder hinzufügen. Sonst holt der Starter keine Änderungen mehr. Dateien lädst du im Cockpit unter Notizen hoch.
-- Das Cockpit speichert von selbst. Oben steht „Gespeichert ✓“, sobald alles auf GitHub liegt. Ohne Internet merkt es sich deine Einträge und lädt sie nach.
+- Das Cockpit speichert von selbst. Oben rechts steht „Gespeichert“ mit grünem Punkt, sobald alles auf GitHub liegt. Ohne Internet merkt es sich deine Einträge und lädt sie nach.
 - Schreibst du auf zwei Geräten an derselben Woche, führt das Cockpit beides zusammen.
 - Gerät verloren? Nur den Token dieses Geräts auf GitHub löschen. Der Token bleibt im Browser des jeweiligen Geräts und wird nur an GitHub gesendet.
 - Sicherung: Deine Kopie auf GitHub ist die Sicherung. Für eine zusätzliche Kopie dort **Code → Download ZIP**.
-- **Updates:** Gibt es eine neue Version, zeigt das Cockpit oben den Knopf **Update** mit der Versionsnummer. Unter ⚙️ → **Update** klickst du auf **Nach Updates suchen** und dann auf **Auf … aktualisieren**. Ersetzt werden nur die Dateien im Hauptordner (App, Starter, Anleitung), deine Ordner und Daten bleiben unberührt. Danach das Cockpit neu starten, deine anderen Geräte holen sich das Update beim nächsten Start. Es passiert nichts ohne deinen Klick, und es kommen nur veröffentlichte [Releases der Vorlage](https://github.com/n-sig/ausbildungs-cockpit/releases).
+- **Updates:** Gibt es eine neue Version, zeigt das Cockpit oben den Knopf **Update** mit der Versionsnummer. In den Einstellungen (Zahnrad) klickst du unter **Update** auf **Nach Updates suchen** und dann auf **Auf … aktualisieren**. Ersetzt werden nur die Dateien im Hauptordner (App, Starter, Anleitung), deine Ordner und Daten bleiben unberührt. Danach das Cockpit neu starten, deine anderen Geräte holen sich das Update beim nächsten Start. Es passiert nichts ohne deinen Klick, und es kommen nur veröffentlichte [Releases der Vorlage](https://github.com/n-sig/ausbildungs-cockpit/releases).
 
 ## Umstieg von Version 1
 
