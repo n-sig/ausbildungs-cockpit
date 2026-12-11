@@ -207,7 +207,7 @@ pub fn Settings() -> impl IntoView {
                         <li><kbd>"Enter"</kbd>" oder "<kbd>"F2"</kbd>" Eintrag bearbeiten, "<kbd>"Esc"</kbd>" verwirft"</li>
                         <li><kbd>"↑"</kbd>" "<kbd>"↓"</kbd>" Vorschläge beim Tippen auswählen"</li>
                         <li><kbd>"←"</kbd>" "<kbd>"→"</kbd>" Vorige / nächste Woche (außerhalb von Textfeldern)"</li>
-                        <li><kbd>"Strg"</kbd>" + "<kbd>"Z"</kbd>" Löschen oder Verschieben rückgängig machen (außerhalb von Textfeldern)"</li>
+                        <li><kbd>"Strg"</kbd>" + "<kbd>"Z"</kbd>" Letzte Aktion mit „Rückgängig“ zurücknehmen, z. B. Löschen, Verschieben oder Import (außerhalb von Textfeldern)"</li>
                         <li><kbd>"Esc"</kbd>" Fenster schließen"</li>
                     </ul>
                 </section>
