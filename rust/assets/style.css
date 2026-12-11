@@ -106,8 +106,12 @@ select.btn { font-weight: 600; }
 .icon-btn.small { min-width: 32px; height: 32px; padding: 0 6px; font-size: 18px; }
 .icon-btn.tiny { min-width: 28px; height: 28px; padding: 0 4px; font-size: 16px; border-radius: 8px; }
 .icon-btn.danger:hover { background: var(--bad-soft); color: var(--bad); }
+/* Knopf nur mit Symbol (aria-label traegt den Namen) */
+.btn.icon-only { min-width: 36px; padding: 0; }
+.btn.small.icon-only { min-width: 32px; }
 @media (pointer: coarse) {
   .btn { min-height: 44px; }
+  .btn.icon-only, .btn.small.icon-only { min-width: 44px; }
   .icon-btn, .icon-btn.small, .icon-btn.tiny { min-width: 44px; height: 44px; }
 }
 .linklike { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; text-decoration: underline; }
@@ -671,7 +675,7 @@ td .k, td .b, td .f { filter: saturate(1.2) brightness(.8); }
 .unit { margin: 0; }
 .unit-head { display: flex; gap: 10px; align-items: flex-start; }
 .unit-no { font-size: .75rem; color: var(--muted); }
-.lesson-item .check { flex: 0 0 1.1em; text-align: center; color: var(--ok); }
+.lesson-item .check { display: inline-flex; flex: 0 0 1.1em; justify-content: center; color: var(--ok); }
 .lessons { list-style: none; padding: 0; margin: 8px 0 0; }
 .lesson-item { width: 100%; display: flex; gap: 8px; align-items: center; border: 0; background: none; text-align: left; padding: 6px 4px; border-radius: 8px; cursor: pointer; }
 .lesson-item:hover { background: var(--card2); }
@@ -719,6 +723,7 @@ pre.output { background: var(--card2); border: 1px solid var(--line); border-rad
 pre.py-error { background: var(--bad-soft); color: var(--bad); border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; font-size: .88rem; }
 .tests { list-style: none; padding: 0; margin: 8px 0; }
 .tests li { padding: 4px 0; font-weight: 600; }
+.tests li > .ico { margin-right: 6px; vertical-align: -.125em; }
 .t-ok { color: var(--ok); } .t-bad { color: var(--bad); }
 .t-msg { font-weight: 400; color: var(--text); font-size: .88rem; margin-left: 18px; }
 .hints { background: var(--warn-soft); border-radius: 10px; padding: 8px 12px 8px 30px; margin: 10px 0; }

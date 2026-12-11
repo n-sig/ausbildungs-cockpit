@@ -27,7 +27,7 @@ pub enum GhError {
 impl GhError {
     pub fn text(&self) -> String {
         match self {
-            GhError::Auth => "Dein Token ist ungültig oder abgelaufen. Trage unter ⚙️ Einstellungen einen neuen ein.".into(),
+            GhError::Auth => "Dein Token ist ungültig oder abgelaufen. Trage in den Einstellungen (Zahnrad oben rechts) einen neuen ein.".into(),
             GhError::Forbidden => "Dein Token darf das nicht. Er braucht „Contents: Read and write“ für dein Repository.".into(),
             GhError::RateLimit => "GitHub bremst gerade (zu viele Anfragen). In ein paar Minuten klappt es wieder.".into(),
             GhError::NotFound => "Nicht gefunden. Stimmen Repository-Name und Token-Zugriff?".into(),

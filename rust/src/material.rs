@@ -320,7 +320,7 @@ fn plain(line: &str) -> String {
 /// Erste sinnvolle Zeile einer Notiz: leere Zeilen, Kopfzeilen des Handy-Bots, Code-Bloecke
 /// und reine Bilder zaehlen nicht; bei einer Umschrift kommt der Text hinter „> “.
 /// `skip_headings`: Ueberschriften nur, wenn sonst nichts kommt (fuer die Zusammenfassung
-/// unter dem Titel); ohne nimmt sie auch eine Ueberschrift (fuer „→ Berichtsheft“).
+/// unter dem Titel); ohne nimmt sie auch eine Ueberschrift (fuer „Ins Berichtsheft“).
 pub fn meaningful_line(text: &str, skip_headings: bool) -> String {
     let mut heading = String::new();
     let mut fence = false;
@@ -593,7 +593,7 @@ mod tests {
         let note = "# 📝 Notiz vom 2026-12-11_120001\n\nDurchgang zwischen Pin 3 und Masse gemessen: 0,2 Ohm.\nZweite Zeile\n";
         assert_eq!(summary_line(note), "Durchgang zwischen Pin 3 und Masse gemessen: 0,2 Ohm.");
         assert_eq!(meaningful_line(note, false), "Durchgang zwischen Pin 3 und Masse gemessen: 0,2 Ohm.");
-        // eigene Notiz: die Zusammenfassung ueberspringt die Ueberschrift, „→ Berichtsheft“ nimmt sie
+        // eigene Notiz: die Zusammenfassung ueberspringt die Ueberschrift, „Ins Berichtsheft“ nimmt sie
         let own = "# VLAN einrichten (Cisco)\n\n![Bild](../04_Assets_Screenshots/x.png)\n\n```\nvlan 20\n```\n\n**Merke:** Access-Port = ein `VLAN`, siehe [Doku](https://example.org).\n";
         assert_eq!(summary_line(own), "Merke: Access-Port = ein VLAN, siehe Doku.");
         assert_eq!(meaningful_line(own, false), "VLAN einrichten (Cisco)");

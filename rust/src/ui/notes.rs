@@ -2,6 +2,7 @@
 //! Mitschriften aus Betrieb und Schule, Bilder. Jede Notiz ist eine Datei.
 
 use crate::state::*;
+use crate::ui::icons::Icon;
 use crate::ui::widgets::{clipboard_image, file_bytes, repo_blob_url, Markdown};
 use crate::util::*;
 use crate::week::{week_key, DAY_NAMES};
@@ -558,7 +559,7 @@ pub fn NotesView() -> impl IntoView {
                 <div class="notes-tools">
                     <input class="search" type="search" placeholder="Suchen …"
                         prop:value=move || query.get() on:input=move |ev| query.set(event_target_value(&ev))/>
-                    <button class="btn small primary" on:click=move |_| creating.update(|c| *c = !*c)>"+ Notiz"</button>
+                    <button class="btn small primary" on:click=move |_| creating.update(|c| *c = !*c)><Icon name="plus"/>"Notiz"</button>
                     <button class="btn small" title="Dateien hochladen oder in diesen Bereich ziehen"
                         on:click=move |_| { if let Some(i) = file_input.get() { i.click(); } }>"Datei hochladen"</button>
                     <input type="file" multiple node_ref=file_input style="display:none"
@@ -655,7 +656,7 @@ pub fn NotesView() -> impl IntoView {
                                 <li><strong>"Strg + V"</strong>" irgendwo im Cockpit: Screenshot hochladen"</li>
                                 <li>"Dateien in diesen Bereich ziehen, um sie hochzuladen"</li>
                                 <li>"Notizen sind Markdown: "<code>"# Überschrift"</code>", "<code>"**fett**"</code>", "<code>"- Liste"</code>", "<code>"```code```"</code></li>
-                                <li>"„→ Berichtsheft“ in einer Notiz: Eintrag für heute anlegen"</li>
+                                <li>"„Ins Berichtsheft“ in einer Notiz: Eintrag für heute anlegen"</li>
                             </ul>
                         </div>
                     }.into_any(),
@@ -1045,7 +1046,7 @@ fn NoteDetail(
             </header>
             {is_inbox.then(|| view! {
                 <div class="alert info small">{if kind == Kind::Text {
-                    "Diese Datei liegt in der Inbox. Mit „Verschieben“ einsortieren oder mit „→ Berichtsheft“ übernehmen."
+                    "Diese Datei liegt in der Inbox. Mit „Verschieben“ einsortieren oder mit „Ins Berichtsheft“ übernehmen."
                 } else {
                     "Diese Datei liegt in der Inbox. Mit „Verschieben“ einsortieren."
                 }}</div>
@@ -1108,7 +1109,7 @@ fn NoteDetail(
     }
 }
 
-/// Text fuer „→ Berichtsheft“: die erste sinnvolle Zeile, Kopfzeilen des Handy-Bots zaehlen nicht.
+/// Text fuer „Ins Berichtsheft“: die erste sinnvolle Zeile, Kopfzeilen des Handy-Bots zaehlen nicht.
 pub fn first_line(text: &str) -> String {
     crate::material::meaningful_line(text, false)
 }
@@ -1133,7 +1134,9 @@ pub fn ToReport(
     let wd = today().weekday().num_days_from_monday() as usize;
     let day = RwSignal::new(target.map(|t| t.2).unwrap_or(wd).min(4));
     let hours = RwSignal::new(hours.unwrap_or_else(|| "1".to_string()));
-    let label = label.unwrap_or("→ Berichtsheft");
+    // ohne eigene Beschriftung: Buch-Symbol und „Ins Berichtsheft“
+    let book = label.is_none();
+    let label = label.unwrap_or("Ins Berichtsheft");
     let field = NodeRef::<html::Input>::new();
     let trigger = NodeRef::<html::Button>::new();
     // fester Tag: beim Oeffnen gleich ins Textfeld, beim Schliessen zurueck auf den Knopf
@@ -1195,7 +1198,10 @@ pub fn ToReport(
     view! {
         <div class="to-report">
             <Show when=move || open.get() fallback=move || view! {
-                <button class="btn small" type="button" node_ref=trigger aria-describedby=describedby.clone() on:click=move |_| open.set(true)>{label}</button>
+                <button class="btn small" type="button" node_ref=trigger aria-describedby=describedby.clone() on:click=move |_| open.set(true)>
+                    {book.then(|| view! { <Icon name="book"/> })}
+                    {label}
+                </button>
             }>
                 <form class="to-report-form" on:submit=move |ev| { ev.prevent_default(); add(); }
                     on:keydown=move |ev: web_sys::KeyboardEvent| {
@@ -1218,7 +1224,7 @@ pub fn ToReport(
                     {if target.is_some() {
                         view! { <button class="btn small" type="button" on:click=move |_| close()>"Abbrechen"</button> }.into_any()
                     } else {
-                        view! { <button class="btn small" type="button" aria-label="Abbrechen" on:click=move |_| open.set(false)>"×"</button> }.into_any()
+                        view! { <button class="btn small icon-only" type="button" aria-label="Abbrechen" title="Abbrechen" on:click=move |_| open.set(false)><Icon name="x"/></button> }.into_any()
                     }}
                 </form>
             </Show>

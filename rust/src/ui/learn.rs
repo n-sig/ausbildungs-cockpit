@@ -6,6 +6,7 @@
 use crate::learn::{self, interval_days, Lesson, Progress, Step, Test, Unit};
 use crate::runner::{self, Outcome};
 use crate::state::*;
+use crate::ui::icons::Icon;
 use crate::ui::notes::ToReport;
 use crate::ui::widgets::{CodeBlock, CodeEditor};
 use crate::util::*;
@@ -253,7 +254,9 @@ fn Path() -> impl IntoView {
                                 view! {
                                     <li>
                                         <button class="lesson-item" on:click=move |_| open(id.clone())>
-                                            <span class="check">{move || if progress.with(|p| p.done.contains_key(&id2)) { "✓" } else { "" }}</span>
+                                            <span class="check">{move || progress.with(|p| p.done.contains_key(&id2)).then(|| view! {
+                                                <Icon name="check"/><span class="sr-only">"Erledigt: "</span>
+                                            })}</span>
                                             <span class="grow">{l.title.clone()}</span>
                                             <span class="muted small">{format!("{} Min.", l.minutes)}</span>
                                         </button>
@@ -328,7 +331,7 @@ fn LessonPlayer(id: String) -> impl IntoView {
     view! {
         <div class="card lesson">
             <div class="lesson-top">
-                <button class="btn small" on:click=back>"← Lernpfad"</button>
+                <button class="btn small" on:click=back><Icon name="chevron-left"/>"Lernpfad"</button>
                 <span class="muted small">{format!("Einheit {} · {} · ca. {} Min.", learn::units().iter().position(|x| x.id == unit.id).map_or(0, |i| i + 1), unit.title, lesson.minutes)}</span>
             </div>
             <h2>{lesson.title.clone()}</h2>
@@ -367,7 +370,7 @@ fn LessonPlayer(id: String) -> impl IntoView {
                             <div class="fehler"><strong>"Typischer Fehler: "</strong><span inner_html=inline_md(&lesson.fehler)></span></div>
                             <div class="row gap wrap">
                                 {nl.map(|id| view! {
-                                    <button class="btn primary" on:click=move |_| { lc.lesson.set(Some(id.clone())); }>"Nächste Lektion →"</button>
+                                    <button class="btn primary" on:click=move |_| { lc.lesson.set(Some(id.clone())); }>"Nächste Lektion"<Icon name="chevron-right"/></button>
                                 })}
                                 <button class="btn" on:click=move |_| lc.lesson.set(None)>"Zum Lernpfad"</button>
                                 <ToReport text=format!("Lernzeit Programmieren (Python): {}", lesson.title) hours=hours.clone() label="Als Lernzeit ins Berichtsheft eintragen"/>
@@ -382,13 +385,17 @@ fn LessonPlayer(id: String) -> impl IntoView {
                 let go_b = go3.clone();
                 (p <= n).then(|| view! {
                     <div class="lesson-nav">
-                        {(p > 0).then(|| { let g = go_b.clone(); view! { <button class="btn" on:click=move |_| g(p - 1)>"← Zurück"</button> } })}
+                        {(p > 0).then(|| { let g = go_b.clone(); view! { <button class="btn" on:click=move |_| g(p - 1)><Icon name="chevron-left"/>"Zurück"</button> } })}
                         <span class="grow"></span>
                         {(p > 0 && !can_next()).then(|| { let g = go_b.clone(); view! {
                             <button class="linklike muted small" on:click=move |_| g(p + 1)>"Überspringen"</button>
                         } })}
                         <button class="btn primary" disabled=move || { p > 0 && !can_next() } on:click=move |_| go(p + 1)>
-                            {if p == n && p > 0 { "Abschließen" } else { "Weiter →" }}
+                            {if p == n && p > 0 {
+                                view! { "Abschließen" }.into_any()
+                            } else {
+                                view! { "Weiter"<Icon name="chevron-right"/> }.into_any()
+                            }}
                         </button>
                     </div>
                 })
@@ -812,7 +819,9 @@ fn RunOutput(outcome: Outcome, #[prop(optional)] with_tests: bool, #[prop(option
                     <ul class="tests">
                         {r.tests.iter().map(|t| view! {
                             <li class=if t.ok { "t-ok" } else { "t-bad" }>
-                                {if t.ok { "✓ " } else { "✗ " }}{t.name.clone()}
+                                <Icon name=if t.ok { "check" } else { "x" }/>
+                                <span class="sr-only">{if t.ok { "Bestanden: " } else { "Nicht bestanden: " }}</span>
+                                {t.name.clone()}
                                 {(!t.ok && !t.msg.is_empty()).then(|| view! { <div class="t-msg">{t.msg.clone()}</div> })}
                             </li>
                         }).collect_view()}
@@ -866,7 +875,11 @@ fn TryIt(code: String, lang: String, stdin: Vec<String>, output: String) -> impl
             <div class="row gap">
                 <Show when=move || !editing.get() fallback=move || view! {
                     <button class="btn small primary" disabled=move || running.get() on:click=move |_| run()>
-                        {move || if running.get() { "Läuft …" } else { "▶ Ausführen" }}
+                        {move || if running.get() {
+                            view! { "Läuft …" }.into_any()
+                        } else {
+                            view! { <Icon name="play"/>"Ausführen" }.into_any()
+                        }}
                     </button>
                     <button class="btn small" on:click=move |_| { src.set(original.get_value()); result.set(None); }>"Zurücksetzen"</button>
                 }>
@@ -944,8 +957,8 @@ fn WriteTask(
         })}
         <CodeEditor code=code on_run=on_run rows=9/>
         <div class="row gap wrap">
-            <button class="btn" disabled=move || running.get() on:click=move |_| run(false) title="Strg + Enter">"▶ Ausführen"</button>
-            <button class="btn primary" disabled=move || running.get() on:click=move |_| run(true)>"✓ Prüfen"</button>
+            <button class="btn" disabled=move || running.get() on:click=move |_| run(false) title="Strg + Enter"><Icon name="play"/>"Ausführen"</button>
+            <button class="btn primary" disabled=move || running.get() on:click=move |_| run(true)><Icon name="check"/>"Prüfen"</button>
             <button class="btn" disabled=move || { hints_shown.get() >= hints.len() } on:click=move |_| hints_shown.update(|h| *h += 1)>
                 {move || format!("Tipp ({}/{})", hints_shown.get(), hints.len())}
             </button>
@@ -1007,7 +1020,11 @@ fn Playground() -> impl IntoView {
             </label>
             <div class="row gap">
                 <button class="btn primary" disabled=move || running.get() on:click=move |_| run()>
-                    {move || if running.get() { "Läuft …" } else { "▶ Ausführen (Strg + Enter)" }}
+                    {move || if running.get() {
+                        view! { "Läuft …" }.into_any()
+                    } else {
+                        view! { <Icon name="play"/>"Ausführen (Strg + Enter)" }.into_any()
+                    }}
                 </button>
                 <button class="btn" on:click=move |_| {
                     if confirm("Spielwiese auf das Beispiel zurücksetzen?") {
@@ -1141,8 +1158,8 @@ fn Cards() -> impl IntoView {
                             view! {
                                 <div class="flash-a md" inner_html=md(&card.a)></div>
                                 <div class="row gap center">
-                                    <button class="btn bad" on:click=move |_| rate(false)>"✗ Nochmal"</button>
-                                    <button class="btn ok" on:click=move |_| rate(true)>"✓ Gewusst"</button>
+                                    <button class="btn bad" on:click=move |_| rate(false)><Icon name="x"/>"Nochmal"</button>
+                                    <button class="btn ok" on:click=move |_| rate(true)><Icon name="check"/>"Gewusst"</button>
                                 </div>
                             }.into_any()
                         } else {
@@ -1207,7 +1224,7 @@ fn Cards() -> impl IntoView {
                             view! {
                                 <li>
                                     <span class="grow"><strong>{c.q.clone()}</strong>" – "{c.a.clone()}</span>
-                                    <button class="icon-btn tiny danger" title="Karte löschen" on:click=move |_| {
+                                    <button type="button" class="icon-btn tiny danger" title="Karte löschen" aria-label=format!("Karte löschen: {}", c.q) on:click=move |_| {
                                         if confirm("Karte löschen?") {
                                             let id = id.clone();
                                             ctx.edit_shared(|s| {
@@ -1215,7 +1232,7 @@ fn Cards() -> impl IntoView {
                                                 s.learn.cards.remove(&format!("own:{}", id));
                                             });
                                         }
-                                    }>"×"</button>
+                                    }><Icon name="trash"/></button>
                                 </li>
                             }
                         }).collect_view()}
