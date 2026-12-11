@@ -517,11 +517,12 @@ pub fn rewrite_all(text: &str, week_path: &str, renames: &[(String, String)]) ->
 }
 
 /// Umbenennungen dieser Sitzung auf den Stand eines anderen Geraets anwenden (Zusammenfuehren).
-/// Ein Paar (alt, neu) gilt nur, solange es `alt` nicht wieder gibt (`exists`): Hat ein Geraet
-/// unter dem frei gewordenen Namen eine neue Datei angelegt – Fotos vom selben Tag heissen
-/// immer „JJJJ-MM-TT_foto.jpg“ –, meint ein Link darauf die neue Datei und bleibt.
-pub fn rewrite_renamed(text: &str, week_path: &str, renames: &[(String, String)], exists: impl Fn(&str) -> bool) -> String {
-    let live: Vec<(String, String)> = renames.iter().filter(|(o, _)| !exists(o)).cloned().collect();
+/// Ein Paar (alt, neu) gilt nur, wenn es `alt` sicher nicht mehr gibt (`exists` = Some(false)):
+/// Hat ein Geraet unter dem frei gewordenen Namen eine neue Datei angelegt – Fotos vom selben
+/// Tag heissen immer „JJJJ-MM-TT_foto.jpg“ –, meint ein Link darauf die neue Datei und bleibt.
+/// None (Dateiliste nicht abrufbar): im Zweifel nichts umstellen.
+pub fn rewrite_renamed(text: &str, week_path: &str, renames: &[(String, String)], exists: impl Fn(&str) -> Option<bool>) -> String {
+    let live: Vec<(String, String)> = renames.iter().filter(|(o, _)| exists(o) == Some(false)).cloned().collect();
     rewrite_all(text, week_path, &live)
 }
 
@@ -1227,7 +1228,7 @@ mod tests {
             let mine = set_body(&renamed, "Text\nNoch ein Satz vom PC");
             let renames = vec![(old.clone(), new.clone())];
             // die Datei unter dem alten Namen gibt es wieder: beide Anlagen kommen an
-            let again = |p: &str| p == old;
+            let again = |p: &str| Some(p == old);
             let merged = merge_text(&mine, &rewrite_renamed(&theirs, WEEK, &renames, again));
             assert_eq!(atts(&merged), vec![att(title_new, &new), att(&t2, &old)]);
             assert!(body(&merged).contains("Noch ein Satz vom PC"));
@@ -1251,8 +1252,15 @@ mod tests {
             assert_eq!(atts(&merged), vec![att(title_new, &new), att("Serverschrank Raum 2", &old)]);
             // alter Name frei (Stand von vor dem Umbenennen): der alte Link wird wie bisher umgestellt
             let stale = format!("{}\nNachtrag", join("Text", &[att(&title, &old)]));
-            let merged = merge_text(&renamed, &rewrite_renamed(&stale, WEEK, &renames, |_| false));
+            let merged = merge_text(&renamed, &rewrite_renamed(&stale, WEEK, &renames, |_| Some(false)));
             assert_eq!(atts(&merged), vec![att(title_new, &new)]);
+            // Dateiliste nicht abrufbar: nichts umstellen, die neue Datei unter dem alten Namen
+            // behaelt ihren Link (ein alter Link zeigte als „Fehlt“ statt still zu verschwinden)
+            let theirs = add(&renamed, vec![att(&t2, &old)]);
+            let merged = merge_text(&mine, &rewrite_renamed(&theirs, WEEK, &renames, |_| None));
+            assert_eq!(atts(&merged), vec![att(title_new, &new), att(&t2, &old)]);
+            let merged = merge_text(&renamed, &rewrite_renamed(&stale, WEEK, &renames, |_| None));
+            assert_eq!(atts(&merged), vec![att(title_new, &new), att(&title, &old)]);
         }
     }
 }

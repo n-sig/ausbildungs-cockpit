@@ -680,24 +680,34 @@ impl Ctx {
         self.save_timer.set_value(h);
     }
 
+    /// Dateiliste fuer dieses Speichern frisch laden, hoechstens einmal (`listed`: None = noch
+    /// nicht versucht). false: Der Abruf ist gescheitert, die bekannte Liste kann veraltet sein.
+    async fn fresh_list(&self, be: &Backend, listed: &mut Option<bool>) -> bool {
+        if listed.is_none() {
+            let ok = match be.list().await {
+                Ok(list) => {
+                    self.files.set(list);
+                    true
+                }
+                Err(_) => false,
+            };
+            *listed = Some(ok);
+        }
+        *listed == Some(true)
+    }
+
     /// Stand einer Woche von GitHub mit den Umbenennungen dieser Sitzung (vor dem Zusammenfuehren).
-    /// Ein Paar (alt, neu) gilt nur, solange es `alt` nicht wieder gibt: Ein anderes Geraet kann
-    /// unter dem frei gewordenen Namen eine neue Datei angelegt haben, dann meint sein Link diese
-    /// Datei. Verweist der Stand auf einen alten Namen, wird dafuer die Dateiliste neu geladen,
-    /// hoechstens einmal je Speichern (`listed`).
-    async fn renamed(&self, be: &Backend, mut w: Week, path: &str, listed: &mut bool) -> Week {
+    /// Ein Paar (alt, neu) gilt nur, wenn es `alt` laut frischer Dateiliste nicht mehr gibt: Ein
+    /// anderes Geraet kann unter dem frei gewordenen Namen eine neue Datei angelegt haben, dann
+    /// meint sein Link diese Datei. Ohne frische Liste bleibt der Stand, wie er ist: Ein alter
+    /// Link zeigt dann als „Fehlt“ (sichtbar, behebbar) statt einen neuen still umzubiegen.
+    async fn renamed(&self, be: &Backend, mut w: Week, path: &str, listed: &mut Option<bool>) -> Week {
         let renames = self.renames.get_value();
         if !renames.iter().any(|(old, _)| crate::attach::has(&w.topic_text, old, path)) {
             return w;
         }
-        if !*listed {
-            *listed = true;
-            // ohne neue Liste gilt die bekannte (dann scheitert meist auch das Schreiben)
-            if let Ok(list) = be.list().await {
-                self.files.set(list);
-            }
-        }
-        w.topic_text = crate::attach::rewrite_renamed(&w.topic_text, path, &renames, |p| self.path_exists(p));
+        let fresh = self.fresh_list(be, listed).await;
+        w.topic_text = crate::attach::rewrite_renamed(&w.topic_text, path, &renames, |p| fresh.then(|| self.path_exists(p)));
         w
     }
 
@@ -715,7 +725,7 @@ impl Ctx {
         let dirty: Vec<(String, Slot)> =
             self.weeks.with_untracked(|m| m.iter().filter(|(_, s)| s.dirty).map(|(k, s)| (k.clone(), s.clone())).collect());
         let mut failed: Option<GhError> = None;
-        let mut listed = false;
+        let mut listed = None;
         for (key, slot) in dirty {
             let meta = Meta { name: &name, profession: &prof, company: &comp, start };
             let mut week = slot.week.clone();
