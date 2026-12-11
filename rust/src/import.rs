@@ -2178,7 +2178,8 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
 /// Anlage-Zeilen aus einem eingefuegten Text: Nur Dateien im Repository werden zu Anlagen. Ein
 /// Link (Webadresse oder anderes Schema) kann aus fremden Mails oder Chats stammen, die Copilot
 /// gelesen hat; er bleibt als lesbare Zeile im Text, ohne Kachel und ohne Klick.
-fn imported_atts(text: &str) -> (String, Vec<crate::attach::Att>) {
+/// Zurueck: (Fliesstext, Anlagen). Die Vorschau zeigt das Thema damit so, wie `apply` es uebernimmt.
+pub fn imported_atts(text: &str) -> (String, Vec<crate::attach::Att>) {
     let (body, atts) = crate::attach::split(text);
     let (files, links): (Vec<_>, Vec<_>) = atts.into_iter().partition(|a| !a.is_link());
     if links.is_empty() {
@@ -2764,6 +2765,8 @@ Offene Fragen:
         let (body, atts) = crate::attach::split(&r.topic_text);
         assert_eq!(atts.iter().map(|a| a.title()).collect::<Vec<_>>(), ["Plan"]);
         assert!(body.ends_with("Ergebnis: Beide konnten am Montag starten.\n\nLink aus dem Import: Protokoll – search-ms:query=rechnung\nLink aus dem Import: https://example.org/doku"), "{}", body);
+        // die Vorschau zeigt genau das (gleiche Funktion wie apply)
+        assert_eq!(imported_atts(p.topic_text.as_deref().unwrap()), (body.clone(), atts.clone()));
         // vorhandene Anlagen (auch Links) bleiben beim Ersetzen, wie sie sind
         let mut a = w.clone();
         a.topic_text = "Alt\n\n- Anlage: [Doku](https://example.org/a)".into();

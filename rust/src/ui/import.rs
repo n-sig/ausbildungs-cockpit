@@ -591,10 +591,16 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
         })
         .collect_view();
     let topic = (p.topic_title.is_some() || p.topic_text.is_some()).then(|| {
+        // so, wie es uebernommen wird: Links als Zeile „Link aus dem Import: …“ im Text,
+        // Dateien im Repository als Anlage
+        let (body, files) = p.topic_text.as_deref().map(import::imported_atts).unwrap_or_default();
         view! {
             <div class="imp-topic">
                 <strong>"Thema der Woche: " {p.topic_title.clone().unwrap_or_default()}</strong>
-                {p.topic_text.clone().map(|t| view! { <div class="imp-topic-text small">{t}</div> })}
+                {(!body.trim().is_empty()).then(|| view! { <div class="imp-topic-text small">{body}</div> })}
+                {(!files.is_empty()).then(|| view! {
+                    <p class="imp-topic-atts small"><Icon name="paperclip"/><span>{crate::attach::plain_list(&files)}</span></p>
+                })}
             </div>
         }
     });
