@@ -81,6 +81,10 @@ pub fn WeekView() -> impl IntoView {
         if busy {
             return;
         }
+        // offene Pruefliste „Noch offen“: ihr Befund gehoert zu dieser Woche
+        if crate::util::document().query_selector(".done-pop").ok().flatten().is_some() {
+            return;
+        }
         ev.prevent_default();
         go(delta);
     });
@@ -203,7 +207,8 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
     let btn = NodeRef::<html::Button>::new();
     let pop = NodeRef::<html::Div>::new();
     let wrap = NodeRef::<html::Span>::new();
-    let outside = StoredValue::new_local(None::<WindowListenerHandle>);
+    // solange die Liste offen ist: Klick und Fokus daneben, Esc (auch ohne Fokus in der Liste)
+    let outside = StoredValue::new_local(Vec::<WindowListenerHandle>::new());
     let n = SEQ.with(|s| {
         s.set(s.get() + 1);
         s.get()
@@ -211,7 +216,7 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
     let (pop_id, head_id) = (format!("done-pop-{}", n), format!("done-h-{}", n));
 
     let stop_outside = move || {
-        if let Some(h) = outside.try_update_value(|o| o.take()).flatten() {
+        for h in outside.try_update_value(std::mem::take).unwrap_or_default() {
             h.remove();
         }
     };
@@ -241,6 +246,17 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
             ctx.edit_week(&k2, |w| w.status = Status::Entwurf);
         });
     };
+    // Woche gewechselt (Jahresleiste, „Heute“ …): der Befund gehoert zur alten Woche
+    Effect::new(move |prev: Option<String>| {
+        let k = key.get();
+        if prev.is_some_and(|p| p != k) && open.get_untracked() {
+            close(false);
+        }
+        k
+    });
+    let inside = move |t: Option<web_sys::EventTarget>| {
+        t.and_then(|t| t.dyn_into::<web_sys::Node>().ok()).zip(wrap.get_untracked()).map(|(n, w)| w.contains(Some(&n))).unwrap_or(false)
+    };
     let start = move |_| {
         if open.get_untracked() {
             close(true);
@@ -255,19 +271,27 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
         confirm_empty.set(false);
         up.set(false);
         open.set(true);
-        let h = window_event_listener(leptos::ev::pointerdown, move |ev| {
-            let inside = ev
-                .target()
-                .and_then(|t| t.dyn_into::<web_sys::Node>().ok())
-                .zip(wrap.get_untracked())
-                .map(|(n, w)| w.contains(Some(&n)))
-                .unwrap_or(false);
-            if !inside {
-                close(false);
-            }
-        });
         stop_outside();
-        outside.set_value(Some(h));
+        let handles = vec![
+            window_event_listener(leptos::ev::pointerdown, move |ev| {
+                if !inside(ev.target()) {
+                    close(false);
+                }
+            }),
+            // Fokus kommt woanders an, auch nach Tab aus der Seite heraus und wieder hinein
+            window_event_listener(leptos::ev::focusin, move |ev| {
+                if !inside(ev.target()) {
+                    close(false);
+                }
+            }),
+            window_event_listener(leptos::ev::keydown, move |ev| {
+                if ev.key() == "Escape" && !ev.default_prevented() {
+                    ev.prevent_default();
+                    close(true);
+                }
+            }),
+        ];
+        outside.set_value(handles);
         request_animation_frame(move || {
             let Some(p) = pop.get_untracked() else { return };
             let r = p.get_bounding_client_rect();
@@ -346,7 +370,8 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
                 }.into_any()
             }}
             <Show when=move || open.get()>
-                <div class="done-pop" class:up=move || up.get() role="dialog" id=pop_id.get_value() aria-labelledby=head_id.get_value() node_ref=pop on:keydown=on_key>
+                // tabindex: ein Klick auf Text in der Liste laesst den Fokus darin (sonst auf body)
+                <div class="done-pop" class:up=move || up.get() role="dialog" id=pop_id.get_value() aria-labelledby=head_id.get_value() tabindex="-1" node_ref=pop on:keydown=on_key>
                     {move || {
                         let r = found.get();
                         let hid = head_id.get_value();

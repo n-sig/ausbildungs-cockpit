@@ -226,6 +226,7 @@ header.top { position: sticky; top: 0; z-index: 20; display: grid; grid-template
 .done-pop { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; width: 360px; max-width: calc(100vw - 24px); padding: 16px;
   border: 1px solid var(--line); border-radius: 12px; background: var(--elevated); box-shadow: var(--e2); text-align: left; }
 .done-pop.up { top: auto; bottom: calc(100% + 8px); }
+.done-pop:focus { outline: none; }
 .done-pop h3 { margin: 0 0 4px; font-size: 16px; }
 .pop-sub { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .pop-list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 14px; padding: 0; list-style: none; }
