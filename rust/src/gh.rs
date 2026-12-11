@@ -21,6 +21,8 @@ pub enum GhError {
     /// 409/422: Datei hat sich inzwischen geaendert (sha passt nicht)
     Conflict,
     Network,
+    /// Demo: der Speicher im Browser ist voll, es wurde nichts geschrieben
+    Full,
     Other(u16, String),
 }
 
@@ -33,6 +35,7 @@ impl GhError {
             GhError::NotFound => "Nicht gefunden. Stimmen Repository-Name und Token-Zugriff?".into(),
             GhError::Conflict => "Die Datei wurde inzwischen woanders geändert.".into(),
             GhError::Network => "Keine Verbindung zu GitHub.".into(),
+            GhError::Full => "Der Demo-Speicher im Browser ist voll. Lösch eine große Datei in den Notizen oder setz die Demo zurück.".into(),
             GhError::Other(s, m) => format!("GitHub antwortete mit {}: {}", s, m),
         }
     }

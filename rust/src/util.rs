@@ -20,6 +20,11 @@ fn storage() -> Option<web_sys::Storage> {
     window().local_storage().ok().flatten()
 }
 
+/// Gibt es localStorage ueberhaupt (nicht vom Browser gesperrt)?
+pub fn has_storage() -> bool {
+    storage().is_some()
+}
+
 pub fn ls_get(key: &str) -> Option<String> {
     storage()?.get_item(key).ok().flatten()
 }

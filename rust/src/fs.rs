@@ -38,14 +38,17 @@ fn with_local<R>(f: impl FnOnce(&mut BTreeMap<String, Vec<u8>>) -> R) -> R {
     })
 }
 
-fn persist_local() {
+/// Demo-Speicher sichern. false: passt nicht in den Speicher des Browsers (etwa 5 Mio. Zeichen,
+/// Dateien als base64). Wer schreibt, nimmt seine Aenderung dann zurueck (`GhError::Full`): Bliebe
+/// sie im Arbeitsspeicher, scheiterte danach jedes Speichern und ging beim Neuladen verloren.
+fn persist_local() -> bool {
+    // ohne localStorage (im Browser gesperrt) bleibt die Demo nur bis zum Neuladen, wie bisher
+    if !crate::util::has_storage() {
+        return true;
+    }
     with_local(|m| {
         let stored: BTreeMap<String, String> = m.iter().map(|(k, v)| (k.clone(), b64_encode(v))).collect();
-        if !ls_set_json(DEMO_KEY, &stored) {
-            crate::util::window()
-                .alert_with_message("Der Demo-Speicher im Browser ist voll. Große Bilder werden nur bis zum Neuladen gehalten.")
-                .ok();
-        }
+        ls_set_json(DEMO_KEY, &stored)
     })
 }
 
@@ -65,7 +68,8 @@ pub fn seed_local(files: Vec<(String, Vec<u8>)>, force: bool) {
             }
         }
     });
-    persist_local();
+    // passt es nicht, kommen die Beispiele beim naechsten Start wieder
+    let _ = persist_local();
 }
 
 /// Neue Beispieldateien auch in einen schon gefuellten Demo-Speicher legen, einmal je `flag`.
@@ -79,8 +83,9 @@ pub fn seed_local_once(flag: &str, files: Vec<(String, Vec<u8>)>) {
             m.entry(p).or_insert(b);
         }
     });
-    persist_local();
-    crate::util::ls_set(flag, "1");
+    if persist_local() {
+        crate::util::ls_set(flag, "1");
+    }
 }
 
 impl Backend {
@@ -121,18 +126,21 @@ impl Backend {
         match self {
             Backend::Gh { gh, .. } => gh.write(path, bytes, sha, message).await,
             Backend::Local => {
-                let res = with_local(|m| {
+                let before = with_local(|m| {
                     let cur = m.get(path).map(|b| local_sha(b));
                     if cur.as_deref() != sha {
                         return Err(GhError::Conflict);
                     }
-                    m.insert(path.to_string(), bytes.to_vec());
-                    Ok(local_sha(bytes))
-                });
-                if res.is_ok() {
-                    persist_local();
+                    Ok(m.insert(path.to_string(), bytes.to_vec()))
+                })?;
+                if persist_local() {
+                    return Ok(local_sha(bytes));
                 }
-                res
+                with_local(|m| match before {
+                    Some(b) => m.insert(path.to_string(), b),
+                    None => m.remove(path),
+                });
+                Err(GhError::Full)
             }
         }
     }
@@ -142,6 +150,7 @@ impl Backend {
         match self {
             Backend::Gh { gh, branch } => gh.commit_changes(branch, changes, expect, message).await,
             Backend::Local => {
+                let snapshot = with_local(|m| m.clone());
                 let res = with_local(|m| {
                     for (p, s) in expect {
                         let ok = match s {
@@ -177,8 +186,9 @@ impl Backend {
                     }
                     Ok(())
                 });
-                if res.is_ok() {
-                    persist_local();
+                if res.is_ok() && !persist_local() {
+                    with_local(|m| *m = snapshot);
+                    return Err(GhError::Full);
                 }
                 res
             }
@@ -196,7 +206,8 @@ impl Backend {
                     m.remove(path);
                     Ok(())
                 });
-                persist_local();
+                // kleiner als vorher: passt wieder
+                let _ = persist_local();
                 res
             }
         }
