@@ -373,6 +373,8 @@ button.e-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 /* Neu-Feld waechst mit dem Text (eine Zeile, langer Text bricht um), ab 6 Zeilen scrollt es */
 .add textarea.add-text { display: block; width: 100%; min-height: 36px; max-height: calc(6 * 22px + 14px); padding: 6px 12px; border-color: var(--border-input);
   border-radius: 10px; background: var(--card2); line-height: 22px; resize: none; overflow-y: auto; field-sizing: content; }
+/* leer: der Platzhalter macht das Feld nicht hoeher (field-sizing misst ihn sonst mit) */
+.add textarea.add-text:placeholder-shown { field-sizing: fixed; height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* „3 Zeilen erkannt“: mehrzeilig eingefuegt, einzeln oder als ein Eintrag */
 .add-lines { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; padding: 6px 8px 6px 12px;
   border-radius: 10px; background: var(--accent-soft); }
@@ -592,6 +594,7 @@ dialog.dlg.pick { max-width: 640px; }
   .e-more, .add-btn { width: 44px; height: 44px; }
   .hbox input { height: 44px; font-size: 16px; }
   .add textarea.add-text { min-height: 44px; max-height: calc(6 * 24px + 22px); padding: 10px 12px; font-size: 16px; line-height: 24px; }
+  .add textarea.add-text:placeholder-shown { height: 46px; }
   .add-lines .btn.small { flex: 1 1 auto; min-height: 44px; }
   .kind-chip { height: 36px; }
   .day-copy { width: 44px; height: 44px; }

@@ -404,9 +404,16 @@ pub fn autosize(el: &web_sys::HtmlTextAreaElement) {
         .flatten()
         .and_then(|cs| cs.get_property_value("field-sizing").ok())
         .is_some_and(|v| v == "content");
+    // Der Browser misst selbst, oder das Feld ist leer (dann gilt die Hoehe aus dem CSS; ein
+    // leeres Neu-Feld hat dort `field-sizing: fixed`, damit der Platzhalter es nicht vergroessert).
+    // Eine frueher gesetzte Hoehe muss weg, sonst ueberstimmt sie `field-sizing: content`.
+    if native || el.value().is_empty() {
+        let _ = web_sys::HtmlElement::style(el).remove_property("height");
+        return;
+    }
     // versteckt (Notizen oder Lernen offen) oder nicht mehr im Dokument: nichts zu
     // messen, das Feld bekaeme sonst die Hoehe 0. Gemessen wird beim Anzeigen (`autosize_all`).
-    if native || el.client_width() == 0 {
+    if el.client_width() == 0 {
         return;
     }
     // `height: auto` laesst die Seite kurz schrumpfen. Steht sie unten, kappt der Browser
