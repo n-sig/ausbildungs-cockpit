@@ -500,6 +500,7 @@ mod tests {
         assert_eq!(paste_plan("Drucker eingerichtet"), Paste::Native);
         assert_eq!(paste_plan("Drucker eingerichtet\nMonitor getauscht"), Paste::Lines);
         assert_eq!(paste_plan("- Drucker eingerichtet\n- Monitor getauscht 1 h\n"), Paste::Lines);
+        assert_eq!(paste_plan("Drucker eingerichtet\n2 h\nMonitor getauscht\n1 h"), Paste::Lines);
         for (t, one) in [
             ("Drucker eingerichtet\n2 h", "Drucker eingerichtet 2 h"),
             ("Drucker eingerichtet\n(1,5 h)", "Drucker eingerichtet (1,5 h)"),

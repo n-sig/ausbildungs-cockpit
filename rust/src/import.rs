@@ -673,19 +673,25 @@ fn entry_line(line: &str) -> (String, Option<f64>) {
 
 /// Mehrzeilig ins Feld „Was hast du gemacht?“ eingefuegt: je Zeile mit Text ein Eintrag (Text,
 /// Stunden, falls die Zeile welche nennt). Aufzaehlungszeichen vorne fallen weg, Leerzeilen auch.
+/// Eine Zeile nur mit Stunden („Drucker eingerichtet“, darunter „2 h“) gehoert zur Zeile davor,
+/// wenn die noch keine Stunden hat.
 pub fn pasted_lines(text: &str) -> Vec<(String, Option<f64>)> {
-    text.lines()
-        .filter_map(|l| {
-            let l = l.trim();
-            let l = strip_bullet(l).unwrap_or(l);
-            if l.is_empty() {
-                return None;
-            }
-            let (t, h) = entry_line(l);
-            let t = crate::week::single_line(&t);
-            (!t.is_empty()).then_some((t, h))
-        })
-        .collect()
+    let mut out: Vec<(String, Option<f64>)> = vec![];
+    for l in text.lines() {
+        let l = l.trim();
+        let l = strip_bullet(l).unwrap_or(l);
+        if l.is_empty() {
+            continue;
+        }
+        let (t, h) = entry_line(l);
+        let t = crate::week::single_line(&t);
+        if !t.is_empty() {
+            out.push((t, h));
+        } else if let (Some(h), Some(last)) = (h, out.last_mut().filter(|(_, lh)| lh.is_none())) {
+            last.1 = Some(h);
+        }
+    }
+    out
 }
 
 fn year_in(s: &str) -> Option<i32> {
@@ -2751,6 +2757,12 @@ Offene Fragen:
         assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(2.0)), ("Monitor getauscht".into(), Some(0.5)), ("Doku".into(), Some(1.5))]);
         // nur Leerraum: nichts
         assert!(pasted_lines(" \n\t\n").is_empty());
+        // Stunden in einer eigenen Zeile unter dem Text: gehoeren zum Eintrag davor
+        let p = pasted_lines("Drucker eingerichtet\n2 h\nMonitor getauscht\n1 h");
+        assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(2.0)), ("Monitor getauscht".into(), Some(1.0))]);
+        // nur, wenn der Eintrag davor noch keine Stunden hat; vor dem ersten Eintrag fallen sie weg
+        let p = pasted_lines("3 h\nDrucker eingerichtet (1 h)\n0,5 h\nMonitor getauscht\n");
+        assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(1.0)), ("Monitor getauscht".into(), None)]);
     }
 
     #[test]
