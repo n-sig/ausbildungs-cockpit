@@ -47,7 +47,7 @@ pub fn WeekView() -> impl IntoView {
     // Ohne field-sizing (Safari, aeltere Firefox) messen die mitwachsenden Felder sonst nur
     // beim Tippen: nach Groessenaenderung (Fenster, Handy drehen) und beim Zurueckkommen aus
     // Notizen oder Lernen (versteckt laesst sich nichts messen) neu messen
-    let remeasure = || request_animation_frame(|| super::widgets::autosize_all("textarea.e-text-in, textarea.topic-text, textarea.add-text"));
+    let remeasure = || request_animation_frame(|| super::widgets::autosize_all("textarea.e-text-in, textarea.topic-text, textarea.add-text, textarea.topic-title"));
     let resize = window_event_listener(leptos::ev::resize, move |_| remeasure());
     on_cleanup(move || resize.remove());
     Effect::new(move |_| {
@@ -1145,9 +1145,31 @@ fn Topic(key: String) -> impl IntoView {
                 <p class="topic-count">{move || format!("{} Zeichen", chars())}</p>
             </div>
             <div class="topic-main">
-                <input class="topic-title" type="text" placeholder="Worum ging es diese Woche vor allem?" aria-label="Titel des Themas"
+                // Titel als mitwachsende Textarea: am Handy bricht ein langer Titel um statt
+                // abgeschnitten zu werden. Er bleibt einzeilig (Enter und Umbrueche werden zu nichts
+                // bzw. Leerzeichen).
+                <textarea class="topic-title" rows="1" placeholder="Worum ging es diese Woche vor allem?" aria-label="Titel des Themas"
+                    enterkeyhint="next"
                     prop:value=move || title.get()
-                    on:input=move |ev| { let v = event_target_value(&ev); ctx.edit_week(&k1, |w| w.topic_title = v); }/>
+                    on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Enter" && !ev.is_composing() {
+                        ev.prevent_default();
+                        if let Some(el) = area.get_untracked() {
+                            let _ = el.focus();
+                        }
+                    }
+                    on:input=move |ev| {
+                        let raw = event_target_value(&ev);
+                        let v = if raw.contains(['\n', '\r']) { raw.replace("\r\n", " ").replace(['\n', '\r'], " ") } else { raw.clone() };
+                        if v != raw {
+                            if let Some(el) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
+                                el.set_value(&v);
+                            }
+                        }
+                        if let Some(el) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()) {
+                            super::widgets::autosize(&el);
+                        }
+                        ctx.edit_week(&k1, |w| w.topic_title = v);
+                    }></textarea>
                 <textarea class="topic-text" rows="9" node_ref=area aria-label="Bericht zum Thema"
                     placeholder="Beschreib in eigenen Worten: Ausgangslage, was du gemacht hast, was du gelernt hast. Stichpunkte reichen."
                     prop:value=move || body.get()

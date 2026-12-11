@@ -1018,7 +1018,7 @@ fn Playground() -> impl IntoView {
                 <span>"Eingaben für input(), eine pro Zeile"</span>
                 <textarea rows="2" prop:value=move || stdin.get() on:input=move |ev| stdin.set(event_target_value(&ev))></textarea>
             </label>
-            <div class="row gap">
+            <div class="row gap wrap">
                 <button class="btn primary" disabled=move || running.get() on:click=move |_| run()>
                     {move || if running.get() {
                         view! { "Läuft …" }.into_any()
