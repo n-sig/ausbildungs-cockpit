@@ -911,8 +911,10 @@ fn NoteDetail(
                     let nv = String::from_utf16_lossy(&out);
                     t.set_value(&nv);
                     let _ = draft.try_set(nv);
+                    ctx.toast("success", "Screenshot hochgeladen und eingefügt.");
+                } else {
+                    ctx.toast("warn", "Screenshot hochgeladen (Notizen → Bilder), aber nicht eingefügt: Die Notiz ist nicht mehr zum Bearbeiten offen.");
                 }
-                ctx.toast("success", "Screenshot hochgeladen und eingefügt.");
             }
         });
     };
