@@ -255,7 +255,6 @@ pub fn copy_text(text: &str) {
     let _ = clip.write_text(text);
 }
 
-/// Kopieren mit Rueckmeldung: false, wenn der Browser es ablehnt (keine Berechtigung, kein Fokus)
 /// Warten, ohne den Browser anzuhalten
 pub async fn sleep(ms: i32) {
     let p = js_sys::Promise::new(&mut |res, _| {
@@ -266,6 +265,7 @@ pub async fn sleep(ms: i32) {
     let _ = wasm_bindgen_futures::JsFuture::from(p).await;
 }
 
+/// Kopieren mit Rueckmeldung: false, wenn der Browser es ablehnt (keine Berechtigung, kein Fokus)
 pub async fn copy_text_checked(text: &str) -> bool {
     let clip = window().navigator().clipboard();
     wasm_bindgen_futures::JsFuture::from(clip.write_text(text)).await.is_ok()

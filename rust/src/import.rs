@@ -2786,7 +2786,9 @@ Offene Fragen:
         let pf = copilot_prompt(&PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known, filled: [true, false, true, false, false] });
         assert!(pf.contains("Schon eingetragen, bitte weglassen: Montag, Mittwoch."), "{}", pf);
         assert!(!pf.contains("Montag 30.11.2026 |") && !pf.contains("Mittwoch 02.12.2026 |"), "{}", pf);
-        // kurz genug fuer das Eingabefeld von Copilot
+        // Obergrenze gegen ungewolltes Wachsen (2.0.4: unter 3500, jetzt rund 5800 Zeichen). Ob das
+        // Eingabefeld von Copilot so viel annimmt, haengt vom Zugang ab (berichtet werden 2000 bis
+        // 18000 Zeichen) und ist hier nicht pruefbar: vor dem Release einmal im echten Copilot testen.
         assert!(pr.chars().count() < 6000, "{} Zeichen", pr.chars().count());
         // der Prompt selbst ist keine Rueckfrage (sonst schnitte relevant() falsch ab)
         assert!(!asks_back(&pr));
