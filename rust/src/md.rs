@@ -238,6 +238,14 @@ pub fn md_dest(path: &str) -> String {
             '%' => o.push_str("%25"),
             '#' => o.push_str("%23"),
             '?' => o.push_str("%3F"),
+            // anderer Leerraum (geschuetztes Leerzeichen …) und Steuerzeichen: kodiert, damit
+            // jedes Programm den Link bis zum Ende liest
+            c if c.is_whitespace() || c.is_control() => {
+                let mut b = [0u8; 4];
+                for x in c.encode_utf8(&mut b).bytes() {
+                    o.push_str(&format!("%{:02X}", x));
+                }
+            }
             _ => o.push(c),
         }
     }

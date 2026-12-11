@@ -7,8 +7,8 @@
 //! sie; auf GitHub sind die Links klickbar.
 //!
 //! `split` holt die Zeilen ueberall aus dem Text, auch wenn ein aelteres Geraet darunter
-//! weitergeschrieben oder `merge` zwei Fassungen aneinandergehaengt hat, und fasst Zeilen auf
-//! dieselbe Datei zusammen. `join` schreibt sie als Gruppe ans Ende, nach einer Leerzeile. Fuer
+//! weitergeschrieben oder `merge` zwei Fassungen aneinandergehaengt hat, und fasst gleiche Zeilen
+//! (gleicher Titel, dasselbe Ziel) zusammen. `join` schreibt sie als Gruppe ans Ende, nach einer Leerzeile. Fuer
 //! jeden Fliesstext gilt `split(join(b, a)) == (b, a)`: Das Textfeld zeigt nur den Fliesstext,
 //! und beim Tippen springt der Cursor nicht.
 //!
@@ -60,7 +60,7 @@ impl Att {
         if !t.is_empty() {
             return t.to_string();
         }
-        if self.is_web() {
+        if self.is_link() {
             self.dest().to_string()
         } else {
             self.file_name()
@@ -72,14 +72,21 @@ impl Att {
         link_dest(&self.target).map(|(d, _)| d).unwrap_or("")
     }
 
-    /// Webadresse (oder ein anderes Schema) statt einer Datei im Repository
-    pub fn is_web(&self) -> bool {
+    /// Link statt einer Datei im Repository: Webadresse, mailto: oder ein anderes Schema
+    pub fn is_link(&self) -> bool {
         external(self.dest())
+    }
+
+    /// Webadresse oder mailto: – nur solche Links oeffnet das Cockpit (wie in den Notizen).
+    /// Andere Schemata (javascript:, search-ms:, file:, //host …) bleiben gesperrt.
+    pub fn is_web(&self) -> bool {
+        let l = self.dest().trim().to_lowercase();
+        l.starts_with("http://") || l.starts_with("https://") || l.starts_with("mailto:")
     }
 
     /// Pfad im Repository, aufgeloest gegen den Ordner der Wochendatei
     pub fn path(&self, week_path: &str) -> Option<String> {
-        if self.is_web() {
+        if self.is_link() {
             None
         } else {
             resolve(dir_of(week_path), self.dest())
@@ -102,7 +109,7 @@ impl Att {
     }
 
     pub fn kind(&self) -> Kind {
-        if self.is_web() {
+        if self.is_link() {
             Kind::Other
         } else {
             kind_of(&self.file_name())
@@ -111,7 +118,7 @@ impl Att {
 
     /// Art fuer Ausdruck, Kopie und Kachel: „Bild“, „PDF“, „Notiz“, „Audio“, „Link“, sonst die Endung
     pub fn kind_label(&self) -> String {
-        if self.is_web() {
+        if self.is_link() {
             return "Link".into();
         }
         let ext = self.ext();
@@ -125,14 +132,20 @@ impl Att {
         }
     }
 
-    /// Vergleichsschluessel: dieselbe Datei, egal wie der Weg geschrieben ist (%20, <…>, ./,
-    /// Gross-/Kleinschreibung). Alle Anlagen eines Themas haben denselben Ausgangsordner.
-    fn key(&self) -> String {
-        let d = self.dest();
-        if self.is_web() {
-            return d.trim().to_string();
+    /// Vergleichsschluessel: gleicher Titel und dasselbe Ziel, egal wie der Weg geschrieben ist
+    /// (%20, <…>, ./). Gross-/Kleinschreibung, ?… und #… zaehlen mit: Foto.JPG und foto.jpg
+    /// sind auf GitHub zwei Dateien, plan.pdf#page=2 ist eine andere Stelle als #page=1. Nur
+    /// Zeilen mit gleichem Schluessel werden zusammengefasst, sonst ginge beim Speichern eine
+    /// verloren. Alle Anlagen eines Themas haben denselben Ausgangsordner.
+    fn key(&self) -> (String, String) {
+        let title = unescape(&self.label).trim().to_string();
+        let d = self.dest().trim();
+        if self.is_link() {
+            return (title, d.to_string());
         }
-        resolve(DEEP, d).unwrap_or_else(|| d.to_string()).to_lowercase()
+        let cut = d.find(['?', '#']).unwrap_or(d.len());
+        let (core, tail) = d.split_at(cut);
+        (title, format!("{}{}", resolve(DEEP, core).unwrap_or_else(|| core.to_string()), tail))
     }
 }
 
@@ -223,7 +236,9 @@ fn link_dest(after: &str) -> Option<(&str, usize)> {
             '(' => depth += 1,
             ')' if depth == 0 => return Some((&after[..i], i)),
             ')' => depth -= 1,
-            c if c.is_whitespace() => return Some((&after[..i], i)),
+            // wie CommonMark und GitHub: nur Leerzeichen und Steuerzeichen beenden das Ziel,
+            // ein geschuetztes Leerzeichen (U+00A0) im Dateinamen nicht
+            c if c == ' ' || c.is_ascii_control() => return Some((&after[..i], i)),
             _ => {}
         }
     }
@@ -283,8 +298,8 @@ pub fn parse_line(line: &str) -> Option<Att> {
     Some(Att { label: label.to_string(), target: r[..cp].trim().to_string() })
 }
 
-/// Text des Themas in (Fliesstext, Anlagen) teilen. Anlagen auf dieselbe Datei zaehlen einmal
-/// (die erste gewinnt). Eine Leerzeile, die eine herausgenommene Anlage vom Text getrennt hat,
+/// Text des Themas in (Fliesstext, Anlagen) teilen. Gleiche Anlagen (gleicher Titel, dasselbe
+/// Ziel) zaehlen einmal (die erste gewinnt). Eine Leerzeile, die eine herausgenommene Anlage vom Text getrennt hat,
 /// faellt mit weg.
 pub fn split(text: &str) -> (String, Vec<Att>) {
     let lines: Vec<&str> = text.split('\n').collect();
@@ -383,7 +398,7 @@ pub fn added(older: &str, newer: &str) -> Vec<Att> {
     atts(newer).into_iter().filter(|a| !old.iter().any(|o| o.key() == a.key())).collect()
 }
 
-/// Anlagen anhaengen (schon vorhandene Dateien zaehlen nicht doppelt)
+/// Anlagen anhaengen (schon vorhandene zaehlen nicht doppelt)
 pub fn add(text: &str, new: Vec<Att>) -> String {
     let (b, a) = split(text);
     join(&b, &union(a, new))
@@ -612,7 +627,7 @@ pub fn print_list(atts: &[Att]) -> String {
         .enumerate()
         .map(|(i, a)| {
             let what = match a.kind() {
-                _ if a.is_web() => "Link".to_string(),
+                _ if a.is_link() => "Link".to_string(),
                 Kind::Image => "Bild".to_string(),
                 _ => format!("{}, liegt digital vor", a.kind_label()),
             };
@@ -762,9 +777,9 @@ mod tests {
         // Rueckfall ueber den Klartext (parse_text) liest keine Leerzeilen
         let t = format!("Text\nZweite Zeile\n{}\n{}", a.line(), b.line());
         assert_eq!(split(&t), ("Text\nZweite Zeile".to_string(), vec![a.clone(), b.clone()]));
-        // zwei Gruppen (zwei Fassungen aneinandergehaengt), dieselbe Datei anders geschrieben
+        // zwei Gruppen (zwei Fassungen aneinandergehaengt): dieselbe Anlage, anders geschrieben, zaehlt einmal
         let t = format!(
-            "A\n\n{}\n\nB\n\n- anlage: [Netzplan alt](<../../04_Assets_Screenshots/Netz.png>)\n* Anlage: [P](../../03_Betrieb_Notizen/./protokoll.pdf)\n",
+            "A\n\n{}\n\nB\n\n- anlage: [Netzplan](<../../04_Assets_Screenshots/./netz.png>)\n* Anlage: [P](../../03_Betrieb_Notizen/./protokoll.pdf)\n",
             a.line()
         );
         let (body, atts) = split(&t);
@@ -773,6 +788,67 @@ mod tests {
         // dieselbe Datei als Weblink ist etwas anderes
         let w = parse_line("- Anlage: [Netz](https://example.org/04_Assets_Screenshots/netz.png)").unwrap();
         assert_eq!(union(vec![a.clone()], vec![w.clone(), a.clone()]), vec![a.clone(), w]);
+    }
+
+    #[test]
+    fn verschiedene_ziele_bleiben_getrennt() {
+        // andere Stelle derselben PDF: zwei Anlagen, beide ueberleben das Tippen im Text
+        let t = "Text\n\n- Anlage: [Seite 1](../../03_Betrieb_Notizen/plan.pdf#page=1)\n- Anlage: [Seite 2](../../03_Betrieb_Notizen/plan.pdf#page=2)";
+        assert_eq!(atts(t).len(), 2);
+        let n = set_body(t, "Text neu");
+        assert_eq!(n, t.replacen("Text", "Text neu", 1));
+        // Gross-/Kleinschreibung: auf GitHub zwei Dateien
+        let up = att("Foto", "04_Assets_Screenshots/Foto.JPG");
+        let low = att("Foto", "04_Assets_Screenshots/foto.jpg");
+        let t = add(&add("Text", vec![up.clone()]), vec![low.clone()]);
+        assert_eq!(atts(&t), vec![up.clone(), low.clone()]);
+        assert_eq!(atts(&set_body(&t, "Neu")), vec![up, low]);
+        // dieselbe Datei mit anderem Titel geht nicht verloren
+        let a = att("Netzplan", "04_Assets_Screenshots/netz.png");
+        let b = att("Netzplan alt", "04_Assets_Screenshots/netz.png");
+        assert_eq!(atts(&join("x", &[a.clone(), b.clone()])), vec![a.clone(), b.clone()]);
+        assert_eq!(atts(&merge_text(&join("x", &[a.clone()]), &join("x", &[b.clone()]))), vec![a.clone(), b]);
+        // fuer „angehängt“ und Warnungen zaehlt die Datei, egal wie geschrieben
+        assert!(has(t.as_str(), "04_Assets_Screenshots/foto.jpg", WEEK));
+        assert!(has("- Anlage: [S](../../03_Betrieb_Notizen/plan.pdf#page=2)", "03_Betrieb_Notizen/plan.pdf", WEEK));
+    }
+
+    #[test]
+    fn geschuetztes_leerzeichen_im_namen() {
+        let p = "03_Betrieb_Notizen/Mein\u{a0}Plan.pdf";
+        let a = att("Plan", p);
+        assert_eq!(a.line(), "- Anlage: [Plan](../../03_Betrieb_Notizen/Mein%C2%A0Plan.pdf)");
+        let back = parse_line(&a.line()).unwrap();
+        assert_eq!(back.path(WEEK).as_deref(), Some(p));
+        assert!(has(&a.line(), p, WEEK));
+        // von Hand (oder auf GitHub) ohne Kodierung geschrieben
+        let raw = parse_line("- Anlage: [Plan](../../03_Betrieb_Notizen/Mein\u{a0}Plan.pdf)").unwrap();
+        assert_eq!(raw.path(WEEK).as_deref(), Some(p));
+        assert!(has("- Anlage: [Plan](../../03_Betrieb_Notizen/Mein\u{a0}Plan.pdf)", p, WEEK));
+        // ein normales Leerzeichen beendet das Ziel weiter (dahinter darf ein Titel stehen)
+        assert_eq!(parse_line("- Anlage: [P](../../x/a.pdf \"Titel\")").unwrap().dest(), "../../x/a.pdf");
+    }
+
+    #[test]
+    fn nur_webadressen_sind_links_zum_oeffnen() {
+        for l in [
+            "- Anlage: [P](search-ms:query=x)",
+            "- Anlage: [P](javascript:alert(1))",
+            "- Anlage: [P](file:///C:/Windows/x.exe)",
+            "- Anlage: [P](data:text/html,x)",
+            "- Anlage: [P](//evil.example/x)",
+            "- Anlage: [P](ms-word:ofe|u|https://x/y.docx)",
+            "- Anlage: [P](C:/Temp/x.pdf)",
+        ] {
+            let a = parse_line(l).unwrap();
+            assert!(a.is_link() && !a.is_web(), "{}", l);
+            assert_eq!((a.path(WEEK), a.kind_label().as_str()), (None, "Link"), "{}", l);
+        }
+        for l in ["- Anlage: [P](https://example.org/x)", "- Anlage: [P](HTTP://example.org)", "- Anlage: [P](mailto:a@example.org)"] {
+            let a = parse_line(l).unwrap();
+            assert!(a.is_link() && a.is_web(), "{}", l);
+        }
+        assert!(!att("P", "03_Betrieb_Notizen/a:b.pdf").is_link(), "Doppelpunkt im Dateinamen hinter einem Ordner");
     }
 
     #[test]

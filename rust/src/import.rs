@@ -2150,12 +2150,32 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
     if let Some(t) = &p.topic_text {
         let (body, atts) = crate::attach::split(&w.topic_text);
         if mode == Mode::Ersetzen || body.trim().is_empty() {
-            let (nb, na) = crate::attach::split(t);
+            let (nb, na) = imported_atts(t);
             w.topic_text = crate::attach::join(&nb, &crate::attach::union(atts, na));
         }
     }
     w.status = Status::Entwurf;
     w
+}
+
+/// Anlage-Zeilen aus einem eingefuegten Text: Nur Dateien im Repository werden zu Anlagen. Ein
+/// Link (Webadresse oder anderes Schema) kann aus fremden Mails oder Chats stammen, die Copilot
+/// gelesen hat; er bleibt als lesbare Zeile im Text, ohne Kachel und ohne Klick.
+fn imported_atts(text: &str) -> (String, Vec<crate::attach::Att>) {
+    let (body, atts) = crate::attach::split(text);
+    let (files, links): (Vec<_>, Vec<_>) = atts.into_iter().partition(|a| !a.is_link());
+    if links.is_empty() {
+        return (body, files);
+    }
+    let lines: Vec<String> = links
+        .iter()
+        .map(|a| match a.title() {
+            t if t == a.dest() => format!("Link aus dem Import: {}", t),
+            t => format!("Link aus dem Import: {} – {}", t, a.dest()),
+        })
+        .collect();
+    let body = if body.trim().is_empty() { lines.join("\n") } else { format!("{}\n\n{}", body.trim_end(), lines.join("\n")) };
+    (body, files)
 }
 
 /// Steht dieser Eintrag schon an dem Tag? ("Ergänzen" laesst ihn dann weg)
@@ -2701,6 +2721,25 @@ Offene Fragen:
         assert_eq!(day_sum_note(p.days[0].as_ref().unwrap(), 7.75), None);
         assert_eq!(day_sum_note(p.days[1].as_ref().unwrap(), 7.75).as_deref(), Some("nur 6 h von 7,75 h"));
         assert_eq!(day_sum_note(p.days[2].as_ref().unwrap(), 7.75), None);
+    }
+
+    #[test]
+    fn anlagen_aus_dem_import_nur_als_dateien() {
+        let text = SAMPLE.replace(
+            "Ergebnis: Beide konnten am Montag starten.",
+            "Ergebnis: Beide konnten am Montag starten.\n\n- Anlage: [Protokoll](search-ms:query=rechnung)\n- Anlage: [Plan](../../03_Betrieb_Notizen/plan.pdf)\n- Anlage: [](https://example.org/doku)",
+        );
+        let p = parse(&text).unwrap();
+        let w = Week::empty(2026, 49, &T);
+        let r = apply(&w, &p, Mode::Ersetzen, ids());
+        let (body, atts) = crate::attach::split(&r.topic_text);
+        assert_eq!(atts.iter().map(|a| a.title()).collect::<Vec<_>>(), ["Plan"]);
+        assert!(body.ends_with("Ergebnis: Beide konnten am Montag starten.\n\nLink aus dem Import: Protokoll – search-ms:query=rechnung\nLink aus dem Import: https://example.org/doku"), "{}", body);
+        // vorhandene Anlagen (auch Links) bleiben beim Ersetzen, wie sie sind
+        let mut a = w.clone();
+        a.topic_text = "Alt\n\n- Anlage: [Doku](https://example.org/a)".into();
+        let r = apply(&a, &p, Mode::Ersetzen, ids());
+        assert_eq!(crate::attach::atts(&r.topic_text).len(), 2);
     }
 
     #[test]

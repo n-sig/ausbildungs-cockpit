@@ -394,7 +394,10 @@ fn AttTile(att: Att, wpath: Memo<String>, remove: Callback<Att>, renew: Callback
         ctx.files.with(|f| f.iter().find(|e| e.path == p).or_else(|| f.iter().find(|e| e.path.eq_ignore_ascii_case(p))).cloned())
     });
     let web = att.is_web();
-    let missing = Memo::new(move |_| !web && ctx.files_loaded.get() && entry.with(Option::is_none));
+    // Link mit fremdem Schema (javascript:, search-ms:, file:, //host …): nie oeffnen, wie in den Notizen
+    let blocked = att.is_link() && !web;
+    let link = att.is_link();
+    let missing = Memo::new(move |_| !link && ctx.files_loaded.get() && entry.with(Option::is_none));
     let kind = att.kind();
     let thumb = RwSignal::new(Load::Idle);
     if kind == Kind::Image {
@@ -407,6 +410,7 @@ fn AttTile(att: Att, wpath: Memo<String>, remove: Callback<Att>, renew: Callback
         });
     }
     let icon = match kind {
+        _ if blocked => "alert-triangle",
         _ if web => "external-link",
         Kind::Image => "image",
         Kind::Text => "file-text",
@@ -414,12 +418,15 @@ fn AttTile(att: Att, wpath: Memo<String>, remove: Callback<Att>, renew: Callback
     };
     let a = StoredValue::new(att.clone());
     let title = StoredValue::new(att.title());
-    let type_label = StoredValue::new(if web { "Link".to_string() } else { att.kind_label() });
+    let type_label = StoredValue::new(if link { "Link".to_string() } else { att.kind_label() });
     let where_ = StoredValue::new(path.clone().unwrap_or_else(|| att.dest().to_string()));
     let open = move |_| {
         if web {
-            let d = a.with_value(|a| a.dest().to_string());
-            let _ = crate::util::window().open_with_url_and_target_and_features(&d, "_blank", "noopener");
+            // dieselbe Pruefung wie bei Links in Notizen: nur http(s) und mailto:
+            let dir = wpath.with_untracked(|p| p.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default());
+            if let crate::md::LinkTarget::Web(u) = crate::md::link_target(&dir, &a.with_value(|a| a.dest().to_string())) {
+                let _ = crate::util::window().open_with_url_and_target_and_features(&u, "_blank", "noopener");
+            }
         } else if let Some(e) = entry.get_untracked() {
             open_in_notes(ctx, e.path);
         }
@@ -443,6 +450,8 @@ fn AttTile(att: Att, wpath: Memo<String>, remove: Callback<Att>, renew: Callback
     let meta = move || {
         if missing.get() {
             "Datei fehlt".to_string()
+        } else if blocked {
+            "Gesperrter Link".to_string()
         } else if web {
             let d = a.with_value(|a| a.dest().to_string());
             d.split("://").nth(1).unwrap_or(&d).split('/').next().unwrap_or("").to_string()
@@ -451,8 +460,21 @@ fn AttTile(att: Att, wpath: Memo<String>, remove: Callback<Att>, renew: Callback
         }
     };
     view! {
-        <li class="att-tile" class:missing=move || missing.get()>
-            {move || if missing.get() {
+        <li class="att-tile" class:missing=move || missing.get() class:blocked=blocked>
+            {move || if blocked {
+                view! {
+                    <div class="att-open" title=format!("Das Cockpit öffnet diesen Link nicht: {}", where_.get_value())>
+                        {preview}
+                        <span class="att-name">{title.get_value()}</span>
+                        <span class="att-meta">{meta}</span>
+                    </div>
+                    <button type="button" class="att-x" aria-label=format!("Anlage „{}“ entfernen", title.get_value()) title="Entfernen"
+                        on:click=move |_| remove.run(a.get_value())>
+                        <Icon name="x"/>
+                    </button>
+                }
+                .into_any()
+            } else if missing.get() {
                 view! {
                     <div class="att-open" title=format!("Nicht mehr in den Notizen: {}", where_.get_value())>
                         {preview}

@@ -459,8 +459,8 @@ button.att-open:hover .att-prev { border-color: var(--accent); }
 @media (pointer: coarse) { .att-x::after { content: ""; position: absolute; inset: -8px; } }
 .att-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .att-acts .btn.small { padding: 3px 8px; }
-.att-tile.missing .att-prev { border: 1px dashed var(--bad); background: var(--bad-soft); color: var(--bad); }
-.att-tile.missing .att-meta, .att-tile.failed .att-meta { color: var(--bad); white-space: normal; }
+.att-tile.missing .att-prev, .att-tile.blocked .att-prev { border: 1px dashed var(--bad); background: var(--bad-soft); color: var(--bad); }
+.att-tile.missing .att-meta, .att-tile.failed .att-meta, .att-tile.blocked .att-meta { color: var(--bad); white-space: normal; }
 .att-tile.up .att-prev img { opacity: .55; }
 .att-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; overflow: hidden; background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .att-bar i { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: var(--accent); animation: att-slide 1.1s ease-in-out infinite; }
