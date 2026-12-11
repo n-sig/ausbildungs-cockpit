@@ -367,9 +367,15 @@ pub fn edit_entry(e: &mut Entry, orig_text: &str, orig_hours: f64, text: String,
     if text != orig_text {
         e.text = text;
     }
-    if let Some(h) = hours.filter(|h| (h - orig_hours).abs() > 1e-9) {
+    if let Some(h) = hours.filter(|h| hours_changed(*h, orig_hours)) {
         e.hours = h;
     }
+}
+
+/// Stunden im Feld gelten erst als geaendert, wenn sie anders angezeigt werden: „1:20“ steht
+/// als 1,3333 h im Eintrag, das Feld zeigt „1,33“ und liest 1,33 zurueck.
+pub fn hours_changed(h: f64, orig: f64) -> bool {
+    crate::util::fmt_h(h) != crate::util::fmt_h(orig)
 }
 
 /// Eintrag am Tag um eine Stelle nach oben (-1) oder unten (+1)
@@ -1415,6 +1421,25 @@ Zeile zwei".into();
         let mut x = e("Drucker", 1.0);
         edit_entry(&mut x, "Drucker", 1.0, "Drucker neu".into(), None);
         assert_eq!(x, e("Drucker neu", 1.0));
+        // „1:20“ eingetragen: Das Feld zeigt „1,33“ und liest 1,33 zurueck. Unberuehrt gilt das
+        // nicht als geaendert, die 2 h vom PC bleiben
+        use crate::util::{fmt_h, parse_hours};
+        let field = |h: f64| parse_hours(&fmt_h(h));
+        let h120 = parse_hours("1:20").unwrap();
+        let mut x = e("Drucker", 2.0);
+        edit_entry(&mut x, "Drucker", h120, "Drucker eingerichtet".into(), field(h120));
+        assert_eq!(x, e("Drucker eingerichtet", 2.0));
+        // gar nichts geaendert: Der Eintrag behaelt die genauen 1:20, kein Runden auf 1,33
+        let mut x = e("Drucker", h120);
+        edit_entry(&mut x, "Drucker", h120, "Drucker".into(), field(h120));
+        assert_eq!(x, e("Drucker", h120));
+        for s in ["1:20", "1:10", "0:20", "20m", "40m", "1:05", "1,5", "7,75"] {
+            let h = parse_hours(s).unwrap();
+            assert!(!hours_changed(field(h).unwrap(), h), "{s}");
+        }
+        // eine echte Aenderung zaehlt weiter
+        assert!(hours_changed(1.5, h120));
+        assert!(hours_changed(1.34, h120));
     }
 
     #[test]

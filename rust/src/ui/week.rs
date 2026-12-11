@@ -890,7 +890,7 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
             }
             let h = parse_hours(&hours.get_untracked());
             let to = to_day.get_untracked();
-            let changed = t != orig_text || h.is_some_and(|h| (h - orig_hours).abs() > 1e-9) || to != idx;
+            let changed = t != orig_text || h.is_some_and(|h| hours_changed(h, orig_hours)) || to != idx;
             if !changed {
                 cancel(refocus);
                 return;
