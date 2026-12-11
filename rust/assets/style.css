@@ -585,9 +585,11 @@ dialog.dlg.pick { max-width: 640px; }
   .dayrow.today { box-shadow: inset 3px 0 0 var(--accent), var(--shadow); }
   .entry, .add { grid-template-columns: minmax(0, 1fr) 64px 44px; }
   .entry { min-height: 48px; }
-  button.e-text, .e-hours { padding-top: 12px; padding-bottom: 12px; }
+  /* Eintrag in 16/24 wie das Bearbeiten-Feld (16 px gegen den Zoom von iOS): beim Antippen
+     steht der Text an derselben Stelle, nichts springt oder bricht anders um */
+  button.e-text, .e-hours { padding-top: 12px; padding-bottom: 12px; font-size: 16px; line-height: 24px; }
   .e-card { grid-template-columns: minmax(0, 1fr) 64px 44px; }
-  .e-card textarea.e-text-in { padding: 10px 0; font-size: 16px; line-height: 24px; min-height: 44px; }
+  .e-card textarea.e-text-in { padding: 12px 0; font-size: 16px; line-height: 24px; min-height: 48px; max-height: calc(10 * 24px + 24px); }
   .e-acts .btn, .e-card select.e-day { min-height: 44px; }
   .e-del { width: 44px; height: 44px; }
   /* Handy: Tag und Papierkorb in einer Zeile, darunter Abbrechen und Fertig je halb */
