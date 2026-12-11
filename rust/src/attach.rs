@@ -1296,6 +1296,25 @@ mod tests {
             let merged = merge_text(&renamed, &rewrite_renamed(&stale, WEEK, &renames, |_| None));
             assert_eq!(atts(&merged), vec![att(title_new, &new), att(&title, &old)]);
         }
+        // nur die Schreibweise geaendert (foto.jpg → Foto.jpg): Laut Liste gibt es nur die neue
+        // Datei, „foto.jpg“ genau so geschrieben nicht mehr. Der alte Link wird umgestellt, sonst
+        // stuenden zwei Kacheln derselben Datei da und auf GitHub ein toter Link.
+        for (old, new) in [
+            ("04_Assets_Screenshots/2026-12-11_foto.jpg", "04_Assets_Screenshots/2026-12-11_Foto.jpg"),
+            ("03_Betrieb_Notizen/2026-12-11_netzplan.md", "03_Betrieb_Notizen/2026-12-11_Netzplan.md"),
+        ] {
+            let stale = format!("{}\nNachtrag", join("Text", &[att("Foto vom 11.12.2026", old)]));
+            let renamed = rewrite(&join("Text", &[att("Foto vom 11.12.2026", old)]), WEEK, old, new).unwrap();
+            let renames = vec![(old.to_string(), new.to_string())];
+            let files = [new];
+            let exact = |p: &str| Some(files.contains(&p));
+            let merged = merge_text(&renamed, &rewrite_renamed(&stale, WEEK, &renames, exact));
+            assert_eq!(atts(&merged), atts(&renamed), "{}", merged);
+            assert!(body(&merged).contains("Nachtrag"));
+            // klein verglichen fand sich die umbenannte Datei selbst, der alte Link blieb stehen
+            let lower = |p: &str| Some(files.iter().any(|f| f.to_lowercase() == p.to_lowercase()));
+            assert_eq!(atts(&merge_text(&renamed, &rewrite_renamed(&stale, WEEK, &renames, lower))).len(), 2);
+        }
     }
 
     #[test]

@@ -714,13 +714,15 @@ impl Ctx {
     /// anderes Geraet kann unter dem frei gewordenen Namen eine neue Datei angelegt haben, dann
     /// meint sein Link diese Datei. Ohne frische Liste bleibt der Stand, wie er ist: Ein alter
     /// Link zeigt dann als „Fehlt“ (sichtbar, behebbar) statt einen neuen still umzubiegen.
+    /// `alt` genau so geschrieben: Nach „foto.jpg“ → „Foto.jpg“ gibt es „foto.jpg“ nicht mehr
+    /// (auf GitHub zwei Dateien), klein verglichen fände sich die umbenannte Datei selbst.
     async fn renamed(&self, be: &Backend, mut w: Week, path: &str, listed: &mut Option<bool>) -> Week {
         let renames = self.renames.get_value();
         if !renames.iter().any(|(old, _)| crate::attach::has(&w.topic_text, old, path)) {
             return w;
         }
         let fresh = self.fresh_list(be, listed).await;
-        w.topic_text = crate::attach::rewrite_renamed(&w.topic_text, path, &renames, |p| fresh.then(|| self.path_exists(p)));
+        w.topic_text = crate::attach::rewrite_renamed(&w.topic_text, path, &renames, |p| fresh.then(|| self.file(p).is_some()));
         w
     }
 
