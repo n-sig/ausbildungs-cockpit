@@ -56,7 +56,8 @@ pub fn WeekView() -> impl IntoView {
         }
     });
 
-    // ← und → wechseln die Woche, solange kein Feld, Menue oder Fenster die Tasten braucht.
+    // ← und → wechseln die Woche, solange kein Feld, Menue oder Fenster die Tasten braucht und
+    // keine Bearbeiten-Karte den Fokus hat (auch nicht auf ihren Knoepfen).
     // (Kein Alt+←: das ist im Edge-App-Fenster „Zurueck“.)
     let keys = window_event_listener(leptos::ev::keydown, move |ev| {
         if ev.default_prevented() || ev.alt_key() || ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.is_composing() {
@@ -76,7 +77,7 @@ pub fn WeekView() -> impl IntoView {
         let busy = ev
             .target()
             .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-            .and_then(|e| e.closest(".strip-cells, [role=menu], [role=listbox], [role=dialog], dialog").ok().flatten())
+            .and_then(|e| e.closest(".strip-cells, .e-card, [role=menu], [role=listbox], [role=dialog], dialog").ok().flatten())
             .is_some();
         if busy {
             return;
@@ -975,20 +976,40 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
         }
     };
     // Fokus verlaesst die Karte: speichern, wenn sich etwas geaendert hat (leer: alter Stand)
-    let on_focusout = {
+    let leave = {
         let save = save.clone();
         let cancel = cancel.clone();
+        move || {
+            if empty.try_get_untracked().unwrap_or(true) {
+                cancel(false);
+            } else {
+                save(false);
+            }
+        }
+    };
+    let on_focusout = {
+        let leave = leave.clone();
         move |ev: web_sys::FocusEvent| {
             // try_: verschwindet die Zeile samt Karte (andere Woche), ist `card` schon entsorgt
             let inside = move |n: Option<web_sys::Node>| n.zip(card.try_get_untracked().flatten()).map(|(n, c)| c.contains(Some(&n))).unwrap_or(false);
-            if inside(ev.related_target().and_then(|t| t.dyn_into::<web_sys::Node>().ok())) {
+            let to = ev.related_target().and_then(|t| t.dyn_into::<web_sys::Node>().ok());
+            if inside(to.clone()) {
                 return;
             }
-            let (save, cancel) = (save.clone(), cancel.clone());
-            // erst schauen, wo der Fokus landet: anderes Fenster (Alt+Tab) laesst die Karte offen
+            // Fokus geht auf etwas anderes auf der Seite: sofort speichern. Ein Tipp auf „›“,
+            // „Heute“ oder die Jahresleiste wechselt die Woche noch vor jedem Timer.
+            if to.is_some() {
+                if editing.try_get_untracked().unwrap_or(false) {
+                    leave();
+                }
+                return;
+            }
+            let leave = leave.clone();
+            // ohne Ziel erst schauen, wo der Fokus landet: anderes Fenster (Alt+Tab) laesst die Karte offen
             set_timeout(
                 move || {
-                    // Zeile inzwischen neu gezeichnet (gespeichert): nichts mehr zu tun
+                    // Zeile inzwischen neu gezeichnet (gespeichert) oder entsorgt (dann hat
+                    // on_cleanup unten gespeichert): nichts mehr zu tun
                     if !editing.try_get_untracked().unwrap_or(false) {
                         return;
                     }
@@ -996,16 +1017,29 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
                     if !doc.has_focus().unwrap_or(true) || inside(doc.active_element().map(Into::into)) {
                         return;
                     }
-                    if empty.try_get_untracked().unwrap_or(true) {
-                        cancel(false);
-                    } else {
-                        save(false);
-                    }
+                    leave();
                 },
                 std::time::Duration::ZERO,
             );
         }
     };
+    // Zeile verschwindet bei offener Karte (Wochenwechsel, bevor das Verlassen gespeichert hat,
+    // z. B. Safari: Knoepfe nehmen dort keinen Fokus): Aenderung trotzdem uebernehmen. Die Signale
+    // leben hier noch, Cleanups laufen vor dem Entsorgen.
+    {
+        let (k, id) = (key.clone(), id.clone());
+        let leave = leave.clone();
+        on_cleanup(move || {
+            if !editing.try_get_untracked().unwrap_or(false) {
+                return;
+            }
+            // Papierkorb in der Karte: der Eintrag ist schon weg
+            let alive = ctx.weeks.with_untracked(|m| m.get(&k).is_some_and(|s| s.week.days.iter().any(|d| d.entries.iter().any(|e| e.id == id))));
+            if alive {
+                leave();
+            }
+        });
+    }
 
     let kd = key.clone();
     let idd = id.clone();
