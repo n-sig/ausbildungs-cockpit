@@ -12,6 +12,7 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 **Berichtsheft**
 - Pro Tag Einträge mit Stunden, dazu Betrieb, Schule, Urlaub, Feiertag oder Krank. Der Balken oben zeigt, wie viele Stunden die Woche hat und welche Tage noch offen sind.
 - Beim Tippen schlägt das Cockpit vor, was du schon mal eingetragen hast, samt Stunden vom letzten Mal.
+- Fügst du mehrere Zeilen auf einmal ein, fragt das Cockpit, ob daraus einzelne Einträge werden oder ein Eintrag. Stunden in der Zeile („2 h | Drucker eingerichtet“) gelten, sonst die aus dem Stundenfeld. Stunden, die sich nicht lesen lassen, markiert das Cockpit, statt still 1 h einzutragen.
 - Ein Klick auf einen Eintrag (oder **Enter**, **F2**) öffnet ihn zum Bearbeiten. Über **…** verschiebst du ihn auf einen anderen Tag oder löschst ihn; **Rückgängig** (auch **Strg + Z**) holt ihn zurück.
 - „Thema der Woche“ für den ausführlichen Bericht. Darunter hängen **Anlagen**: Fotos, PDFs oder Notizen. Über **Anlage hinzufügen** wählst du sie aus deinen Notizen oder lädst sie vom PC hoch. Du kannst eine Datei auch auf die Themenkarte ziehen oder ein Bild mit **Strg + V** ins Thema einfügen. Bilder landen in `04_Assets_Screenshots`, alles andere in `03_Betrieb_Notizen`, bis 25 MB je Datei. Im Ausdruck stehen die Anlagen als nummerierte Liste.
 - **Woche abschließen** zeigt vorher, was noch fehlt, und springt mit einem Klick dorthin. Urlaub, Feiertag und Krank zählen als erfüllt.
@@ -19,7 +20,7 @@ Berichtsheft, Notizen und Programmieren lernen für die IT-Ausbildung. Das Cockp
 - **Material zum Tag:** Trägt eine Datei unter Notizen das Datum eines Tages im Namen, zum Beispiel ein Foto vom Handy-Bot, zeigt der Tag einen kleinen Knopf mit der Anzahl. Dahinter stehen die Dateien des Tages nach Uhrzeit, Dateien aus den 7 Tagen davor und danach und eine Suche über alle Notizen. Mit einem Klick wird eine Datei zum Eintrag an diesem Tag oder zur Anlage im Thema der Woche.
 - Die Jahresleiste zeigt, welche Wochen fertig sind und welche fehlen.
 - Drucken als Ausbildungsnachweis oder als PDF speichern, Woche als Text kopieren.
-- **Importieren:** Copilot-Prompt kopieren und in Copilot Chat einfügen, die Antwort einfügen oder als Datei laden (`.txt`, `.md`, `.docx`), Vorschau prüfen, mit **Strg + Enter** ergänzen oder übernehmen. Mehrfach eingefügte Antworten zählen einmal. Übernommen wird immer als Entwurf. Ob du Copilot dafür nutzen darfst, klärst du mit deiner Ausbilderin oder deinem Ausbilder.
+- **Importieren:** Copilot-Prompt kopieren und in Copilot Chat einfügen, die Antwort einfügen oder als Datei laden (`.txt`, `.md`, `.docx`), Vorschau prüfen, mit **Strg + Enter** ergänzen oder übernehmen. Mehrfach eingefügte Antworten zählen einmal. Übernommen wird immer als Entwurf. Gleich danach nimmt **Rückgängig** in der Meldung den Import wieder zurück. Links aus der Antwort werden keine Anlagen, sie stehen als Text im Thema. Ob du Copilot dafür nutzen darfst, klärst du mit deiner Ausbilderin oder deinem Ausbilder.
 
 **Notizen**
 - Mitschriften aus Schule und Betrieb als Markdown, dazu Bilder, PDFs und Sprachnachrichten.
