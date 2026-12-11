@@ -162,10 +162,24 @@ fn external(d: &str) -> bool {
     l.starts_with("//") || l.split(['/', '?', '#']).next().unwrap_or("").contains(':')
 }
 
-/// Titel einzeilig und ohne Steuerzeichen, hoechstens 120 Zeichen
+/// Laengster Titel einer Anlage (Zeichen, mit „…“)
+const MAX_TITLE: usize = 120;
+
+/// Titel einzeilig und ohne Steuerzeichen, hoechstens 120 Zeichen. Laengere enden an der
+/// letzten Wortgrenze davor mit „…“ (nicht mitten im Wort, so steht er auch im Ausdruck).
 fn clean_title(t: &str) -> String {
     let s: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect::<String>().trim().to_string()
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= MAX_TITLE {
+        return s;
+    }
+    // Platz fuer „…“: hoechstens 119 Zeichen Text. Wortgrenze = Leerzeichen dahinter; liegt die
+    // letzte zu weit vorn (ein einziges sehr langes Wort), wird hart gekuerzt.
+    let room = MAX_TITLE - 1;
+    let cut = (MAX_TITLE / 2..=room).rev().find(|&i| chars[i] == ' ').unwrap_or(room);
+    let head: String = chars[..cut].iter().collect();
+    format!("{}…", head.trim_end_matches([' ', ',', ';', ':', '-', '–', '—']))
 }
 
 fn escape(t: &str) -> String {
@@ -935,6 +949,31 @@ mod tests {
         assert_eq!(atts(&replace_at(&t, 0, d.clone())), vec![d, b.clone(), c.clone()]);
         // Text aendern, Anlagen bleiben
         assert_eq!(set_body(&t, "Neu geschrieben\n"), join("Neu geschrieben\n", &[a, b, c]));
+    }
+
+    #[test]
+    fn langer_titel_endet_an_einer_wortgrenze() {
+        let long = "Übergabeprotokoll Störung Gerät Nr 7 – Prüfung für Frau Müller nach der Mittagspause mit Ergänzungen aus dem Ticketsystem äöüß";
+        assert!(long.chars().count() > 120);
+        let t = clean_title(long);
+        assert_eq!(t, "Übergabeprotokoll Störung Gerät Nr 7 – Prüfung für Frau Müller nach der Mittagspause mit Ergänzungen aus dem…");
+        assert!(t.chars().count() <= 120);
+        // der Text vor „…“ ist ein Anfang des Titels, dahinter kam ein Leerzeichen
+        let head = t.trim_end_matches('…');
+        assert!(long.starts_with(head) && long[head.len()..].starts_with(' '));
+        // auch beim Hochladen vom PC (Titel aus dem Dateinamen)
+        let (_, _, title) = upload_target(&format!("{}.pdf", long), "application/pdf", d("2026-12-11"), "", false);
+        assert_eq!(title, t);
+        // kein Satzzeichen oder Strich vor „…“
+        let dash = format!("{} – {}", "a".repeat(112), "Zusatz am Ende des Titels");
+        assert_eq!(clean_title(&dash), format!("{}…", "a".repeat(112)));
+        // ein einziges langes Wort: hart gekuerzt, 119 Zeichen und „…“
+        let word = "x".repeat(200);
+        assert_eq!(clean_title(&word), format!("{}…", "x".repeat(119)));
+        // genau 120 Zeichen und kuerzer: unveraendert
+        let exact = format!("{} {}", "a".repeat(60), "b".repeat(59));
+        assert_eq!(clean_title(&exact), exact);
+        assert_eq!(clean_title("  Netzplan \n Raum 2.14 "), "Netzplan Raum 2.14");
     }
 
     #[test]
