@@ -201,7 +201,7 @@ pub fn Settings() -> impl IntoView {
                     <h3>"Tastenkürzel"</h3>
                     <ul class="keys">
                         <li><kbd>"Strg"</kbd>" + "<kbd>"V"</kbd>" Screenshot hochladen (außerhalb von Textfeldern)"</li>
-                        <li><kbd>"Strg"</kbd>" + "<kbd>"Enter"</kbd>" Code ausführen, im Import ergänzen oder übernehmen"</li>
+                        <li><kbd>"Strg"</kbd>" + "<kbd>"Enter"</kbd>" Code ausführen, im Import ergänzen, übernehmen oder zur passenden KW wechseln"</li>
                         <li><kbd>"Strg"</kbd>" + "<kbd>"S"</kbd>" Notiz speichern"</li>
                         <li><kbd>"Enter"</kbd>" Eintrag im Berichtsheft hinzufügen"</li>
                         <li><kbd>"Enter"</kbd>" oder "<kbd>"F2"</kbd>" Eintrag bearbeiten, "<kbd>"Esc"</kbd>" verwirft"</li>
