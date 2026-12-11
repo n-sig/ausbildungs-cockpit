@@ -934,6 +934,46 @@ impl Ctx {
         r
     }
 
+    /// Neue Datei unter einem freien Namen anlegen. Hat ein anderes Geraet inzwischen eine Datei
+    /// mit diesem Namen angelegt (GitHub meldet einen Konflikt), die Dateiliste neu laden und mit
+    /// dem naechsten freien Namen noch einmal schreiben. Ohne Meldung: das zeigt der Aufrufer.
+    /// Zurueck: (Pfad, sha).
+    pub async fn create_file(&self, folder: &str, name: &str, bytes: &[u8], msg: &str) -> Result<(String, String), GhError> {
+        let be = self.be().ok_or(GhError::Network)?;
+        let mut tries = 0;
+        loop {
+            let path = self.free_path(folder, name);
+            match be.write(&path, bytes, None, msg).await {
+                Ok(sha) => {
+                    let size = bytes.len() as u64;
+                    self.files.update(|f| {
+                        upsert_file(f, &path, &sha);
+                        if let Some(e) = f.iter_mut().find(|e| e.path == path) {
+                            e.size = size;
+                        }
+                    });
+                    return Ok((path, sha));
+                }
+                Err(GhError::Conflict) if tries < 2 => {
+                    tries += 1;
+                    // mit der neuen Liste ist der Name belegt; sonst war es ein anderer Konflikt
+                    // (gleichzeitiger Commit) und derselbe Name geht beim naechsten Versuch
+                    match be.list().await {
+                        Ok(list) => self.files.set(list),
+                        Err(e) => return Err(e),
+                    }
+                }
+                Err(e) => {
+                    // offline und abgelaufener Token betreffen alles: in der Leiste zeigen
+                    if matches!(e, GhError::Network | GhError::Auth) {
+                        self.report(&e);
+                    }
+                    return Err(e);
+                }
+            }
+        }
+    }
+
     pub async fn delete_file(&self, path: &str, msg: &str) -> bool {
         let Some(be) = self.be() else { return false };
         let Some(f) = self.file(path) else { return false };

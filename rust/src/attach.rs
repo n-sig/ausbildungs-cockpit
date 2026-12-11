@@ -576,16 +576,21 @@ pub fn att_for(i: &NoteItem, week_path: &str, text: &str) -> Att {
 
 /// Wohin eine Datei vom PC kommt: (Ordner, Dateiname, Titel der Anlage). Bilder nach
 /// 04_Assets_Screenshots, alles andere nach 03_Betrieb_Notizen, Name `JJJJ-MM-TT_<slug>.<ext>`.
-/// Ein eingefuegtes Bildschirmfoto heisst im Browser nur „image.png“: dann „Screenshot vom …“.
-pub fn upload_target(file_name: &str, mime: &str, day: NaiveDate, text: &str) -> (&'static str, String, String) {
+/// Bilder ohne eigenen Namen („image.png“): mit Strg+V eingefuegt (`pasted`) ist es meist ein
+/// Bildschirmfoto („Screenshot vom …“); aus dem Datei-Dialog (am iPhone heisst ein Kamerafoto
+/// „image.jpg“) oder gezogen „Foto vom …“ bei JPEG/HEIC, sonst „Bild vom …“.
+pub fn upload_target(file_name: &str, mime: &str, day: NaiveDate, text: &str, pasted: bool) -> (&'static str, String, String) {
     let (stem, ext) = match file_name.rsplit_once('.') {
         Some((s, e)) if !s.trim().is_empty() && crate::ui::notes::is_ext(e) => (s.trim(), e.to_lowercase()),
         _ => (file_name.trim(), crate::ui::notes::ext_from_mime(mime)),
     };
     let image = mime.starts_with("image/") || kind_of(&format!("x.{}", ext)) == Kind::Image;
     let generic = stem.is_empty() || stem.eq_ignore_ascii_case("image") || stem.eq_ignore_ascii_case("bild");
+    let photo = matches!(ext.as_str(), "jpg" | "jpeg" | "heic" | "heif") || mime == "image/jpeg";
     let (slug_src, title) = match (generic, image) {
-        (true, true) => ("screenshot".to_string(), numbered("Screenshot", day, text)),
+        (true, true) if pasted => ("screenshot".to_string(), numbered("Screenshot", day, text)),
+        (true, true) if photo => ("foto".to_string(), numbered("Foto", day, text)),
+        (true, true) => ("bild".to_string(), numbered("Bild", day, text)),
         (true, false) => ("anlage".to_string(), numbered("Anlage", day, text)),
         _ => (stem.to_string(), unique(clean_title(&stem.replace('_', " ")), text)),
     };
@@ -982,29 +987,34 @@ mod tests {
     fn ablage_vom_pc() {
         let day = d("2026-12-10");
         assert_eq!(
-            upload_target("Netzplan Raum 2.14.PNG", "image/png", day, ""),
+            upload_target("Netzplan Raum 2.14.PNG", "image/png", day, "", false),
             (ASSETS, "2026-12-10_netzplan-raum-2-14.png".to_string(), "Netzplan Raum 2.14".to_string())
         );
         assert_eq!(
-            upload_target("Übergabe_Protokoll.pdf", "application/pdf", day, ""),
+            upload_target("Übergabe_Protokoll.pdf", "application/pdf", day, "", false),
             (DOCS, "2026-12-10_uebergabe-protokoll.pdf".to_string(), "Übergabe Protokoll".to_string())
         );
         // Endung nach dem Typ, wenn der Name keine hat; Bild am Typ erkannt
-        assert_eq!(upload_target("foto", "image/jpeg", day, "").1, "2026-12-10_foto.jpg");
-        assert_eq!(upload_target("kapitel 2.1", "application/pdf", day, "").1, "2026-12-10_kapitel-2-1.pdf");
+        assert_eq!(upload_target("foto", "image/jpeg", day, "", false).1, "2026-12-10_foto.jpg");
+        assert_eq!(upload_target("kapitel 2.1", "application/pdf", day, "", false).1, "2026-12-10_kapitel-2-1.pdf");
         // eingefuegtes Bildschirmfoto: gezaehlter Titel
-        let (f, n, t) = upload_target("image.png", "image/png", day, "");
+        let (f, n, t) = upload_target("image.png", "image/png", day, "", true);
         assert_eq!((f, n.as_str(), t.as_str()), (ASSETS, "2026-12-10_screenshot.png", "Screenshot vom 10.12.2026"));
         let text = add("", vec![att(&t, "04_Assets_Screenshots/2026-12-10_screenshot.png")]);
-        assert_eq!(upload_target("image.png", "image/png", day, &text).2, "Screenshot 2 vom 10.12.2026");
+        assert_eq!(upload_target("image.png", "image/png", day, &text, true).2, "Screenshot 2 vom 10.12.2026");
+        // aus dem Datei-Dialog ohne eigenen Namen (Kamerafoto am iPhone): Foto bzw. Bild
+        let (f, n, t) = upload_target("image.jpg", "image/jpeg", day, "", false);
+        assert_eq!((f, n.as_str(), t.as_str()), (ASSETS, "2026-12-10_foto.jpg", "Foto vom 10.12.2026"));
+        assert_eq!(upload_target("image.png", "image/png", day, "", false).2, "Bild vom 10.12.2026");
+        assert_eq!(upload_target("Bild", "image/jpeg", day, "", false).2, "Foto vom 10.12.2026");
         // gleicher Dateiname noch einmal: Titel gezaehlt
         let text = add("", vec![att("Netzplan Raum 2.14", "04_Assets_Screenshots/2026-12-10_netzplan-raum-2-14.png")]);
-        assert_eq!(upload_target("Netzplan Raum 2.14.png", "image/png", day, &text).2, "Netzplan Raum 2.14 (2)");
+        assert_eq!(upload_target("Netzplan Raum 2.14.png", "image/png", day, &text, false).2, "Netzplan Raum 2.14 (2)");
         let text = add(&text, vec![att("Netzplan Raum 2.14 (2)", "04_Assets_Screenshots/2026-12-10_netzplan-raum-2-14-2.png")]);
-        assert_eq!(upload_target("Netzplan Raum 2.14.png", "image/png", day, &text).2, "Netzplan Raum 2.14 (3)");
+        assert_eq!(upload_target("Netzplan Raum 2.14.png", "image/png", day, &text, true).2, "Netzplan Raum 2.14 (3)");
         // andere Dateien ohne Bild-Endung nach 03_Betrieb_Notizen
-        assert_eq!(upload_target("Messwerte.xlsx", "", day, "").0, DOCS);
-        assert_eq!(upload_target("plan.svg", "", day, "").0, ASSETS);
+        assert_eq!(upload_target("Messwerte.xlsx", "", day, "", false).0, DOCS);
+        assert_eq!(upload_target("plan.svg", "", day, "", false).0, ASSETS);
     }
 
     #[test]

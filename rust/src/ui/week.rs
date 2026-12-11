@@ -1025,12 +1025,12 @@ fn Topic(key: String) -> impl IntoView {
         ev.prevent_default();
         over.set(false);
         super::attach::page_drag_end();
-        super::attach::attach_files(ctx, &ks.get_value(), super::attach::dropped_files(&ev));
+        super::attach::attach_files(ctx, &ks.get_value(), super::attach::dropped_files(&ev), false);
     };
     let on_paste = move |ev: web_sys::ClipboardEvent| {
         if let Some(f) = super::attach::pasted_image(&ev) {
             ev.prevent_default();
-            super::attach::attach_files(ctx, &ks.get_value(), vec![f]);
+            super::attach::attach_files(ctx, &ks.get_value(), vec![f], true);
         }
     };
     let pd = page_drag.clone();

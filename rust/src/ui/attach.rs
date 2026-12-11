@@ -47,6 +47,8 @@ struct Up {
     /// Woche, an die die Datei kommt
     key: String,
     name: String,
+    /// mit Strg+V eingefuegt (ohne Namen: „Screenshot“)
+    pasted: bool,
     /// Vorschau aus der Datei selbst (object URL), nur bei Bildern
     preview: Option<String>,
     state: UpState,
@@ -81,8 +83,8 @@ fn set_state(id: u32, st: UpState) {
     });
 }
 
-/// Dateien ans Thema der Woche `key` haengen (Knopf, Ziehen, Strg+V)
-pub fn attach_files(ctx: Ctx, key: &str, files: Vec<web_sys::File>) {
+/// Dateien ans Thema der Woche `key` haengen (Knopf, Ziehen, Strg+V = `pasted`)
+pub fn attach_files(ctx: Ctx, key: &str, files: Vec<web_sys::File>, pasted: bool) {
     let (max, max_text) = crate::ui::notes::upload_limit(ctx);
     let mut n = 0;
     for f in files {
@@ -98,7 +100,7 @@ pub fn attach_files(ctx: Ctx, key: &str, files: Vec<web_sys::File>) {
         let preview = if f.type_().starts_with("image/") { web_sys::Url::create_object_url_with_blob(&f).ok() } else { None };
         FILES.with(|m| m.borrow_mut().insert(id, f));
         let name = if name.trim().is_empty() { "Bild".to_string() } else { name };
-        ups().update(|v| v.push(Up { id, key: key.to_string(), name, preview, state: UpState::Waiting }));
+        ups().update(|v| v.push(Up { id, key: key.to_string(), name, pasted, preview, state: UpState::Waiting }));
         n += 1;
     }
     if n > 0 {
@@ -143,21 +145,21 @@ async fn upload_one(ctx: Ctx, id: u32) {
         return;
     };
     let day = upload_day(y, kw);
-    let (folder, fname, _) = attach::upload_target(&file.name(), &file.type_(), day, &text);
+    let (folder, fname, _) = attach::upload_target(&file.name(), &file.type_(), day, &text, up.pasted);
     let Some(bytes) = crate::ui::widgets::file_bytes(&file).await else {
         set_state(id, UpState::Failed("Die Datei ließ sich nicht lesen.".into()));
         return;
     };
-    let path = ctx.free_path(folder, &fname);
-    match ctx.write_file(&path, &bytes, &format!("Anlage KW {}: {}", kw, fname)).await {
-        Ok(sha) => {
+    // gleicher Name inzwischen von einem anderen Geraet: create_file nimmt den naechsten freien
+    match ctx.create_file(folder, &fname, &bytes, &format!("Anlage KW {}: {}", kw, fname)).await {
+        Ok((path, sha)) => {
             if let Some(u) = &up.preview {
                 crate::ui::widgets::remember_blob(&sha, u);
             }
             let mut title = String::new();
             ctx.edit_week(&up.key, |w| {
                 // Titel erst jetzt: gezaehlte Namen („Screenshot 2 vom …“) nach dem aktuellen Stand
-                title = attach::upload_target(&file.name(), &file.type_(), day, &w.topic_text).2;
+                title = attach::upload_target(&file.name(), &file.type_(), day, &w.topic_text, up.pasted).2;
                 w.topic_text = attach::add(&w.topic_text, vec![Att::new(&title, &path, &wpath)]);
             });
             ups().update(|v| v.retain(|u| u.id != id));
@@ -169,7 +171,11 @@ async fn upload_one(ctx: Ctx, id: u32) {
             say(format!("„{}“ wurde nicht hochgeladen: keine Verbindung.", up.name));
         }
         Err(e) => {
-            set_state(id, UpState::Failed(e.text()));
+            let why = match e {
+                GhError::Conflict => "Auf GitHub hat sich gleichzeitig zu viel geändert. Versuch es gleich noch einmal.".to_string(),
+                e => e.text(),
+            };
+            set_state(id, UpState::Failed(why));
             say(format!("„{}“ wurde nicht hochgeladen.", up.name));
         }
     }
@@ -356,7 +362,7 @@ pub fn TopicAtts(key: String, text: Memo<String>) -> impl IntoView {
                         let input: web_sys::HtmlInputElement = event_target(&ev);
                         let files: Vec<web_sys::File> = input.files().map(|l| (0..l.length()).filter_map(|i| l.get(i)).collect()).unwrap_or_default();
                         input.set_value("");
-                        attach_files(ctx, &ks.get_value(), files);
+                        attach_files(ctx, &ks.get_value(), files, false);
                     }/>
             </div>
             {move || (count() == 0).then(|| view! { <p class="att-empty">{empty_hint}</p> })}
