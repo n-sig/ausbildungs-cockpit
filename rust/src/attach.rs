@@ -537,10 +537,24 @@ pub fn only_mine(text: &str, theirs: &str, week_path: &str) -> Vec<String> {
     atts(text).into_iter().filter(|a| !t.iter().any(|o| o.key() == a.key())).filter_map(|a| a.path(week_path)).collect()
 }
 
+/// Pfade der Anlagen, die nur der eigene Stand hat und deren Datei es laut Dateiliste nicht mehr
+/// gibt (fuer drop_dead). Genau so geschrieben (`exact`): Nach „foto.jpg“ → „Foto.jpg“ auf einem
+/// anderen Geraet gibt es „foto.jpg“ nicht mehr (auf GitHub ein toter Link), klein verglichen
+/// faende sich die umbenannte Datei selbst, und zwei Kacheln derselben Datei blieben stehen.
+/// Gibt es die Datei nur in anderer Schreibweise (`any_case`), faellt der Link nur weg, wenn
+/// `theirs` diese Datei in anderer Schreibweise verlinkt (die umbenannte). Ein von Hand so
+/// getippter Link bleibt: Das Cockpit findet die Datei.
+pub fn dead(text: &str, theirs: &str, week_path: &str, exact: impl Fn(&str) -> bool, any_case: impl Fn(&str) -> bool) -> Vec<String> {
+    let dir = dir_of(week_path);
+    let their_links: Vec<String> = link_dests(theirs).into_iter().filter(|d| !external(d)).filter_map(|d| resolve(dir, d)).collect();
+    let other_case = |p: &str| their_links.iter().any(|q| q != p && q.to_lowercase() == p.to_lowercase());
+    only_mine(text, theirs, week_path).into_iter().filter(|p| !exact(p) && (!any_case(p) || other_case(p))).collect()
+}
+
 /// Zusammengefuehrtes Thema ohne die Anlagen, die nur der eigene Stand hat und deren Datei es
-/// nicht mehr gibt (`exists`): Ein anderes Geraet hat die Datei umbenannt, verschoben oder
-/// geloescht, der eigene Stand ist aelter. Sonst kaeme der tote Link neben dem neuen zurueck, und
-/// alle Geraete zeigten „Fehlt“. Anlagen, die auch `theirs` hat, und Weblinks bleiben.
+/// nicht mehr gibt (`exists`, siehe dead): Ein anderes Geraet hat die Datei umbenannt, verschoben
+/// oder geloescht, der eigene Stand ist aelter. Sonst kaeme der tote Link neben dem neuen zurueck,
+/// und alle Geraete zeigten „Fehlt“. Anlagen, die auch `theirs` hat, und Weblinks bleiben.
 pub fn drop_dead(text: &str, theirs: &str, week_path: &str, exists: impl Fn(&str) -> bool) -> String {
     let t = atts(theirs);
     let (b, a) = split(text);
@@ -1405,5 +1419,49 @@ mod tests {
         let local = crate::week::add_new_entries(&typing, &week(&mine), &w);
         assert_eq!(atts(&local.topic_text), atts(&w.topic_text));
         assert!(body(&local.topic_text).contains("ergaenzt"));
+        // wie in Ctx::drop_dead: dead bestimmt den alten Namen, die eigenen neuen Anlagen bleiben
+        assert_eq!(dead(&merged, &theirs, WEEK, exists, exists), vec![old.to_string()]);
+    }
+
+    #[test]
+    fn anderes_geraet_mit_altem_stand_nach_umbenennen_nur_in_der_schreibweise() {
+        // A benennt nur in der Schreibweise um (foto.jpg → Foto.jpg). B kennt die Umbenennung
+        // nicht, ergaenzt den Text und speichert danach mit Konflikt. Laut frischer Liste gibt es
+        // nur noch „Foto.jpg“.
+        for (old, new) in [
+            ("04_Assets_Screenshots/2026-12-11_foto.jpg", "04_Assets_Screenshots/2026-12-11_Foto.jpg"),
+            ("03_Betrieb_Notizen/2026-12-11_netzplan.md", "03_Betrieb_Notizen/2026-12-11_Netzplan.md"),
+        ] {
+            let base = join("Text", &[att("Foto vom 11.12.2026", old)]);
+            let theirs = rewrite(&base, WEEK, old, new).unwrap();
+            let mine = set_body(&base, "Text\nNachtrag von B");
+            let merged = merge_text(&mine, &theirs);
+            assert_eq!(atts(&merged).len(), 2, "Gross-/Kleinschreibung zaehlt: zwei Anlagen");
+            let files = [new];
+            let exact = |p: &str| files.contains(&p);
+            let any_case = |p: &str| files.iter().any(|f| f.to_lowercase() == p.to_lowercase());
+            let gone = dead(&merged, &theirs, WEEK, exact, any_case);
+            assert_eq!(gone, vec![old.to_string()]);
+            let out = drop_dead(&merged, &theirs, WEEK, |p| !gone.iter().any(|g| g == p));
+            assert_eq!(atts(&out), atts(&theirs), "{}", out);
+            assert!(body(&out).contains("Nachtrag von B"));
+            // klein verglichen fand sich die umbenannte Datei selbst: zwei Kacheln, ein toter Link
+            assert_eq!(atts(&drop_dead(&merged, &theirs, WEEK, any_case)).len(), 2);
+            // gibt es beide Schreibweisen als eigene Dateien, bleiben beide Links
+            let both = [old, new];
+            assert!(dead(&merged, &theirs, WEEK, |p| both.contains(&p), |_| true).is_empty());
+        }
+        // von Hand in anderer Schreibweise verlinkt, das andere Geraet verlinkt die Datei nicht:
+        // Der Link bleibt, das Cockpit findet die Datei
+        let file = "04_Assets_Screenshots/2026-12-11_foto.jpg";
+        let theirs = join("Text", &[att("Plan", "04_Assets_Screenshots/plan.png")]);
+        let mine = add(&set_body(&theirs, "Text\nNachtrag"), vec![att("Foto", "04_Assets_Screenshots/2026-12-11_FOTO.jpg")]);
+        let merged = merge_text(&mine, &theirs);
+        let files = [file, "04_Assets_Screenshots/plan.png"];
+        let exact = |p: &str| files.contains(&p);
+        let any_case = |p: &str| files.iter().any(|f| f.to_lowercase() == p.to_lowercase());
+        assert!(dead(&merged, &theirs, WEEK, exact, any_case).is_empty());
+        // ganz weg (auch in keiner anderen Schreibweise): faellt wie bisher weg
+        assert_eq!(dead(&merged, &theirs, WEEK, exact, |_| false), vec!["04_Assets_Screenshots/2026-12-11_FOTO.jpg".to_string()]);
     }
 }

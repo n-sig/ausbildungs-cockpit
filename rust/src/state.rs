@@ -582,7 +582,7 @@ impl Ctx {
             let merged = merge(&mine, &week);
             let only = crate::attach::only_mine(&merged.topic_text, &week.topic_text, &path);
             if !only.is_empty() && self.fresh_list(&be, &mut None).await {
-                dead = only.into_iter().filter(|p| !self.path_exists(p)).map(|p| p.to_lowercase()).collect();
+                dead = self.dead(&merged, &week, &path);
             }
         }
         self.weeks.update(|m| {
@@ -597,7 +597,7 @@ impl Ctx {
             if entry.dirty {
                 entry.week = merge(&entry.week, &week);
                 if !dead.is_empty() {
-                    entry.week.topic_text = crate::attach::drop_dead(&entry.week.topic_text, &week.topic_text, &path, |p| !dead.contains(&p.to_lowercase()));
+                    entry.week.topic_text = crate::attach::drop_dead(&entry.week.topic_text, &week.topic_text, &path, |p| !dead.iter().any(|d| d == p));
                 }
             } else {
                 entry.week = week;
@@ -734,8 +734,16 @@ impl Ctx {
         if crate::attach::only_mine(&w.topic_text, &theirs.topic_text, path).is_empty() || !self.fresh_list(be, listed).await {
             return w;
         }
-        w.topic_text = crate::attach::drop_dead(&w.topic_text, &theirs.topic_text, path, |p| self.path_exists(p));
+        let dead = self.dead(&w, theirs, path);
+        w.topic_text = crate::attach::drop_dead(&w.topic_text, &theirs.topic_text, path, |p| !dead.iter().any(|d| d == p));
         w
+    }
+
+    /// Anlagen nur im eigenen Stand `w`, deren Datei es laut Dateiliste nicht mehr gibt: genau so
+    /// geschrieben wie in renamed(), sonst bliebe nach „foto.jpg“ → „Foto.jpg“ auf einem anderen
+    /// Geraet der alte Link stehen (siehe attach::dead)
+    fn dead(&self, w: &Week, theirs: &Week, path: &str) -> Vec<String> {
+        crate::attach::dead(&w.topic_text, &theirs.topic_text, path, |p| self.file(p).is_some(), |p| self.path_exists(p))
     }
 
     /// Nach dem Zusammenfuehren: Verweist das Thema auf Dateien, die die Dateiliste nicht kennt
