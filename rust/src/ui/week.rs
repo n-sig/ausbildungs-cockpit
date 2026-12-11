@@ -1207,7 +1207,9 @@ fn Topic(key: String) -> impl IntoView {
                 <textarea class="topic-title" rows="1" placeholder="Worum ging es diese Woche vor allem?" aria-label="Titel des Themas"
                     enterkeyhint="next"
                     prop:value=move || title.get()
-                    on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Enter" && !ev.is_composing() {
+                    // Enter, das eine IME-Eingabe bestaetigt, springt nicht: Safari meldet es nach
+                    // compositionend ohne isComposing, aber mit keyCode 229 (wie im Neu-Feld)
+                    on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Enter" && !ev.is_composing() && ev.key_code() != 229 {
                         ev.prevent_default();
                         if let Some(el) = area.get_untracked() {
                             let _ = el.focus();
