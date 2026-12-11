@@ -128,25 +128,39 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6p
 .setup-card { background: var(--card); border-radius: 20px; box-shadow: var(--shadow); padding: 28px; max-width: 520px; width: 100%; }
 .setup-head { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
 .setup-head h1 { font-size: 24px; line-height: 30px; margin: 0; }
-.logo { width: 26px; height: 26px; }
+.logo { display: inline-flex; flex: none; width: 28px; height: 28px; }
+.logo svg { display: block; width: 100%; height: 100%; }
 .logo.big { width: 52px; height: 52px; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
 .field > span { font-weight: 600; font-size: .9rem; }
 .hint { font-size: .88rem; color: var(--muted); }
 
-/* Kopf */
-header.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 8px 16px;
-  background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; }
-.tabs { display: flex; gap: 4px; margin: 0 auto; background: var(--card2); border: 1px solid var(--line); padding: 3px; border-radius: 12px; }
-.tab { border: 0; background: transparent; padding: 6px 14px; border-radius: 9px; cursor: pointer; font-weight: 650; display: flex; gap: 6px; align-items: center; color: var(--muted); }
-.tab.active { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
-.top-right { display: flex; align-items: center; gap: 6px; }
-.sync { border: 0; border-radius: 99px; padding: 3px 10px; font-size: .8rem; font-weight: 700; cursor: pointer; }
-.sync.ok { background: var(--ok-soft); color: var(--ok); }
-.sync.busy { background: var(--accent-soft); color: var(--accent); }
-.sync.warn { background: var(--warn-soft); color: var(--warn); }
-.sync.err { background: var(--bad-soft); color: var(--bad); }
+/* Kopf: 56 hoch, Inhalt so breit wie die Seite (1120); Logo links, Bereiche mittig, Speicherstand und Zahnrad rechts */
+header.top { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px;
+  min-height: 56px; padding: 0 max(24px, calc((100% - 1120px) / 2)); background: color-mix(in srgb, var(--card) 85%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; line-height: 22px; font-weight: 600; white-space: nowrap; }
+.brand-name { overflow: hidden; text-overflow: ellipsis; }
+.tabs { display: flex; gap: 2px; height: 36px; padding: 3px; border-radius: 10px; background: var(--card2); box-shadow: inset 0 0 0 1px var(--line); }
+.tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 120px; height: 30px; padding: 0 14px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text-2); font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
+.tab .ico { font-size: 16px; }
+.tab:hover { color: var(--text); }
+.tab.active { background: var(--card); color: var(--text); box-shadow: var(--e2); }
+.tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.top-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+/* Speicherstand: Punkt in der Zustandsfarbe und Text; Klick versucht es sofort noch einmal */
+.sync { display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 8px; border: 0; border-radius: 10px; background: none;
+  color: var(--text-2); font-size: 13px; line-height: 18px; white-space: nowrap; cursor: pointer; }
+.sync:hover { background: var(--hover); }
+.sync-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.sync-text { overflow: hidden; text-overflow: ellipsis; }
+.sync.busy .sync-dot { background: var(--accent); }
+.sync.warn .sync-dot { background: var(--warn); }
+.sync.err { color: var(--bad); font-weight: 600; }
+.sync.err .sync-dot { background: var(--bad); }
+.top-gear .ico { font-size: 20px; }
 .demo-bar { background: var(--warn-soft); color: var(--warn); text-align: center; padding: 6px 12px; font-size: .88rem; }
 .demo-bar .linklike { color: inherit; }
 .main { max-width: 1168px; margin: 0 auto; padding: 16px 24px 24px; }
@@ -892,11 +906,15 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
 
 /* Handy / schmale Fenster */
 @media (max-width: 760px) {
-  header.top { flex-wrap: wrap; padding: 6px 10px; }
+  /* Kopf zweizeilig: Logo, Speicherstand, Zahnrad; darunter die Bereiche in voller Breite */
+  header.top { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; min-height: 0; padding: 0 16px 8px; }
+  .brand { height: 48px; }
+  .brand .logo { width: 24px; height: 24px; }
+  .tabs { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+  .top-right { grid-column: 2; grid-row: 1; }
+  .tab { flex: 1 1 0; min-width: 0; gap: 6px; padding: 0 6px; }
   .md :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 108px; }
-  .brand-name { display: none; }
-  .tabs { order: 3; width: 100%; margin: 0; }
-  .tab { flex: 1; justify-content: center; padding: 6px 4px; }
+  .dayrow { scroll-margin-top: 104px; }
   .main { padding: 12px 16px 16px; }
   .notes { grid-template-columns: 1fr; }
   .notes-list { position: static; max-height: 46vh; }
@@ -907,7 +925,14 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .own-form { grid-template-columns: 1fr; }
   .stats { gap: 14px; }
 }
-@media (max-width: 360px) { .main { padding-left: 12px; padding-right: 12px; } }
+@media (max-width: 600px) { .brand-name { display: none; } }
+@media (max-width: 360px) {
+  .main { padding-left: 12px; padding-right: 12px; }
+  header.top { padding: 0 12px 8px; }
+  .tab .ico { display: none; }
+}
+/* sehr schmal: Speicherstand nur als Punkt, der Text bleibt fuer Screenreader */
+@media (max-width: 359px) { .sync-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 /* Handy: Fenster fast bildschirmfuellend, grosse Knoepfe, Abstand zur Gestenleiste */
 @media (max-width: 600px) {
   dialog.dlg { width: calc(100% - 12px); max-width: none; max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); margin-top: 6px; border-radius: 14px; }

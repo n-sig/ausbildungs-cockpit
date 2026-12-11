@@ -210,13 +210,16 @@ pub fn in_field(ev: &web_sys::KeyboardEvent) -> bool {
 #[component]
 fn Shell() -> impl IntoView {
     let ctx = ctx();
-    let tab_btn = move |tab: Tab, label: &'static str| {
+    let tab_btn = move |tab: Tab, label: &'static str, icon: &'static str| {
         view! {
             <button
+                type="button"
                 class="tab"
                 class:active=move || ctx.tab.get() == tab
+                aria-current=move || (ctx.tab.get() == tab).then_some("page")
                 on:click=move |_| ctx.tab.set(tab)
             >
+                <icons::Icon name=icon/>
                 <span class="tab-label">{label}</span>
             </button>
         }
@@ -224,13 +227,13 @@ fn Shell() -> impl IntoView {
     view! {
         <header class="top">
             <div class="brand">
-                <img src="app.ico" alt="" class="logo"/>
+                <icons::Logo/>
                 <span class="brand-name">"Ausbildungs-Cockpit"</span>
             </div>
-            <nav class="tabs">
-                {tab_btn(Tab::Woche, "Berichtsheft")}
-                {tab_btn(Tab::Notizen, "Notizen")}
-                {tab_btn(Tab::Lernen, "Lernen")}
+            <nav class="tabs" aria-label="Bereiche">
+                {tab_btn(Tab::Woche, "Berichtsheft", "book")}
+                {tab_btn(Tab::Notizen, "Notizen", "note")}
+                {tab_btn(Tab::Lernen, "Lernen", "cap")}
             </nav>
             <div class="top-right">
                 <SyncBadge/>
@@ -239,7 +242,9 @@ fn Shell() -> impl IntoView {
                         "Update " {t.trim_start_matches('v').to_string()}
                     </button>
                 })}
-                <button class="icon-btn" title="Einstellungen" aria-label="Einstellungen" on:click=move |_| ctx.settings_open.set(true)>"⚙️"</button>
+                <button type="button" class="icon-btn top-gear" title="Einstellungen" aria-label="Einstellungen" on:click=move |_| ctx.settings_open.set(true)>
+                    <icons::Icon name="settings"/>
+                </button>
             </div>
         </header>
         <Show when=move || ctx.demo.get()>
@@ -285,14 +290,20 @@ fn SyncBadge() -> impl IntoView {
     view! {
         {move || {
             let (cls, txt, title) = match ctx.sync.get() {
-                SyncState::Ok => ("sync ok", "Gespeichert ✓".to_string(), "Alles liegt in deinem GitHub-Repository.".to_string()),
+                SyncState::Ok => ("sync ok", "Gespeichert".to_string(), "Alles liegt in deinem GitHub-Repository.".to_string()),
                 SyncState::Saving => ("sync busy", "Speichert …".to_string(), String::new()),
                 SyncState::Pending => ("sync busy", "Ungespeichert …".to_string(), "Wird gleich hochgeladen.".to_string()),
                 SyncState::Offline => ("sync warn", "Offline – wird nachgeholt".to_string(), "Deine Änderungen sind im Browser gesichert und werden hochgeladen, sobald GitHub erreichbar ist.".to_string()),
                 SyncState::Error(e) => ("sync err", "Nicht gespeichert".to_string(), e),
             };
             let txt = if ctx.demo.get() { "Demo – nur im Browser".to_string() } else { txt };
-            view! { <button class=cls title=title on:click=retry>{txt}</button> }
+            // Punkt in der Zustandsfarbe, daneben der Zustand als Text (schmal nur fuer Screenreader)
+            view! {
+                <button type="button" class=cls title=title on:click=retry>
+                    <span class="sync-dot" aria-hidden="true"></span>
+                    <span class="sync-text">{txt}</span>
+                </button>
+            }
         }}
     }
 }

@@ -48,7 +48,7 @@ pub fn Setup(msg: String) -> impl IntoView {
         <div class="setup">
             <div class="setup-card">
                 <div class="setup-head">
-                    <img src="app.ico" alt="" class="logo big"/>
+                    <super::icons::Logo big=true/>
                     <div>
                         <h1>"Ausbildungs-Cockpit"</h1>
                         <p class="muted">"Berichtsheft · Notizen · Programmieren lernen"</p>
