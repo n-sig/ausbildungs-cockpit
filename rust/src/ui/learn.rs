@@ -1256,7 +1256,7 @@ fn Spick() -> impl IntoView {
                 <h3>"Spickzettel: Python und Pseudocode"</h3>
                 <input class="search" type="search" placeholder="Suchen, z. B. Schleife" prop:value=move || q.get() on:input=move |ev| q.set(event_target_value(&ev))/>
             </div>
-            <p class="muted small">"Zum Nachschlagen beim Üben und für die Prüfung. Drucken mit Strg + P."</p>
+            <p class="muted small">"Zum Nachschlagen beim Üben und für die Prüfung."</p>
         </div>
         {move || {
             let needle = q.get().trim().to_lowercase();
