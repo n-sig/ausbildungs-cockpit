@@ -387,9 +387,11 @@ pub fn atts(text: &str) -> Vec<Att> {
     split(text).1
 }
 
-/// Neuer Fliesstext, die Anlagen bleiben
+/// Neuer Fliesstext aus dem Textfeld, die Anlagen bleiben. Tippt jemand eine Zeile
+/// „- Anlage: [Titel](Ziel)“ ins Feld, kommt sie wie bei `add` hinten an die Gruppe.
 pub fn set_body(text: &str, body: &str) -> String {
-    join(body, &atts(text))
+    let (b, typed) = split(body);
+    join(&b, &union(atts(text), typed))
 }
 
 /// Anlagen beider Seiten vereinigen (erst `a`, dann was aus `b` fehlt)
@@ -933,6 +935,32 @@ mod tests {
         assert_eq!(atts(&replace_at(&t, 0, d.clone())), vec![d, b.clone(), c.clone()]);
         // Text aendern, Anlagen bleiben
         assert_eq!(set_body(&t, "Neu geschrieben\n"), join("Neu geschrieben\n", &[a, b, c]));
+    }
+
+    #[test]
+    fn getippte_anlage_kommt_hinten_an() {
+        let a = att("Netzplan", "04_Assets_Screenshots/netz.png");
+        let b = att("Protokoll", "03_Betrieb_Notizen/protokoll.pdf");
+        let neu = parse_line("- Anlage: [Datenblatt](https://example.org/d.pdf)").unwrap();
+        let t = add("Ausgangslage", vec![a.clone(), b.clone()]);
+        // im Textfeld steht nur der Fliesstext; darunter wird die neue Zeile getippt
+        let field = format!("{}\n{}", body(&t), neu.line());
+        let n = set_body(&t, &field);
+        assert_eq!(atts(&n), vec![a.clone(), b.clone(), neu.clone()]);
+        assert_eq!(body(&n), "Ausgangslage", "die Zeile verschwindet aus dem Feld");
+        assert_eq!(n, add(&t, vec![neu.clone()]), "wie „Aus Notizen“ oder „Vom PC“");
+        // mitten im Text getippt, auch hinten; eine schon vorhandene zaehlt nicht doppelt
+        let field = format!("Ausgangslage\n{}\n{}\nWeiter im Text.", a.line(), neu.line());
+        let n = set_body(&t, &field);
+        assert_eq!(split(&n), ("Ausgangslage\nWeiter im Text.".to_string(), vec![a.clone(), b.clone(), neu.clone()]));
+        // ohne getippte Anlage wie bisher
+        assert_eq!(set_body(&t, "Neu"), join("Neu", &[a.clone(), b.clone()]));
+        // Rundlauf: das Feld zeigt danach genau den Fliesstext, den split liest
+        for f in ["", "x\n", "Text\n\n", "\n- Anlage: [D](https://example.org/d.pdf)\n"] {
+            let n = set_body(&t, f);
+            assert_eq!(split(&join(&body(&n), &atts(&n))), (body(&n), atts(&n)), "{:?}", f);
+            assert_eq!(body(&n), split(f).0, "{:?}", f);
+        }
     }
 
     #[test]
