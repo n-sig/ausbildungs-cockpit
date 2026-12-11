@@ -526,6 +526,40 @@ pub fn rewrite_renamed(text: &str, week_path: &str, renames: &[(String, String)]
     rewrite_all(text, week_path, &live)
 }
 
+/// Pfade der Anlagen in `text`, die `theirs` nicht hat (beim Zusammenfuehren: nur der eigene Stand)
+pub fn only_mine(text: &str, theirs: &str, week_path: &str) -> Vec<String> {
+    let t = atts(theirs);
+    atts(text).into_iter().filter(|a| !t.iter().any(|o| o.key() == a.key())).filter_map(|a| a.path(week_path)).collect()
+}
+
+/// Zusammengefuehrtes Thema ohne die Anlagen, die nur der eigene Stand hat und deren Datei es
+/// nicht mehr gibt (`exists`): Ein anderes Geraet hat die Datei umbenannt, verschoben oder
+/// geloescht, der eigene Stand ist aelter. Sonst kaeme der tote Link neben dem neuen zurueck, und
+/// alle Geraete zeigten „Fehlt“. Anlagen, die auch `theirs` hat, und Weblinks bleiben.
+pub fn drop_dead(text: &str, theirs: &str, week_path: &str, exists: impl Fn(&str) -> bool) -> String {
+    let t = atts(theirs);
+    let (b, a) = split(text);
+    let n = a.len();
+    let keep: Vec<Att> = a.into_iter().filter(|x| t.iter().any(|o| o.key() == x.key()) || x.path(week_path).is_none_or(|p| exists(&p))).collect();
+    if keep.len() == n {
+        text.to_string()
+    } else {
+        join(&b, &keep)
+    }
+}
+
+/// Anlagen weglassen, die in `gone` stehen
+pub fn without(text: &str, gone: &[Att]) -> String {
+    let (b, a) = split(text);
+    let n = a.len();
+    let keep: Vec<Att> = a.into_iter().filter(|x| !gone.iter().any(|g| g.key() == x.key())).collect();
+    if keep.len() == n {
+        text.to_string()
+    } else {
+        join(&b, &keep)
+    }
+}
+
 /// Titel, wie ihn das Cockpit vergibt: „Foto vom 11.12.2026“, „Screenshot 2 vom 10.12.2026“
 fn is_given_title(t: &str) -> bool {
     let Some((head, date)) = t.trim().rsplit_once(" vom ") else { return false };
@@ -1262,5 +1296,52 @@ mod tests {
             let merged = merge_text(&renamed, &rewrite_renamed(&stale, WEEK, &renames, |_| None));
             assert_eq!(atts(&merged), vec![att(title_new, &new), att(&title, &old)]);
         }
+    }
+
+    #[test]
+    fn anderes_geraet_mit_altem_stand_speichert_nach_umbenennen() {
+        // A benennt die Notiz um. B (offline oder nur nicht neu geladen) kennt den alten Namen,
+        // hat keine Umbenennung in seiner Sitzung und speichert danach mit Konflikt.
+        let old = "03_Betrieb_Notizen/note_2026-12-10_135210_a0c6.md";
+        let new = "03_Betrieb_Notizen/2026-12-10_135210_Messprotokoll J2.md";
+        let foto = "04_Assets_Screenshots/2026-12-11_foto.jpg";
+        let base = join("Text", &[att_for(&item(old), WEEK, "")]);
+        let theirs = rewrite(&base, WEEK, old, new).unwrap();
+        let renamed = atts(&theirs)[0].clone();
+        assert_eq!(renamed.title(), "Messprotokoll J2");
+        let web = Att { label: "Doku".into(), target: "https://example.org/doku".into() };
+        let mine = add(&set_body(&base, "Text\nOffline-Nachtrag von B"), vec![att("Foto", foto), web.clone()]);
+        let merged = merge_text(&mine, &theirs);
+        assert_eq!(atts(&merged).len(), 4, "ohne Aufraeumen kaeme der alte Link zurueck");
+        assert_eq!(only_mine(&merged, &theirs, WEEK), vec![old.to_string(), foto.to_string()]);
+        // frische Liste: die umbenannte Datei und B's Foto gibt es, den alten Namen nicht
+        let exists = |p: &str| p == new || p == foto;
+        let out = drop_dead(&merged, &theirs, WEEK, exists);
+        assert_eq!(atts(&out), vec![att("Foto", foto), web, renamed.clone()]);
+        assert!(body(&out).contains("Offline-Nachtrag von B"));
+        assert_eq!(drop_dead(&out, &theirs, WEEK, exists), out, "nichts mehr zu tun");
+        // ein toter Link, den auch das andere Geraet hat, bleibt (sichtbar als „Fehlt“)
+        let both = add(&theirs, vec![att("Plan", "04_Assets_Screenshots/weg.png")]);
+        let m = merge_text(&add(&mine, vec![att("Plan", "04_Assets_Screenshots/weg.png")]), &both);
+        assert!(atts(&drop_dead(&m, &both, WEEK, exists)).iter().any(|a| a.title() == "Plan"));
+        // ganze Woche wie in flush: zusammenfuehren, aufraeumen, schreiben, wieder lesen
+        let targets = [8.0; 5];
+        let meta = crate::week::Meta { name: "Test", profession: "FISI", company: "Firma", start: d("2026-09-01") };
+        let week = |t: &str| {
+            let mut w = crate::week::Week::empty(2026, 50, &targets);
+            w.topic_title = "Messung".into();
+            w.topic_text = t.to_string();
+            w
+        };
+        let remote = crate::week::parse_markdown(&crate::week::to_markdown(&week(&theirs), &meta), 2026, 50, &targets);
+        let mut w = crate::week::merge(&week(&mine), &remote);
+        w.topic_text = drop_dead(&w.topic_text, &remote.topic_text, WEEK, exists);
+        let written = crate::week::to_markdown(&w, &meta);
+        assert!(!written.contains("a0c6") && written.contains("Messprotokoll%20J2") && written.contains("Offline-Nachtrag"), "{}", written);
+        // waehrend des Speicherns weitergetippt: der tote Link kommt auch so nicht zurueck
+        let typing = week(&set_body(&mine, "Text\nOffline-Nachtrag von B, ergaenzt"));
+        let local = crate::week::add_new_entries(&typing, &week(&mine), &w);
+        assert_eq!(atts(&local.topic_text), atts(&w.topic_text));
+        assert!(body(&local.topic_text).contains("ergaenzt"));
     }
 }

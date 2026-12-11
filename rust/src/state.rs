@@ -574,6 +574,17 @@ impl Ctx {
                 }
             }
         }
+        // lokale Aenderungen (z. B. offline) werden unten mit dem neuen Stand vereint: Anlagen, die
+        // nur sie haben und deren Datei es nicht mehr gibt, vorher bestimmen (wie in flush)
+        let mine = self.weeks.with_untracked(|m| m.get(&key).filter(|s| s.dirty).map(|s| s.week.clone()));
+        let mut dead: Vec<String> = vec![];
+        if let Some(mine) = mine {
+            let merged = merge(&mine, &week);
+            let only = crate::attach::only_mine(&merged.topic_text, &week.topic_text, &path);
+            if !only.is_empty() && self.fresh_list(&be, &mut None).await {
+                dead = only.into_iter().filter(|p| !self.path_exists(p)).map(|p| p.to_lowercase()).collect();
+            }
+        }
         self.weeks.update(|m| {
             let entry = m.entry(key.clone()).or_insert(Slot {
                 week: week.clone(),
@@ -584,8 +595,10 @@ impl Ctx {
                 rev: 0,
             });
             if entry.dirty {
-                // lokale Aenderungen (z. B. offline) mit dem neuen Stand vereinen
                 entry.week = merge(&entry.week, &week);
+                if !dead.is_empty() {
+                    entry.week.topic_text = crate::attach::drop_dead(&entry.week.topic_text, &week.topic_text, &path, |p| !dead.contains(&p.to_lowercase()));
+                }
             } else {
                 entry.week = week;
             }
@@ -711,6 +724,18 @@ impl Ctx {
         w
     }
 
+    /// Nach dem Zusammenfuehren mit dem Stand `theirs` von GitHub: Anlagen, die nur der eigene
+    /// Stand hat und deren Datei es laut frischer Dateiliste nicht mehr gibt, fallen weg (siehe
+    /// attach::drop_dead). Ein Geraet mit aelterem Stand kennt eine Umbenennung auf einem anderen
+    /// Geraet nicht und schriebe sonst den toten Link zurueck. Ohne frische Liste bleibt alles.
+    async fn drop_dead(&self, be: &Backend, mut w: Week, theirs: &Week, path: &str, listed: &mut Option<bool>) -> Week {
+        if crate::attach::only_mine(&w.topic_text, &theirs.topic_text, path).is_empty() || !self.fresh_list(be, listed).await {
+            return w;
+        }
+        w.topic_text = crate::attach::drop_dead(&w.topic_text, &theirs.topic_text, path, |p| self.path_exists(p));
+        w
+    }
+
     /// Alle geaenderten Wochen hochladen. Laeuft nie doppelt.
     pub async fn flush(&self) {
         if self.saving.get_value() {
@@ -738,6 +763,7 @@ impl Ctx {
                     let remote = self.renamed(&be, remote, &slot.path, &mut listed).await;
                     if Some(&s) != sha.as_ref() {
                         week = merge(&week, &remote);
+                        week = self.drop_dead(&be, week, &remote, &slot.path, &mut listed).await;
                     }
                     sha = Some(s);
                 } else {
@@ -754,6 +780,7 @@ impl Ctx {
                         let remote = parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets);
                         let remote = self.renamed(&be, remote, &slot.path, &mut listed).await;
                         week = merge(&week, &remote);
+                        week = self.drop_dead(&be, week, &remote, &slot.path, &mut listed).await;
                         let meta = Meta { name: &name, profession: &prof, company: &comp, start };
                         result = be.write(&slot.path, to_markdown(&week, &meta).as_bytes(), Some(&s), &msg).await;
                         if result.is_ok() {

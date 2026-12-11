@@ -964,6 +964,12 @@ pub fn add_new_entries(mine: &Week, base: &Week, written: &Week) -> Week {
     if !new.is_empty() {
         out.topic_text = crate::attach::add(&out.topic_text, new);
     }
+    // Anlagen, die beim Zusammenfuehren als tot weggefallen sind (Datei auf dem anderen Geraet
+    // umbenannt oder geloescht): auch hier weg, sonst schriebe das naechste Speichern sie zurueck
+    let gone = crate::attach::added(&written.topic_text, &base.topic_text);
+    if !gone.is_empty() {
+        out.topic_text = crate::attach::without(&out.topic_text, &gone);
+    }
     out
 }
 
