@@ -221,11 +221,13 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
         }
     };
     on_cleanup(move || stop_outside());
+    // Signale und NodeRefs hier nur mit try_ lesen: Rueckrufe (focusout beim Entfernen, naechster
+    // Frame) koennen kommen, wenn der Knopf schon entsorgt ist; sonst bricht die App mit einer Panik ab.
     let close = move |refocus: bool| {
         open.set(false);
         stop_outside();
         if refocus {
-            if let Some(b) = btn.get_untracked() {
+            if let Some(b) = btn.try_get_untracked().flatten() {
                 let _ = b.focus();
             }
         }
@@ -234,7 +236,7 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
         close(false);
         // der Knopf wird zu „Drucken oder PDF“: Fokus dorthin, sonst faellt er auf die Seite
         request_animation_frame(move || {
-            if let Some(b) = wrap.get_untracked().and_then(|w| w.query_selector(".btn").ok().flatten()).and_then(|b| b.dyn_into::<web_sys::HtmlElement>().ok()) {
+            if let Some(b) = wrap.try_get_untracked().flatten().and_then(|w| w.query_selector(".btn").ok().flatten()).and_then(|b| b.dyn_into::<web_sys::HtmlElement>().ok()) {
                 let _ = b.focus();
             }
         });
@@ -255,7 +257,7 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
         k
     });
     let inside = move |t: Option<web_sys::EventTarget>| {
-        t.and_then(|t| t.dyn_into::<web_sys::Node>().ok()).zip(wrap.get_untracked()).map(|(n, w)| w.contains(Some(&n))).unwrap_or(false)
+        t.and_then(|t| t.dyn_into::<web_sys::Node>().ok()).zip(wrap.try_get_untracked().flatten()).map(|(n, w)| w.contains(Some(&n))).unwrap_or(false)
     };
     let start = move |_| {
         if open.get_untracked() {
@@ -293,7 +295,7 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
         ];
         outside.set_value(handles);
         request_animation_frame(move || {
-            let Some(p) = pop.get_untracked() else { return };
+            let Some(p) = pop.try_get_untracked().flatten() else { return };
             let r = p.get_bounding_client_rect();
             let vh = crate::util::window().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
             if r.bottom() > vh - 8.0 && r.top() - r.height() > 72.0 {
@@ -336,11 +338,11 @@ fn DoneButton(key: Memo<String>, week: Memo<Option<Week>>, #[prop(into)] class: 
     };
     // Fokus verlaesst die Pruefliste (Tab): schliessen
     let on_focusout = move |ev: web_sys::FocusEvent| {
-        if !open.get_untracked() {
+        if !open.try_get_untracked().unwrap_or(false) {
             return;
         }
         let to = ev.related_target().and_then(|t| t.dyn_into::<web_sys::Node>().ok());
-        if to.clone().zip(wrap.get_untracked()).map(|(n, w)| w.contains(Some(&n))).unwrap_or(false) {
+        if to.clone().zip(wrap.try_get_untracked().flatten()).map(|(n, w)| w.contains(Some(&n))).unwrap_or(false) {
             return;
         }
         // Fokus geht ins Leere (Klick auf Text in der Liste): offen lassen
@@ -977,7 +979,8 @@ fn EntryRow(key: String, idx: usize, entry: crate::week::Entry) -> impl IntoView
         let save = save.clone();
         let cancel = cancel.clone();
         move |ev: web_sys::FocusEvent| {
-            let inside = move |n: Option<web_sys::Node>| n.zip(card.get_untracked()).map(|(n, c)| c.contains(Some(&n))).unwrap_or(false);
+            // try_: verschwindet die Zeile samt Karte (andere Woche), ist `card` schon entsorgt
+            let inside = move |n: Option<web_sys::Node>| n.zip(card.try_get_untracked().flatten()).map(|(n, c)| c.contains(Some(&n))).unwrap_or(false);
             if inside(ev.related_target().and_then(|t| t.dyn_into::<web_sys::Node>().ok())) {
                 return;
             }

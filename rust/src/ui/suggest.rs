@@ -280,7 +280,8 @@ pub fn SuggestInput(
             // darunter, wenn es passt
             up.set(touch);
             request_animation_frame(move || {
-                let (Some(l), Some(i)) = (list.get_untracked(), input.get_untracked()) else { return };
+                // inzwischen eine andere Woche: Feld und Liste sind schon entsorgt
+                let (Some(l), Some(i)) = (list.try_get_untracked().flatten(), input.try_get_untracked().flatten()) else { return };
                 let (top, bottom) = visible_band();
                 let r = i.get_bounding_client_rect();
                 let need = l.get_bounding_client_rect().height() + 8.0;

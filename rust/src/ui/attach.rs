@@ -305,7 +305,8 @@ pub fn TopicAtts(key: String, text: Memo<String>) -> impl IntoView {
     // Nach dem Entfernen: Fokus auf die Kachel an derselben Stelle, sonst auf „Anlage hinzufügen“
     let refocus = move |idx: usize| {
         request_animation_frame(move || {
-            let Some(ul) = list.get_untracked() else { return };
+            // inzwischen eine andere Woche: die Kacheln sind schon entsorgt
+            let Some(ul) = list.try_get_untracked().flatten() else { return };
             let lis = ul.children();
             let target = lis
                 .item(idx as u32)

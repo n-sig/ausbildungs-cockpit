@@ -899,7 +899,8 @@ fn NoteDetail(
         spawn_local(async move {
             if let Some(p) = upload_file(ctx, file, ASSETS, Some("screenshot")).await {
                 let link = format!("![Screenshot]({}{})", "../".repeat(depth), crate::md::md_dest(&p));
-                if let Some(t) = ta.get() {
+                // waehrend des Hochladens eine andere Notiz gewaehlt: das Feld ist schon entsorgt
+                if let Some(t) = ta.try_get_untracked().flatten() {
                     let v = t.value();
                     let pos = t.selection_start().ok().flatten().unwrap_or(0) as usize;
                     let units: Vec<u16> = v.encode_utf16().collect();

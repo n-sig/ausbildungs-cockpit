@@ -77,17 +77,20 @@ pub fn MoreMenu(
             h.remove();
         }
     };
+    // Alle Zugriffe hier mit try_: Beim Wochenwechsel wird das Menue entsorgt, bevor sein Knopf
+    // aus dem DOM faellt; das focusout danach (oder ein spaeter Rueckruf) faende sonst ein
+    // entsorgtes Signal vor und braeche die App mit einer Panik ab.
     let close = move |refocus: bool| {
         open.set(false);
         stop_outside();
         if refocus {
-            if let Some(b) = btn.get_untracked() {
+            if let Some(b) = btn.try_get_untracked().flatten() {
                 let _ = b.focus();
             }
         }
     };
     let items_of = move || -> Vec<web_sys::HtmlElement> {
-        let Some(m) = menu.get_untracked() else { return vec![] };
+        let Some(m) = menu.try_get_untracked().flatten() else { return vec![] };
         let Ok(l) = m.query_selector_all("[role=menuitem]") else { return vec![] };
         (0..l.length()).filter_map(|i| l.item(i)).filter_map(|n| n.dyn_into::<web_sys::HtmlElement>().ok()).collect()
     };
@@ -100,7 +103,7 @@ pub fn MoreMenu(
             let inside = ev
                 .target()
                 .and_then(|t| t.dyn_into::<web_sys::Node>().ok())
-                .zip(wrap.get_untracked())
+                .zip(wrap.try_get_untracked().flatten())
                 .map(|(n, w)| w.contains(Some(&n)))
                 .unwrap_or(false);
             if !inside {
@@ -111,7 +114,7 @@ pub fn MoreMenu(
         outside.set_value(Some(h));
         request_animation_frame(move || {
             // zu wenig Platz unter dem Knopf: darueber oeffnen
-            if let Some(m) = menu.get_untracked() {
+            if let Some(m) = menu.try_get_untracked().flatten() {
                 let r = m.get_bounding_client_rect();
                 let vh = crate::util::window().inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
                 if r.bottom() > vh - 8.0 && r.top() - r.height() > 64.0 {
@@ -156,13 +159,14 @@ pub fn MoreMenu(
             let _ = all[i].focus();
         }
     };
-    // Fokus verlaesst das Menue (Tab, Klick woanders): schliessen
+    // Fokus verlaesst das Menue (Tab, Klick woanders): schliessen. Kommt auch, wenn der Knopf
+    // mit der ganzen Woche verschwindet (←/→); dann ist das Menue schon entsorgt.
     let on_focusout = move |ev: web_sys::FocusEvent| {
-        if !open.get_untracked() {
+        if !open.try_get_untracked().unwrap_or(false) {
             return;
         }
         let to = ev.related_target().and_then(|t| t.dyn_into::<web_sys::Node>().ok());
-        let inside = to.zip(wrap.get_untracked()).map(|(n, w)| w.contains(Some(&n))).unwrap_or(false);
+        let inside = to.zip(wrap.try_get_untracked().flatten()).map(|(n, w)| w.contains(Some(&n))).unwrap_or(false);
         if !inside {
             close(false);
         }
