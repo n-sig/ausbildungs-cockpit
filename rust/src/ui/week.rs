@@ -537,6 +537,8 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
         ctx.edit_week(&ks.get_value(), |w| {
             w.days[idx].entries.push(crate::week::Entry { id: new_id(), text: t, hours: h });
         });
+        // ein anderer Eintrag: die Leiste „N Zeilen erkannt“ ist erledigt
+        pasted.set(None);
         reset_field();
     };
     // „Als N Einträge anlegen“: je Zeile ein Eintrag, Stunden aus der Zeile, sonst aus dem Feld
@@ -593,6 +595,28 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
         }
     };
     let n_pasted = Memo::new(move |_| pasted.with(|p| p.as_deref().map(|t| crate::import::pasted_lines(t).len()).unwrap_or(0)));
+    // Leiste verwerfen: ×, Esc im leeren Feld oder auf der Leiste, neue Eingabe im Feld
+    let dismiss = move |refocus: bool| {
+        pasted.set(None);
+        if refocus {
+            if let Some(i) = input.get_untracked() {
+                let _ = i.focus();
+            }
+        }
+    };
+    let on_form_key = move |ev: web_sys::KeyboardEvent| {
+        if ev.key() == "Escape" && !ev.default_prevented() && pasted.with_untracked(Option::is_some) {
+            ev.prevent_default();
+            ev.stop_propagation();
+            dismiss(true);
+        }
+    };
+    let on_form_input = move |ev: web_sys::Event| {
+        let in_text = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()).map(|e| e.class_list().contains("add-text")).unwrap_or(false);
+        if in_text && pasted.with_untracked(Option::is_some) {
+            dismiss(false);
+        }
+    };
 
     // Vorschlaege: alle geladenen Wochen, erst beim Tippen berechnet (Memo ist faul)
     let pool = Memo::new(move |_| {
@@ -679,7 +703,7 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
                         <p class="absence">{format!("{}: zählt mit {} h", d.kind.label(), fmt_h(d.target))}</p>
                     })
                 }}
-                <form class="add" on:submit=move |ev| { ev.prevent_default(); add(); }>
+                <form class="add" on:submit=move |ev| { ev.prevent_default(); add(); } on:keydown=on_form_key on:input=on_form_input>
                     <super::suggest::SuggestInput input=input text=text source=source on_take=on_take
                         on_enter=Callback::new(move |_| add())
                         on_lines=Callback::new(move |t: String| pasted.set(Some(t)))
@@ -704,6 +728,10 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
                                 <span class="add-lines-t" role="status">{format!("{} Zeilen erkannt", n)}</span>
                                 <button type="button" class="btn small primary" on:click=move |_| add_lines()>{format!("Als {} Einträge anlegen", n)}</button>
                                 <button type="button" class="btn small" on:click=move |_| add_joined()>"Als einen Eintrag"</button>
+                                <button type="button" class="icon-btn small add-lines-x" on:click=move |_| dismiss(true)
+                                    aria-label="Erkannte Zeilen verwerfen" title="Verwerfen (Esc)">
+                                    <Icon name="x"/>
+                                </button>
                             </div>
                         }
                     })}

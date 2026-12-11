@@ -381,6 +381,8 @@ button.e-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 
   border-radius: 10px; background: var(--accent-soft); }
 .add-lines-t { margin-right: auto; font-size: 13px; font-weight: 600; }
 .add-lines .btn.small { min-height: 28px; padding: 3px 10px; }
+.add-lines .add-lines-x { min-width: 28px; height: 28px; margin-left: -2px; }
+@media (pointer: coarse) { .add-lines .add-lines-x { min-width: 44px; height: 44px; } }
 .hbox input.bad, .to-report-form input.h.bad { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 22%, transparent); }
 /* Vorschlagsliste „Schon mal eingetragen“ unter (oder ueber) dem Feld */
 .sugg-wrap { position: relative; display: block; min-width: 0; }
