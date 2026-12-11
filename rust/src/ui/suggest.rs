@@ -6,7 +6,8 @@
 //! Enter uebernimmt Text und zuletzt benutzte Stunden. Enter ohne markierte Zeile traegt ein, was im
 //! Feld steht. Esc schliesst, ein zweites Esc leert das Feld. Die Trefferzahl wird vorgelesen.
 //! Am Handy stehen hoechstens 3 Vorschlaege ueber dem Feld, damit nichts unter der Tastatur liegt.
-//! Mehrzeilig Eingefuegtes geht an `on_lines` (der Aufrufer fragt: einzeln oder als ein Eintrag).
+//! Mehrzeilig Eingefuegtes geht an `on_lines`, wenn daraus mindestens zwei Eintraege werden (der
+//! Aufrufer fragt: einzeln oder als ein Eintrag); sonst kommt es als eine Zeile ins Feld.
 //!
 //! Die Rangfolge ist rein und getestet: Anfang des Textes vor Wortanfang vor irgendwo im Text,
 //! danach Haeufigkeit, wie kurz es her ist und ob es am selben Wochentag war. Schul- und
@@ -19,6 +20,28 @@ use std::cell::Cell;
 
 /// Hoechstens so viele Vorschlaege
 pub const MAX: usize = 6;
+
+/// Was beim Einfuegen passiert
+#[derive(Debug, PartialEq)]
+pub(crate) enum Paste {
+    /// eine Zeile: der Browser fuegt selbst ein
+    Native,
+    /// mindestens zwei Eintraege (wie `import::pasted_lines` sie zaehlt): an `on_lines`
+    Lines,
+    /// sonst als eine Zeile an der Cursorstelle ins Feld, nichts geht verloren
+    /// („Drucker eingerichtet“ und „2 h“ in getrennten Zeilen, Zeilen nur mit „**“ oder „|“)
+    One(String),
+}
+
+pub(crate) fn paste_plan(t: &str) -> Paste {
+    if !t.contains(['\n', '\r']) {
+        Paste::Native
+    } else if crate::import::pasted_lines(t).len() >= 2 {
+        Paste::Lines
+    } else {
+        Paste::One(crate::week::single_line(t))
+    }
+}
 
 /// Ein frueher eingetragener Text (zusammengefasst ueber alle Wochen)
 #[derive(Clone, Debug, PartialEq)]
@@ -360,24 +383,24 @@ pub fn SuggestInput(
         }
     };
 
-    // Einfuegen: mehrere Zeilen fragt der Aufrufer nach; eine Zeile mit Umbruch am Ende ohne Umbruch
+    // Einfuegen: mehrere Eintraege fragt der Aufrufer nach, sonst eine Zeile ohne Umbruch ins Feld
     let on_paste = move |ev: web_sys::ClipboardEvent| {
         let Some(t) = ev.clipboard_data().and_then(|d| d.get_data("text/plain").ok()) else { return };
-        if !t.contains(['\n', '\r']) {
-            return;
-        }
+        let one = match paste_plan(&t) {
+            Paste::Native => return,
+            Paste::Lines => {
+                ev.prevent_default();
+                close();
+                on_lines.run(t);
+                return;
+            }
+            Paste::One(one) => one,
+        };
         ev.prevent_default();
-        let lines = t.lines().filter(|l| !l.trim().is_empty()).count();
-        if lines >= 2 {
-            close();
-            on_lines.run(t);
-            return;
-        }
         if let Some(el) = input.get_untracked() {
-            let one = t.trim();
             let start = el.selection_start().ok().flatten().unwrap_or(0);
             let end = el.selection_end().ok().flatten().unwrap_or(start);
-            let _ = el.set_range_text_with_start_and_end(one, start, end);
+            let _ = el.set_range_text_with_start_and_end(&one, start, end);
             let caret = start + one.encode_utf16().count() as u32;
             let _ = el.set_selection_range(caret, caret);
             text.set(el.value());
@@ -468,6 +491,25 @@ mod tests {
             w.days[i].entries = es.iter().enumerate().map(|(n, (t, h))| Entry { id: format!("{}-{}-{}", kw, i, n), text: t.to_string(), hours: *h }).collect();
         }
         w
+    }
+
+    #[test]
+    fn einfuegen_verschluckt_nichts() {
+        // nur wenn die Leiste „N Zeilen erkannt“ erscheint (ab 2 Eintraegen), geht der Text dorthin
+        assert_eq!(paste_plan("Drucker eingerichtet"), Paste::Native);
+        assert_eq!(paste_plan("Drucker eingerichtet\nMonitor getauscht"), Paste::Lines);
+        assert_eq!(paste_plan("- Drucker eingerichtet\n- Monitor getauscht 1 h\n"), Paste::Lines);
+        for (t, one) in [
+            ("Drucker eingerichtet\n2 h", "Drucker eingerichtet 2 h"),
+            ("Drucker eingerichtet\n(1,5 h)", "Drucker eingerichtet (1,5 h)"),
+            ("Drucker eingerichtet\r\n1,5 Std.\r\n", "Drucker eingerichtet 1,5 Std."),
+            ("Monitor getauscht\n**", "Monitor getauscht **"),
+            ("Ticket 4711\n|", "Ticket 4711 |"),
+            ("Drucker eingerichtet\n\n", "Drucker eingerichtet"),
+            ("\n \n", ""),
+        ] {
+            assert_eq!(paste_plan(t), Paste::One(one.to_string()), "{:?}", t);
+        }
     }
 
     #[test]
