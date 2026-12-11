@@ -169,17 +169,22 @@ const MAX_TITLE: usize = 120;
 /// letzten Wortgrenze davor mit „…“ (nicht mitten im Wort, so steht er auch im Ausdruck).
 fn clean_title(t: &str) -> String {
     let s: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    shorten(&s.split_whitespace().collect::<Vec<_>>().join(" "), MAX_TITLE)
+}
+
+/// Hoechstens `max` Zeichen; laengere enden an der letzten Wortgrenze davor mit „…“
+fn shorten(s: &str, max: usize) -> String {
     let chars: Vec<char> = s.chars().collect();
-    if chars.len() <= MAX_TITLE {
-        return s;
+    if chars.len() <= max {
+        return s.to_string();
     }
-    // Platz fuer „…“: hoechstens 119 Zeichen Text. Wortgrenze = Leerzeichen dahinter; liegt die
-    // letzte zu weit vorn (ein einziges sehr langes Wort), wird hart gekuerzt.
-    let room = MAX_TITLE - 1;
-    let cut = (MAX_TITLE / 2..=room).rev().find(|&i| chars[i] == ' ').unwrap_or(room);
+    // Platz fuer „…“: hoechstens max − 1 Zeichen Text. Wortgrenze = Leerzeichen dahinter; liegt
+    // die letzte zu weit vorn (ein einziges sehr langes Wort), wird hart gekuerzt. Ein „…“ vom
+    // ersten Kuerzen faellt weg, sonst stuende „……“ da.
+    let room = max - 1;
+    let cut = (max / 2..=room).rev().find(|&i| chars[i] == ' ').unwrap_or(room);
     let head: String = chars[..cut].iter().collect();
-    format!("{}…", head.trim_end_matches([' ', ',', ';', ':', '-', '–', '—']))
+    format!("{}…", head.trim_end_matches([' ', ',', ';', ':', '-', '–', '—', '…']))
 }
 
 fn escape(t: &str) -> String {
@@ -605,13 +610,20 @@ fn numbered(word: &str, d: NaiveDate, text: &str) -> String {
 }
 
 /// Titel, der schon am Thema steht, bekommt eine Zahl dazu („Patchfeld (2)“), damit zwei
-/// gleichnamige Dateien in Kacheln und Ausdruck unterscheidbar bleiben.
+/// gleichnamige Dateien in Kacheln und Ausdruck unterscheidbar bleiben. Ein langer Titel wird
+/// vorher so gekuerzt, dass die Zahl noch in die 120 Zeichen passt (Att::new kuerzt sonst nach).
 fn unique(title: String, text: &str) -> String {
     let taken: Vec<String> = atts(text).iter().map(Att::title).collect();
     if !taken.contains(&title) {
         return title;
     }
-    (2..).map(|n| format!("{} ({})", title, n)).find(|t| !taken.contains(t)).unwrap_or(title)
+    (2..)
+        .map(|n| {
+            let tail = format!(" ({})", n);
+            format!("{}{}", shorten(&title, MAX_TITLE - tail.chars().count()), tail)
+        })
+        .find(|t| !taken.contains(t))
+        .unwrap_or(title)
 }
 
 /// Name der Anlage fuer eine Datei aus den Notizen. Bot-Dateien ohne eigenen Titel bekommen das
@@ -1009,6 +1021,37 @@ mod tests {
         let exact = format!("{} {}", "a".repeat(60), "b".repeat(59));
         assert_eq!(clean_title(&exact), exact);
         assert_eq!(clean_title("  Netzplan \n Raum 2.14 "), "Netzplan Raum 2.14");
+    }
+
+    #[test]
+    fn langer_titel_mehrfach_angehaengt_behaelt_die_zahl() {
+        // dieselbe Datei dreimal vom PC angehaengt: 2. und 3. Kopie bleiben unterscheidbar
+        let day = d("2026-12-11");
+        let cut = format!("{}xxxxxxx Ende Zusatzwort", "Netzwerkdoku ".repeat(8));
+        let fits = format!("{} {}", "Netzwerkdoku ".repeat(8).trim_end(), "a".repeat(13));
+        assert!(cut.chars().count() > 120 && fits.chars().count() == 117);
+        for stem in [cut, fits] {
+            let mut text = "Text".to_string();
+            let mut titles = vec![];
+            for i in 1..=3 {
+                let (folder, name, title) = upload_target(&format!("{}.pdf", stem), "application/pdf", day, &text, false);
+                let path = format!("{}/{}", folder, name.replace(".pdf", &format!("-{}.pdf", i)));
+                text = add(&text, vec![Att::new(&title, &path, WEEK)]);
+                // Att::new kuerzt nicht noch einmal
+                assert_eq!(atts(&text)[i - 1].title(), title);
+                titles.push(title);
+            }
+            assert!(titles[0].chars().count() >= 117, "{}", titles[0]);
+            for (i, t) in titles.iter().enumerate() {
+                assert!(t.chars().count() <= 120, "{} ({} Zeichen)", t, t.chars().count());
+                assert!(!t.contains("……"), "{}", t);
+                if i > 0 {
+                    assert!(t.ends_with(&format!(" ({})", i + 1)), "{}", t);
+                    assert!(t.starts_with("Netzwerkdoku Netzwerkdoku"), "{}", t);
+                }
+            }
+            assert!(titles[1] != titles[2] && titles[0] != titles[1]);
+        }
     }
 
     #[test]
