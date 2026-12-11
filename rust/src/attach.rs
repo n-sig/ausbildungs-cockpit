@@ -464,8 +464,41 @@ pub fn merge_text(mine: &str, theirs: &str) -> String {
 
 /// Verweise auf `old` (Pfad im Repository) in einem Thema auf `new` umstellen (Umbenennen oder
 /// Verschieben einer Notiz). Nur echte Markdown-Links; None, wenn sich nichts aendert.
+/// Hat die Anlage noch den Titel, den das Cockpit vergeben hat („Notiz vom 10.12.2026“), und
+/// bekommt die Datei einen eigenen Namen, uebernimmt die Anlage diesen Namen. Von Hand
+/// vergebene Titel bleiben.
 pub fn rewrite(text: &str, week_path: &str, old: &str, new: &str) -> Option<String> {
-    crate::md::rewrite_links(text, dir_of(week_path), old, new)
+    let t = crate::md::rewrite_links(text, dir_of(week_path), old, new)?;
+    let fresh = clean_title(&NoteItem::from(&crate::fs::FileEntry { path: new.to_string(), sha: String::new(), size: 0 }).title);
+    if fresh.is_empty() || is_auto_title(&fresh) {
+        return Some(t);
+    }
+    let (body, mut atts) = split(&t);
+    let mut renamed = false;
+    for a in atts.iter_mut() {
+        if a.path(week_path).as_deref() == Some(new) && is_given_title(&unescape(&a.label)) {
+            a.label = escape(&fresh);
+            renamed = true;
+        }
+    }
+    Some(if renamed { join(&body, &atts) } else { t })
+}
+
+/// Alle Umbenennungen (alt, neu) nacheinander auf ein Thema anwenden
+pub fn rewrite_all(text: &str, week_path: &str, renames: &[(String, String)]) -> String {
+    renames.iter().fold(text.to_string(), |t, (o, n)| rewrite(&t, week_path, o, n).unwrap_or(t))
+}
+
+/// Titel, wie ihn das Cockpit vergibt: „Foto vom 11.12.2026“, „Screenshot 2 vom 10.12.2026“
+fn is_given_title(t: &str) -> bool {
+    let Some((head, date)) = t.trim().rsplit_once(" vom ") else { return false };
+    let date_ok = date.len() == 10
+        && date.char_indices().all(|(i, c)| if i == 2 || i == 5 { c == '.' } else { c.is_ascii_digit() });
+    let word = match head.rsplit_once(' ') {
+        Some((w, n)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => w,
+        _ => head,
+    };
+    date_ok && (is_auto_title(word) || word == "Anlage")
 }
 
 /// Pfade aller Dateien, auf die das Thema verweist (Anlagen und Links im Text), klein geschrieben
@@ -1024,5 +1057,41 @@ mod tests {
         let a = &atts(&n)[0];
         assert_eq!((a.title().as_str(), a.path(WEEK).as_deref()), ("Plan [neu]", Some("03_Betrieb_Notizen/2026-12-11_plan.pdf")));
         assert_eq!(body(&n), "Text");
+    }
+
+    #[test]
+    fn umbenennen_gibt_automatischen_titeln_den_neuen_namen() {
+        let old = "03_Betrieb_Notizen/note_2026-12-10_135210_a3f1.md";
+        let new = "03_Betrieb_Notizen/2026-12-10_135210_Durchgang J2 gemessen.md";
+        let auto = att_for(&item(old), WEEK, "");
+        assert_eq!(auto.title(), "Notiz vom 10.12.2026");
+        let own = att("Messprotokoll", old);
+        let t = join("Text", &[auto.clone()]);
+        let n = rewrite(&t, WEEK, old, new).unwrap();
+        let a = &atts(&n)[0];
+        assert_eq!((a.title().as_str(), a.path(WEEK).as_deref()), ("Durchgang J2 gemessen", Some(new)));
+        // eigener Titel bleibt; gezaehlte automatische Titel folgen auch
+        let n = rewrite(&join("Text", &[own.clone()]), WEEK, old, new).unwrap();
+        assert_eq!(atts(&n)[0].title(), "Messprotokoll");
+        let t = join("Text", &[att("Screenshot 2 vom 10.12.2026", old)]);
+        assert_eq!(atts(&rewrite(&t, WEEK, old, new).unwrap())[0].title(), "Durchgang J2 gemessen");
+        // neuer Name ohne eigenen Text (nur verschoben): Titel bleibt
+        let moved = "05_Transfer_Inbox/note_2026-12-10_135210_a3f1.md";
+        assert_eq!(atts(&rewrite(&t, WEEK, old, moved).unwrap())[0].title(), "Screenshot 2 vom 10.12.2026");
+        assert!(!is_given_title("Foto vom Serverraum") && !is_given_title("Netzplan vom 10.12.2026") && is_given_title("Anlage vom 01.02.2027"));
+    }
+
+    #[test]
+    fn umbenennung_gilt_auch_fuer_den_stand_vom_anderen_geraet() {
+        // offline gespeicherte Woche hat den neuen Link, auf GitHub steht noch der alte
+        let old = "04_Assets_Screenshots/2026-12-10_plan.png";
+        let new = "04_Assets_Screenshots/2026-12-10_Netzplan Raum 2.png";
+        let mine = join("Text", &[att("Netzplan", new)]);
+        let theirs = format!("{}\nNachtrag", join("Text", &[att("Netzplan", old)]));
+        assert_eq!(atts(&merge_text(&mine, &theirs)).len(), 2, "ohne Umbenennung: alter Link kaeme zurueck");
+        let renames = vec![(old.to_string(), new.to_string())];
+        let merged = merge_text(&mine, &rewrite_all(&theirs, WEEK, &renames));
+        assert_eq!(atts(&merged), vec![att("Netzplan", new)]);
+        assert!(body(&merged).contains("Nachtrag"));
     }
 }

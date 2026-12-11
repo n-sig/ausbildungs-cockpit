@@ -221,6 +221,9 @@ pub struct Ctx {
     toast_seq: StoredValue<u32>,
     /// Rueckgaengig-Aktionen der offenen Meldungen (nach Meldungs-id)
     undo_fns: StoredValue<Vec<(u32, UndoFn)>>,
+    /// Umbenannte Notizen dieser Sitzung (alt, neu): Beim Zusammenfuehren mit dem Stand auf
+    /// GitHub werden alte Links auch dort umgestellt, sonst kaeme der alte Link als „Fehlt“ zurueck.
+    renames: StoredValue<Vec<(String, String)>>,
 }
 
 pub fn ctx() -> Ctx {
@@ -254,6 +257,7 @@ impl Ctx {
             shared_base: StoredValue::new(None),
             toast_seq: StoredValue::new(0),
             undo_fns: StoredValue::new(vec![]),
+            renames: StoredValue::new(vec![]),
         }
     }
 
@@ -674,6 +678,16 @@ impl Ctx {
         self.save_timer.set_value(h);
     }
 
+    /// Stand einer Woche von GitHub mit den Umbenennungen dieser Sitzung (vor dem Zusammenfuehren)
+    fn renamed(&self, mut w: Week, path: &str) -> Week {
+        self.renames.with_value(|r| {
+            if !r.is_empty() {
+                w.topic_text = crate::attach::rewrite_all(&w.topic_text, path, r);
+            }
+        });
+        w
+    }
+
     /// Alle geaenderten Wochen hochladen. Laeuft nie doppelt.
     pub async fn flush(&self) {
         if self.saving.get_value() {
@@ -696,7 +710,7 @@ impl Ctx {
                 // aus dem Offline-Speicher: erst mit dem aktuellen Stand abgleichen
                 if let Ok(Some((bytes, s))) = be.read(&slot.path).await {
                     let targets = self.shared.with_untracked(|s| s.targets);
-                    let remote = parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets);
+                    let remote = self.renamed(parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets), &slot.path);
                     if Some(&s) != sha.as_ref() {
                         week = merge(&week, &remote);
                     }
@@ -712,7 +726,7 @@ impl Ctx {
                 let targets = self.shared.with_untracked(|s| s.targets);
                 match be.read(&slot.path).await {
                     Ok(Some((bytes, s))) => {
-                        let remote = parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets);
+                        let remote = self.renamed(parse_markdown(&String::from_utf8_lossy(&bytes), week.year, week.kw, &targets), &slot.path);
                         week = merge(&week, &remote);
                         let meta = Meta { name: &name, profession: &prof, company: &comp, start };
                         result = be.write(&slot.path, to_markdown(&week, &meta).as_bytes(), Some(&s), &msg).await;
@@ -1089,6 +1103,7 @@ impl Ctx {
         }
         match be.commit(&changes, &expect, msg).await {
             Ok(()) => {
+                self.renames.update_value(|r| r.push((old.to_string(), new.to_string())));
                 let list = be.list().await.ok();
                 match &list {
                     Some(l) => self.files.set(l.clone()),
@@ -1243,6 +1258,7 @@ impl Ctx {
         self.shared_sha.set(None);
         self.shared_dirty.set(false);
         self.shared_base.set_value(None);
+        self.renames.set_value(vec![]);
         self.sync.set(SyncState::Ok);
     }
 }
