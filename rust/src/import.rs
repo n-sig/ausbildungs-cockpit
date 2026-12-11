@@ -673,10 +673,14 @@ fn entry_line(line: &str) -> (String, Option<f64>) {
 
 /// Mehrzeilig ins Feld „Was hast du gemacht?“ eingefuegt: je Zeile mit Text ein Eintrag (Text,
 /// Stunden, falls die Zeile welche nennt). Aufzaehlungszeichen vorne fallen weg, Leerzeilen auch.
-/// Eine Zeile nur mit Stunden („Drucker eingerichtet“, darunter „2 h“) gehoert zur Zeile davor,
-/// wenn die noch keine Stunden hat.
+/// Zeilen nur mit Stunden: Die Form zeigt die erste Zeile mit Inhalt. Ist sie Text („Drucker
+/// eingerichtet“, darunter „2 h“), gehoert eine Stundenzeile zum Eintrag davor, sonst („2 h“,
+/// darunter „Drucker eingerichtet“) zum Eintrag danach – jeweils nur, wenn der noch keine Stunden
+/// hat. Sonst landete jede Stunde beim falschen Eintrag.
 pub fn pasted_lines(text: &str) -> Vec<(String, Option<f64>)> {
     let mut out: Vec<(String, Option<f64>)> = vec![];
+    let mut hours_first = None;
+    let mut ahead: Option<f64> = None;
     for l in text.lines() {
         let l = l.trim();
         let l = strip_bullet(l).unwrap_or(l);
@@ -685,10 +689,17 @@ pub fn pasted_lines(text: &str) -> Vec<(String, Option<f64>)> {
         }
         let (t, h) = entry_line(l);
         let t = crate::week::single_line(&t);
+        if t.is_empty() && h.is_none() {
+            continue;
+        }
+        let first = *hours_first.get_or_insert(t.is_empty());
         if !t.is_empty() {
-            out.push((t, h));
-        } else if let (Some(h), Some(last)) = (h, out.last_mut().filter(|(_, lh)| lh.is_none())) {
-            last.1 = Some(h);
+            let pending = ahead.take();
+            out.push((t, h.or(pending)));
+        } else if first {
+            ahead = ahead.or(h);
+        } else if let Some(last) = out.last_mut().filter(|(_, lh)| lh.is_none()) {
+            last.1 = h;
         }
     }
     out
@@ -2760,9 +2771,21 @@ Offene Fragen:
         // Stunden in einer eigenen Zeile unter dem Text: gehoeren zum Eintrag davor
         let p = pasted_lines("Drucker eingerichtet\n2 h\nMonitor getauscht\n1 h");
         assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(2.0)), ("Monitor getauscht".into(), Some(1.0))]);
-        // nur, wenn der Eintrag davor noch keine Stunden hat; vor dem ersten Eintrag fallen sie weg
-        let p = pasted_lines("3 h\nDrucker eingerichtet (1 h)\n0,5 h\nMonitor getauscht\n");
-        assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(1.0)), ("Monitor getauscht".into(), None)]);
+        // nur, wenn der Eintrag davor noch keine Stunden hat; die zweite Stundenzeile faellt weg
+        let p = pasted_lines("Drucker eingerichtet (1 h)\n0,5 h\nMonitor getauscht\n2 h\n3 h\n");
+        assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(1.0)), ("Monitor getauscht".into(), Some(2.0))]);
+        // Stunden ueber dem Text: gehoeren zum Eintrag danach, keine faellt weg oder verrutscht
+        let p = pasted_lines("2 h\nDrucker eingerichtet\n1 h\nMonitor getauscht");
+        assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(2.0)), ("Monitor getauscht".into(), Some(1.0))]);
+        let p = pasted_lines("- 2 h\n\n- Drucker eingerichtet\n- 1,5 h\n- Monitor getauscht\n- Doku\n");
+        assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(2.0)), ("Monitor getauscht".into(), Some(1.5)), ("Doku".into(), None)]);
+        // auch hier nur, wenn der Eintrag keine eigenen Stunden hat; am Ende uebrige fallen weg
+        let p = pasted_lines("3 h\nDrucker eingerichtet (1 h)\n0,5 h\nMonitor getauscht\n4 h\n");
+        assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(1.0)), ("Monitor getauscht".into(), Some(0.5))]);
+        // Uhrzeiten ohne Einheit sind keine Stunden: bleiben Text
+        let p = pasted_lines("09:00\nDrucker eingerichtet\n");
+        assert_eq!(p.len(), 2);
+        assert!(p.iter().all(|(_, h)| h.is_none()));
     }
 
     #[test]
