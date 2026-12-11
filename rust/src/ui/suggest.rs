@@ -1,9 +1,12 @@
 //! Vorschlagsliste „Schon mal eingetragen“ am Eingabefeld eines Tages (ersetzt die datalist).
 //!
-//! Das Feld bleibt ein einzeiliges `<input>` mit ARIA-Combobox: die Liste erscheint ab 2 Zeichen
-//! (Pfeil runter im leeren Feld zeigt die haeufigsten), Pfeile waehlen, Enter uebernimmt Text und
-//! zuletzt benutzte Stunden. Enter ohne markierte Zeile traegt ein, was im Feld steht. Esc schliesst,
-//! ein zweites Esc leert das Feld. Die Trefferzahl wird vorgelesen.
+//! Das Feld ist eine mitwachsende `<textarea rows=1>` mit ARIA-Combobox (langer Text ist beim
+//! Tippen ganz zu sehen; Eintraege bleiben einzeilig, Enter fuegt keinen Umbruch ein). Die Liste
+//! erscheint ab 2 Zeichen (Pfeil runter im leeren Feld zeigt die haeufigsten), Pfeile waehlen,
+//! Enter uebernimmt Text und zuletzt benutzte Stunden. Enter ohne markierte Zeile traegt ein, was im
+//! Feld steht. Esc schliesst, ein zweites Esc leert das Feld. Die Trefferzahl wird vorgelesen.
+//! Am Handy stehen hoechstens 3 Vorschlaege ueber dem Feld, damit nichts unter der Tastatur liegt.
+//! Mehrzeilig Eingefuegtes geht an `on_lines` (der Aufrufer fragt: einzeln oder als ein Eintrag).
 //!
 //! Die Rangfolge ist rein und getestet: Anfang des Textes vor Wortanfang vor irgendwo im Text,
 //! danach Haeufigkeit, wie kurz es her ist und ob es am selben Wochentag war. Schul- und
@@ -180,14 +183,36 @@ thread_local! {
     static SEQ: Cell<u32> = const { Cell::new(0) };
 }
 
+/// Am Handy: hoechstens so viele Vorschlaege, direkt ueber dem Feld
+pub const MAX_TOUCH: usize = 3;
+
+fn coarse() -> bool {
+    crate::util::window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|m| m.matches())
+}
+
+/// Sichtbarer Bereich (oben, unten) im Fenster. Die Bildschirmtastatur am Handy verkleinert nur
+/// den visualViewport, `innerHeight` bleibt gleich.
+fn visible_band() -> (f64, f64) {
+    let w = crate::util::window();
+    let vv = js_sys::Reflect::get(&w, &"visualViewport".into()).ok().filter(|v| v.is_object());
+    let num = |v: &wasm_bindgen::JsValue, k: &str| js_sys::Reflect::get(v, &k.into()).ok().and_then(|x| x.as_f64());
+    match vv.as_ref().and_then(|v| Some((num(v, "offsetTop")?, num(v, "height")?))) {
+        Some((top, h)) => (top, top + h),
+        None => (0.0, w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0)),
+    }
+}
+
 /// Eingabefeld mit Vorschlagsliste. `source` liefert die Treffer zur Eingabe, `on_take` uebernimmt
-/// einen Treffer (Text setzt die Komponente selbst, Stunden entscheidet der Aufrufer).
+/// einen Treffer (Text setzt die Komponente selbst, Stunden entscheidet der Aufrufer). `on_enter`:
+/// Enter ohne markierten Vorschlag (eintragen). `on_lines`: mehrzeiliger Text wurde eingefuegt.
 #[component]
 pub fn SuggestInput(
-    input: NodeRef<html::Input>,
+    input: NodeRef<html::Textarea>,
     text: RwSignal<String>,
     source: Callback<String, Vec<Hit>>,
     on_take: Callback<Hit>,
+    on_enter: Callback<()>,
+    on_lines: Callback<String>,
     label: String,
     #[prop(into)] placeholder: Signal<String>,
 ) -> impl IntoView {
@@ -200,10 +225,16 @@ pub fn SuggestInput(
     let active = RwSignal::new(None::<usize>);
     let up = RwSignal::new(false);
     let list = NodeRef::<html::Div>::new();
+    let touch = coarse();
 
     let close = move || {
         open.set(false);
         active.set(None);
+    };
+    let grow = move || {
+        if let Some(el) = input.get_untracked() {
+            super::widgets::autosize(&el);
+        }
     };
     // Liste fuer die aktuelle Eingabe (force: auch unter 2 Zeichen, z. B. Pfeil runter)
     let refresh = move |force: bool| {
@@ -213,23 +244,25 @@ pub fn SuggestInput(
             close();
             return;
         }
-        let h = source.run(q);
+        let mut h = source.run(q);
+        if touch {
+            h.truncate(MAX_TOUCH);
+        }
         let any = !h.is_empty();
         hits.set(h);
         active.set(None);
         open.set(any);
         if any {
-            // am Handy steht die Tastatur unten: wenn unter dem Feld kein Platz ist, darueber oeffnen
-            up.set(false);
+            // Platz im sichtbaren Bereich: am Handy darueber (die Tastatur steht unten), sonst
+            // darunter, wenn es passt
+            up.set(touch);
             request_animation_frame(move || {
                 let (Some(l), Some(i)) = (list.get_untracked(), input.get_untracked()) else { return };
-                let w = crate::util::window();
-                let vh = w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
-                let below = vh - i.get_bounding_client_rect().bottom();
+                let (top, bottom) = visible_band();
+                let r = i.get_bounding_client_rect();
                 let need = l.get_bounding_client_rect().height() + 8.0;
-                if below < need && i.get_bounding_client_rect().top() > need {
-                    up.set(true);
-                }
+                let (above, below) = (r.top() - top, bottom - r.bottom());
+                up.set(if touch { above >= need || below < need } else { below < need && above > need });
             });
         }
     };
@@ -242,6 +275,7 @@ pub fn SuggestInput(
             let _ = el.set_selection_range(end, end);
             let _ = el.focus();
         }
+        grow();
         close();
         on_take.run(h);
     };
@@ -262,12 +296,36 @@ pub fn SuggestInput(
     });
 
     let on_key = move |ev: web_sys::KeyboardEvent| {
-        if ev.is_composing() || ev.key_code() == 229 || ev.alt_key() || ev.ctrl_key() || ev.meta_key() {
+        // Enter bestaetigt eine laufende Eingabe (IME); Safari meldet das ohne isComposing, mit 229
+        if ev.is_composing() || ev.key_code() == 229 {
+            return;
+        }
+        // Enter (auch mit Umschalt oder Strg) fuegt nie einen Umbruch ein: Eintraege sind einzeilig
+        if ev.key() == "Enter" {
+            ev.prevent_default();
+            if let (true, Some(a), false) = (open.get_untracked(), active.get_untracked(), ev.ctrl_key() || ev.meta_key()) {
+                take(a);
+            } else {
+                close();
+                on_enter.run(());
+            }
+            return;
+        }
+        if ev.alt_key() || ev.ctrl_key() || ev.meta_key() {
             return;
         }
         let n = hits.with_untracked(|h| h.len());
         match ev.key().as_str() {
             "ArrowDown" => {
+                // langer, umbrochener Text: Pfeil runter bewegt erst den Cursor, am Textende oeffnet er
+                // die Liste
+                let inside = input.get_untracked().is_some_and(|el| {
+                    let end = el.value().encode_utf16().count() as u32;
+                    el.client_height() > 50 && el.selection_end().ok().flatten() != Some(end)
+                });
+                if !open.get_untracked() && inside {
+                    return;
+                }
                 ev.prevent_default();
                 if !open.get_untracked() {
                     refresh(true);
@@ -282,15 +340,6 @@ pub fn SuggestInput(
                 ev.prevent_default();
                 active.set(Some(active.get_untracked().map(|a| (a + n - 1) % n).unwrap_or(n - 1)));
             }
-            "Enter" => {
-                // markierte Zeile: uebernehmen; sonst normal absenden (traegt ein, was im Feld steht)
-                if let (true, Some(a)) = (open.get_untracked(), active.get_untracked()) {
-                    ev.prevent_default();
-                    take(a);
-                } else {
-                    close();
-                }
-            }
             "Escape" => {
                 if open.get_untracked() {
                     ev.prevent_default();
@@ -303,11 +352,38 @@ pub fn SuggestInput(
                     if let Some(el) = input.get_untracked() {
                         el.set_value("");
                     }
+                    grow();
                 }
             }
             "Tab" => close(),
             _ => {}
         }
+    };
+
+    // Einfuegen: mehrere Zeilen fragt der Aufrufer nach; eine Zeile mit Umbruch am Ende ohne Umbruch
+    let on_paste = move |ev: web_sys::ClipboardEvent| {
+        let Some(t) = ev.clipboard_data().and_then(|d| d.get_data("text/plain").ok()) else { return };
+        if !t.contains(['\n', '\r']) {
+            return;
+        }
+        ev.prevent_default();
+        let lines = t.lines().filter(|l| !l.trim().is_empty()).count();
+        if lines >= 2 {
+            close();
+            on_lines.run(t);
+            return;
+        }
+        if let Some(el) = input.get_untracked() {
+            let one = t.trim();
+            let start = el.selection_start().ok().flatten().unwrap_or(0);
+            let end = el.selection_end().ok().flatten().unwrap_or(start);
+            let _ = el.set_range_text_with_start_and_end(one, start, end);
+            let caret = start + one.encode_utf16().count() as u32;
+            let _ = el.set_selection_range(caret, caret);
+            text.set(el.value());
+        }
+        grow();
+        refresh(false);
     };
 
     let status = move || {
@@ -323,12 +399,13 @@ pub fn SuggestInput(
     let oid = opt_id.clone();
     view! {
         <span class="sugg-wrap">
-            <input
+            <textarea
                 node_ref=input
                 class="add-text"
-                type="text"
+                rows="1"
                 role="combobox"
                 autocomplete="off"
+                enterkeyhint="done"
                 aria-autocomplete="list"
                 aria-expanded=move || open.get().to_string()
                 aria-controls=list_id.clone()
@@ -336,13 +413,25 @@ pub fn SuggestInput(
                 aria-label=label
                 placeholder=move || placeholder.get()
                 on:input=move |ev| {
-                    text.set(event_target_value(&ev));
+                    let v = event_target_value(&ev);
+                    // Umbrueche (gezogener Text, Diktat) gleich zu Leerzeichen: Eintraege sind einzeilig
+                    if v.contains(['\n', '\r']) {
+                        let one = v.replace("\r\n", " ").replace(['\n', '\r'], " ");
+                        if let Some(el) = input.get_untracked() {
+                            el.set_value(&one);
+                        }
+                        text.set(one);
+                    } else {
+                        text.set(v);
+                    }
+                    grow();
                     refresh(false);
                 }
                 on:keydown=on_key
+                on:paste=on_paste
                 on:blur=move |_| close()
-            />
-            <div class="sugg" class:up=move || up.get() node_ref=list hidden=move || !open.get()>
+            ></textarea>
+            <div class="sugg" class:up=move || up.get() class:touch=touch node_ref=list hidden=move || !open.get()>
                 <div class="sugg-h" aria-hidden="true">"Schon mal eingetragen"</div>
                 <div role="listbox" id=list_id aria-label="Schon mal eingetragen">
                     {move || {

@@ -671,6 +671,23 @@ fn entry_line(line: &str) -> (String, Option<f64>) {
     (l.to_string(), None)
 }
 
+/// Mehrzeilig ins Feld „Was hast du gemacht?“ eingefuegt: je Zeile mit Text ein Eintrag (Text,
+/// Stunden, falls die Zeile welche nennt). Aufzaehlungszeichen vorne fallen weg, Leerzeilen auch.
+pub fn pasted_lines(text: &str) -> Vec<(String, Option<f64>)> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let l = strip_bullet(l).unwrap_or(l);
+            if l.is_empty() {
+                return None;
+            }
+            let (t, h) = entry_line(l);
+            let t = crate::week::single_line(&t);
+            (!t.is_empty()).then_some((t, h))
+        })
+        .collect()
+}
+
 fn year_in(s: &str) -> Option<i32> {
     let b = s.as_bytes();
     (0..b.len().saturating_sub(3)).find_map(|i| {
@@ -2721,6 +2738,18 @@ Offene Fragen:
         assert_eq!(day_sum_note(p.days[0].as_ref().unwrap(), 7.75), None);
         assert_eq!(day_sum_note(p.days[1].as_ref().unwrap(), 7.75).as_deref(), Some("nur 6 h von 7,75 h"));
         assert_eq!(day_sum_note(p.days[2].as_ref().unwrap(), 7.75), None);
+    }
+
+    #[test]
+    fn mehrzeilig_eingefuegt() {
+        let p = pasted_lines("Switch-Ports dokumentiert\nPatchkabel getauscht\nTicket 4711 geschlossen\n");
+        assert_eq!(p.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["Switch-Ports dokumentiert", "Patchkabel getauscht", "Ticket 4711 geschlossen"]);
+        assert!(p.iter().all(|(_, h)| h.is_none()));
+        // Aufzaehlung, Leerzeilen, Stunden vorne oder hinten
+        let p = pasted_lines("\r\n- 2 h | Drucker eingerichtet\r\n\r\n• Monitor getauscht (0,5 h)\r\n1. Doku – 1,5 h\r\n   \r\n");
+        assert_eq!(p, vec![("Drucker eingerichtet".into(), Some(2.0)), ("Monitor getauscht".into(), Some(0.5)), ("Doku".into(), Some(1.5))]);
+        // nur Leerraum: nichts
+        assert!(pasted_lines(" \n\t\n").is_empty());
     }
 
     #[test]

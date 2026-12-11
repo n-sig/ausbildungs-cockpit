@@ -1138,6 +1138,8 @@ pub fn ToReport(
     let book = label.is_none();
     let label = label.unwrap_or("Ins Berichtsheft");
     let field = NodeRef::<html::Input>::new();
+    let hours_in = NodeRef::<html::Input>::new();
+    let hours_bad = RwSignal::new(false);
     let trigger = NodeRef::<html::Button>::new();
     // fester Tag: beim Oeffnen gleich ins Textfeld, beim Schliessen zurueck auf den Knopf
     let close = move || {
@@ -1172,7 +1174,17 @@ pub fn ToReport(
             return;
         }
         let d = day.get_untracked();
-        let h = parse_hours(&hours.get_untracked()).unwrap_or(1.0);
+        let raw = hours.get_untracked();
+        // leer zaehlt als 1 h; nicht lesbare Stunden legen nichts an
+        let Some(h) = (if raw.trim().is_empty() { Some(1.0) } else { parse_hours(&raw) }) else {
+            hours_bad.set(true);
+            ctx.toast("error", "Stunden als Zahl eingeben, z. B. 1,5 oder 1:30 (höchstens 24).");
+            if let Some(i) = hours_in.try_get_untracked().flatten() {
+                let _ = i.focus();
+                i.select();
+            }
+            return;
+        };
         spawn_local(async move {
             let (y, k) = match target {
                 Some((y, k, _)) => (y, k),
@@ -1218,7 +1230,9 @@ pub fn ToReport(
                             {(0..5).map(|i| view! { <option value=i.to_string() selected=move || day.get() == i>{DAY_NAMES[i]}</option> }).collect_view()}
                         </select>
                     })}
-                    <input class="h" type="text" inputmode="decimal" aria-label="Stunden" prop:value=move || hours.get() on:input=move |ev| hours.set(event_target_value(&ev))/>
+                    <input class="h" type="text" inputmode="decimal" aria-label="Stunden" node_ref=hours_in
+                        class:bad=move || hours_bad.get() aria-invalid=move || hours_bad.get().then_some("true")
+                        prop:value=move || hours.get() on:input=move |ev| { hours.set(event_target_value(&ev)); hours_bad.set(false); }/>
                     <span>"h"</span>
                     <button class="btn small primary" type="submit">"Eintragen"</button>
                     {if target.is_some() {

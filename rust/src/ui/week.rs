@@ -47,7 +47,7 @@ pub fn WeekView() -> impl IntoView {
     // Ohne field-sizing (Safari, aeltere Firefox) messen die mitwachsenden Felder sonst nur
     // beim Tippen: nach Groessenaenderung (Fenster, Handy drehen) und beim Zurueckkommen aus
     // Notizen oder Lernen (versteckt laesst sich nichts messen) neu messen
-    let remeasure = || request_animation_frame(|| super::widgets::autosize_all("textarea.e-text-in, textarea.topic-text"));
+    let remeasure = || request_animation_frame(|| super::widgets::autosize_all("textarea.e-text-in, textarea.topic-text, textarea.add-text"));
     let resize = window_event_listener(leptos::ev::resize, move |_| remeasure());
     on_cleanup(move || resize.remove());
     Effect::new(move |_| {
@@ -470,25 +470,104 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
     let hours = RwSignal::new("1".to_string());
     // Stunden seit dem letzten Hinzufuegen selbst geaendert: dann setzt ein Vorschlag sie nicht
     let hours_touched = RwSignal::new(false);
-    let input = NodeRef::<html::Input>::new();
+    // Stunden nicht lesbar („abc“, „-1“, über 24): nichts anlegen, Feld markieren
+    let hours_bad = RwSignal::new(false);
+    // mehrzeilig eingefuegt: der Text, bis „einzeln“ oder „als ein Eintrag“ gewaehlt ist
+    let pasted = RwSignal::new(None::<String>);
+    let input = NodeRef::<html::Textarea>::new();
+    let hours_in = NodeRef::<html::Input>::new();
 
-    let k_add = key.clone();
-    let add = move || {
-        let t = text.get_untracked().trim().to_string();
-        if t.is_empty() {
-            return;
+    // Stunden aus dem Feld; leer zaehlt wie bisher als 1 h. None: nicht lesbar (Hinweis gezeigt)
+    let read_hours = move || -> Option<f64> {
+        let raw = hours.get_untracked();
+        let h = if raw.trim().is_empty() { Some(1.0) } else { parse_hours(&raw) };
+        if h.is_none() {
+            hours_bad.set(true);
+            ctx.toast("error", "Stunden als Zahl eingeben, z. B. 1,5 oder 1:30 (höchstens 24).");
+            if let Some(i) = hours_in.get_untracked() {
+                let _ = i.focus();
+                i.select();
+            }
         }
-        let h = parse_hours(&hours.get_untracked()).unwrap_or(1.0);
-        ctx.edit_week(&k_add, |w| {
-            w.days[idx].entries.push(crate::week::Entry { id: new_id(), text: t, hours: h });
-        });
+        h
+    };
+    let reset_field = move || {
         text.set(String::new());
         hours_touched.set(false);
-        if let Some(i) = input.get() {
+        if let Some(i) = input.get_untracked() {
             i.set_value("");
+            super::widgets::autosize(&i);
             let _ = i.focus();
         }
     };
+
+    // Schluessel als StoredValue: die Handler bleiben kopierbar (Formular, Enter, Leiste)
+    let ks = StoredValue::new(key.clone());
+    let add = move || {
+        let t = single_line(&text.get_untracked());
+        if t.is_empty() {
+            return;
+        }
+        let Some(h) = read_hours() else { return };
+        ctx.edit_week(&ks.get_value(), |w| {
+            w.days[idx].entries.push(crate::week::Entry { id: new_id(), text: t, hours: h });
+        });
+        reset_field();
+    };
+    // „Als N Einträge anlegen“: je Zeile ein Eintrag, Stunden aus der Zeile, sonst aus dem Feld
+    let add_lines = move || {
+        let Some(raw) = pasted.get_untracked() else { return };
+        let lines = crate::import::pasted_lines(&raw);
+        if lines.is_empty() {
+            pasted.set(None);
+            return;
+        }
+        let needs_default = lines.iter().any(|(_, h)| h.is_none());
+        let default = if needs_default {
+            match read_hours() {
+                Some(h) => h,
+                None => return,
+            }
+        } else {
+            1.0
+        };
+        let ids: Vec<String> = lines.iter().map(|_| new_id()).collect();
+        let n = lines.len();
+        let k = ks.get_value();
+        ctx.edit_week(&k, |w| {
+            for ((t, h), id) in lines.into_iter().zip(ids.iter()) {
+                w.days[idx].entries.push(crate::week::Entry { id: id.clone(), text: t, hours: h.unwrap_or(default) });
+            }
+        });
+        pasted.set(None);
+        if let Some(i) = input.get_untracked() {
+            let _ = i.focus();
+        }
+        ctx.toast_undo("success", format!("{} Einträge am {} angelegt.", n, DAY_NAMES[idx]), move || {
+            ctx.edit_week(&k, |w| {
+                for id in &ids {
+                    remove_entry(w, id);
+                }
+            });
+        });
+    };
+    // „Als einen Eintrag“: die Zeilen mit Leerzeichen an der Cursorstelle ins Feld
+    let add_joined = move || {
+        let Some(raw) = pasted.get_untracked() else { return };
+        pasted.set(None);
+        let one = single_line(&raw);
+        if let Some(el) = input.get_untracked() {
+            let start = el.selection_start().ok().flatten().unwrap_or(0);
+            let end = el.selection_end().ok().flatten().unwrap_or(start);
+            let _ = el.set_range_text_with_start_and_end(&one, start, end);
+            let caret = start + one.encode_utf16().count() as u32;
+            let _ = el.focus();
+            let _ = el.set_selection_range(caret, caret);
+            text.set(el.value());
+            super::widgets::autosize(&el);
+        }
+    };
+    let n_pasted = Memo::new(move |_| pasted.with(|p| p.as_deref().map(|t| crate::import::pasted_lines(t).len()).unwrap_or(0)));
 
     // Vorschlaege: alle geladenen Wochen, erst beim Tippen berechnet (Memo ist faul)
     let pool = Memo::new(move |_| {
@@ -577,17 +656,32 @@ fn DayRow(key: String, idx: usize) -> impl IntoView {
                 }}
                 <form class="add" on:submit=move |ev| { ev.prevent_default(); add(); }>
                     <super::suggest::SuggestInput input=input text=text source=source on_take=on_take
+                        on_enter=Callback::new(move |_| add())
+                        on_lines=Callback::new(move |t: String| pasted.set(Some(t)))
                         label=format!("Neuer Eintrag am {}", name)
                         placeholder=Signal::derive(move || if day.get().kind == DayKind::Schule { "Fach / Lernfeld und Thema …".to_string() } else { "Was hast du gemacht?".to_string() })/>
                     <span class="hbox">
                         <input class="add-h" type="text" inputmode="decimal" aria-label=format!("Stunden für den neuen Eintrag am {}", name)
-                            title="Stunden (z. B. 1,5 oder 1:30)"
-                            prop:value=move || hours.get() on:input=move |ev| { hours.set(event_target_value(&ev)); hours_touched.set(true); }/>
+                            title="Stunden (z. B. 1,5 oder 1:30)" node_ref=hours_in
+                            class:bad=move || hours_bad.get() aria-invalid=move || hours_bad.get().then_some("true")
+                            prop:value=move || hours.get()
+                            on:input=move |ev| { hours.set(event_target_value(&ev)); hours_touched.set(true); hours_bad.set(false); }
+                            on:keydown=move |ev: web_sys::KeyboardEvent| if ev.key() == "Enter" && !ev.is_composing() { ev.prevent_default(); add(); }/>
                         <span class="h-unit" aria-hidden="true">"h"</span>
                     </span>
                     <button class="add-btn" type="submit" aria-label=format!("Eintrag am {} hinzufügen", name) title="Eintrag hinzufügen (Enter)">
                         <Icon name="plus"/>
                     </button>
+                    {move || (n_pasted.get() >= 2).then(|| {
+                        let n = n_pasted.get();
+                        view! {
+                            <div class="add-lines" role="group" aria-label=format!("{} Zeilen erkannt", n)>
+                                <span class="add-lines-t" role="status">{format!("{} Zeilen erkannt", n)}</span>
+                                <button type="button" class="btn small primary" on:click=move |_| add_lines()>{format!("Als {} Einträge anlegen", n)}</button>
+                                <button type="button" class="btn small" on:click=move |_| add_joined()>"Als einen Eintrag"</button>
+                            </div>
+                        }
+                    })}
                 </form>
             </div>
         </section>

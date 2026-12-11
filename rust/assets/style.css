@@ -370,10 +370,17 @@ button.e-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 @media (pointer: coarse) { .e-keys { display: none; } }
 .absence { margin: 2px 0 0 12px; color: var(--muted); font-style: italic; }
 .add { display: grid; grid-template-columns: minmax(0, 1fr) 72px 36px; column-gap: 8px; align-items: start; }
-.add input.add-text { height: 36px; padding: 0 12px; border-color: var(--border-input); border-radius: 10px; background: var(--card2); }
+/* Neu-Feld waechst mit dem Text (eine Zeile, langer Text bricht um), ab 6 Zeilen scrollt es */
+.add textarea.add-text { display: block; width: 100%; min-height: 36px; max-height: calc(6 * 22px + 14px); padding: 6px 12px; border-color: var(--border-input);
+  border-radius: 10px; background: var(--card2); line-height: 22px; resize: none; overflow-y: auto; field-sizing: content; }
+/* „3 Zeilen erkannt“: mehrzeilig eingefuegt, einzeln oder als ein Eintrag */
+.add-lines { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; padding: 6px 8px 6px 12px;
+  border-radius: 10px; background: var(--accent-soft); }
+.add-lines-t { margin-right: auto; font-size: 13px; font-weight: 600; }
+.add-lines .btn.small { min-height: 28px; padding: 3px 10px; }
+.hbox input.bad, .to-report-form input.h.bad { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 22%, transparent); }
 /* Vorschlagsliste „Schon mal eingetragen“ unter (oder ueber) dem Feld */
 .sugg-wrap { position: relative; display: block; min-width: 0; }
-.sugg-wrap input.add-text { width: 100%; }
 .sugg { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: min(320px, 50vh); overflow-y: auto; padding: 4px;
   border: 1px solid var(--line); border-radius: 12px; background: var(--elevated); box-shadow: var(--e2); }
 .sugg[hidden] { display: none; }
@@ -394,7 +401,7 @@ button.e-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 }
 .hbox { position: relative; display: block; }
 .hbox input { width: 100%; height: 36px; padding: 0 24px 0 6px; border-color: var(--border-input); border-radius: 10px; text-align: right; font-variant-numeric: tabular-nums; }
-.add input.add-text:focus, .hbox input:focus { border-color: var(--accent); }
+.add textarea.add-text:focus, .hbox input:focus { border-color: var(--accent); }
 .h-unit { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .add-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px;
   background: var(--accent); color: var(--accent-text); cursor: pointer; }
@@ -582,7 +589,9 @@ dialog.dlg.pick { max-width: 640px; }
   .e-card select.e-day { flex: 0 0 calc(100% - 50px); min-width: 0; }
   .e-acts .btn { flex: 1 1 calc(50% - 3px); }
   .e-more, .add-btn { width: 44px; height: 44px; }
-  .add input.add-text, .hbox input { height: 44px; font-size: 16px; }
+  .hbox input { height: 44px; font-size: 16px; }
+  .add textarea.add-text { min-height: 44px; max-height: calc(6 * 24px + 22px); padding: 10px 12px; font-size: 16px; line-height: 24px; }
+  .add-lines .btn.small { flex: 1 1 auto; min-height: 44px; }
   .kind-chip { height: 36px; }
   .day-copy { width: 44px; height: 44px; }
   /* Anlagen: wischbare Reihe */
