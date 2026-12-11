@@ -110,18 +110,39 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         }
         let now: usize = after.days.iter().map(|d| d.entries.len()).sum();
         let n = if mode == Mode::Ergaenzen { now.saturating_sub(before) } else { p.entry_count() };
-        ctx.edit_week(&key.get_untracked(), move |wk| *wk = after);
+        let k = key.get_untracked();
+        ctx.edit_week(&k, move |wk| *wk = after);
+        // Stand direkt nach dem Import: „Rückgängig“ greift nur, solange die Woche so geblieben ist
+        let applied = ctx.weeks.with_untracked(|m| m.get(&k).map(|s| s.week.clone()));
         text.set(String::new());
         close();
-        ctx.toast(
-            "success",
-            format!(
-                "KW {} übernommen ({} {}). Lies jeden Eintrag noch einmal, bevor du die Woche als fertig markierst.",
-                w.kw,
-                n,
-                if n == 1 { "Eintrag" } else { "Einträge" }
-            ),
+        let done = match mode {
+            _ if w.is_blank() => "übernommen",
+            Mode::Ersetzen => "ersetzt",
+            Mode::Ergaenzen => "ergänzt",
+        };
+        let msg = format!(
+            "KW {} {} ({} {}). Lies jeden Eintrag noch einmal, bevor du die Woche als fertig markierst.",
+            w.kw,
+            done,
+            n,
+            if n == 1 { "Eintrag" } else { "Einträge" }
         );
+        let Some(applied) = applied else {
+            ctx.toast("success", msg);
+            return;
+        };
+        let kw = w.kw;
+        ctx.toast_undo("success", msg, move || {
+            let cur = ctx.weeks.with_untracked(|m| m.get(&k).map(|s| s.week.clone()));
+            match cur.and_then(|c| crate::week::undo_import(&c, &applied, &w)) {
+                Some(old) => {
+                    ctx.edit_week(&k, move |wk| *wk = old);
+                    ctx.toast("info", format!("Import in KW {} zurückgenommen.", kw));
+                }
+                None => ctx.toast("error", format!("KW {} wurde inzwischen weiter bearbeitet. Nimm den Import bitte von Hand zurück.", kw)),
+            }
+        });
     };
     // "Ersetzen …": ersetzt es etwas, erst nachfragen
     let back_btn = NodeRef::<html::Button>::new();
@@ -459,7 +480,7 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
                 }
                 // Anlagen am Thema bleiben beim Ersetzen
                 let keeps = if topic && !crate::attach::atts(&w.topic_text).is_empty() { " Die Anlagen bleiben." } else { "" };
-                return format!("Ersetzt {}.{} Rückgängig geht danach nur von Hand.", what.join(" und "), keeps);
+                return format!("Ersetzt {}.{} Danach kannst du es rückgängig machen.", what.join(" und "), keeps);
             }
             let mode = if state == Foot::Take { Mode::Ersetzen } else { Mode::Ergaenzen };
             let after = import::apply(&w, &p, mode, String::new);

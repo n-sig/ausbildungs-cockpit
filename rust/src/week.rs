@@ -930,6 +930,15 @@ pub fn merge(mine: &Week, theirs: &Week) -> Week {
     out
 }
 
+/// „Rückgängig“ nach einem Import: der Stand davor, wenn die Woche seitdem nicht weiter geaendert
+/// wurde (der Zeitstempel zaehlt nicht). None: inzwischen bearbeitet oder von einem anderen Geraet
+/// zusammengefuehrt, dann ginge beim Zuruecksetzen etwas verloren.
+pub fn undo_import(current: &Week, applied: &Week, before: &Week) -> Option<Week> {
+    let mut c = current.clone();
+    c.updated = applied.updated.clone();
+    (c == *applied).then(|| before.clone())
+}
+
 /// Waehrend des Speicherns weiter bearbeitet: nur Eintraege aus `written`, die im
 /// gespeicherten Ausgangsstand `base` noch nicht waren (vom anderen Geraet), zu `mine`
 /// hinzufuegen. Was in `mine` inzwischen geloescht wurde, bleibt geloescht.
@@ -1365,6 +1374,35 @@ Zeile zwei".into();
         assert!(shift_entry(&mut u, 0, "b", 1));
         assert!(!shift_entry(&mut u, 0, "b", 1));
         assert_eq!(u.days[0].entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "c", "b"]);
+    }
+
+    #[test]
+    fn import_undo_restores_same_ids_and_order() {
+        let t = [8.0; 5];
+        let mut before = Week::empty(2026, 50, &t);
+        before.status = Status::Fertig;
+        before.topic_text = "Alt\n\n- Anlage: [Plan](../../03_Betrieb_Notizen/plan.pdf)".into();
+        for (d, txt) in [(0, "A"), (0, "B"), (3, "C")] {
+            before.days[d].entries.push(Entry { id: format!("id-{}", txt), text: txt.into(), hours: 2.0 });
+        }
+        let p = crate::import::parse("KW 50/2026\nMontag | Betrieb\n- 3 h | Neu\nTHEMA: X\nNeuer Text").unwrap();
+        let mut n = 0;
+        let mut applied = crate::import::apply(&before, &p, crate::import::Mode::Ersetzen, || {
+            n += 1;
+            format!("neu{}", n)
+        });
+        applied.updated = "2026-12-11T10:00:00".into();
+        assert_eq!(applied.days[0].entries.len(), 1);
+        // gleich danach (nur gespeichert, Zeitstempel neu): zurueck auf genau den alten Stand
+        let mut current = applied.clone();
+        current.updated = "2026-12-11T10:00:02".into();
+        let back = undo_import(&current, &applied, &before).unwrap();
+        assert_eq!(back, before);
+        let ids: Vec<&str> = back.days.iter().flat_map(|d| d.entries.iter().map(|e| e.id.as_str())).collect();
+        assert_eq!(ids, ["id-A", "id-B", "id-C"]);
+        // inzwischen weiter bearbeitet: nichts zuruecksetzen
+        current.days[4].entries.push(Entry { id: "x".into(), text: "Spaeter".into(), hours: 1.0 });
+        assert_eq!(undo_import(&current, &applied, &before), None);
     }
 
     #[test]
