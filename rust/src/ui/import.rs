@@ -52,7 +52,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             .map(|w| std::array::from_fn(|i| Some(w.days[i].kind).filter(|k| *k != DayKind::Betrieb)))
             .unwrap_or([None; 5]);
         let filled = w.as_ref().map(|w| std::array::from_fn(|i| !w.days[i].entries.is_empty())).unwrap_or([false; 5]);
-        import::copilot_prompt(&PromptInfo { year: y, kw: k, profession: &prof, training_year: training_year(start, y, k), targets, known, filled })
+        import::copilot_prompt(&PromptInfo { year: y, kw: k, profession: &prof, training_year: training_year(start, y, k), targets, known, filled }, None)
     });
 
     let parsed = Memo::new(move |_| {

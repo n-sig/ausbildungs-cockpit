@@ -2466,46 +2466,50 @@ pub struct PromptInfo<'a> {
 pub const EXAMPLE_ENTRY: &str = "Tätigkeit";
 pub const EXAMPLE_TITLE: &str = "Titel des Arbeitsvorgangs";
 
-/// Der Prompt fuer den Copilot im Betrieb. Er enthaelt nur Woche, Beruf, Sollzeiten
-/// und schon bekannte Tagesarten - nichts aus dem Repo.
-pub fn copilot_prompt(i: &PromptInfo) -> String {
-    let date = |d: usize| de_date(day_date(i.year, i.kw, d));
-    let soll: Vec<String> = (0..5).map(|d| format!("{} {} h", &DAY_NAMES[d][..2], fmt_h(i.targets[d]))).collect();
-    let beruf = if i.profession.trim().is_empty() { "Fachinformatiker/-in für Systemintegration" } else { i.profession.trim() };
-    let known: Vec<String> = (0..5)
-        .filter_map(|d| i.known[d].filter(|k| *k != DayKind::Betrieb).map(|k| format!("{} {}", DAY_NAMES[d], k.label())))
-        .collect();
-    let known = if known.is_empty() { String::new() } else { format!("\nSteht schon fest: {}.", known.join(", ")) };
-    let filled: Vec<&str> = (0..5).filter(|d| i.filled[*d]).map(|d| DAY_NAMES[d]).collect();
-    let filled = if filled.is_empty() { String::new() } else { format!("\nSchon eingetragen, bitte weglassen: {}.", filled.join(", ")) };
-    let mut example = String::new();
-    let mut short_day = true;
-    for d in (0..5).filter(|d| !i.filled[*d]) {
-        let kind = i.known[d].unwrap_or(DayKind::Betrieb);
-        example.push_str(&format!("{} {} | {}\n", DAY_NAMES[d], date(d), kind.label()));
-        let t = i.targets[d];
-        if kind == DayKind::Betrieb && t > 0.0 {
-            let a = ((t * 0.4) / 0.25).round() * 0.25;
-            if a > 0.0 && a < t && short_day {
-                // ein Tag unter Soll: Copilot soll nichts auffuellen
-                example.push_str(&format!("- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY));
-                short_day = false;
-            } else if a > 0.0 && a < t {
-                example.push_str(&format!("- {} h | {}\n- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY, fmt_h(t - a), EXAMPLE_ENTRY));
-            } else {
-                example.push_str(&format!("- {} h | {}\n", fmt_h(t), EXAMPLE_ENTRY));
-            }
-        }
-        example.push('\n');
-    }
-    format!(
-        "Du hilfst mir, meinen Ausbildungsnachweis (Berichtsheft) zu schreiben. Ziel: meine Arbeit dieser Woche möglichst vollständig aus meinen Microsoft-365-Daten zusammentragen und so ausgeben, dass ich sie direkt in mein Berichtsheft übernehmen kann. Arbeite gründlich, auch wenn es länger dauert.
+/// Platzhalter der Vorlage mit Bedeutung (so stehen sie auch im Editor). Gross-/Kleinschreibung
+/// ist egal. Das Cockpit setzt sie beim Kopieren fuer die gewaehlte Woche ein.
+pub const PLACEHOLDERS: [(&str, &str); 9] = [
+    ("kw", "Kalenderwoche, z. B. 50"),
+    ("jahr", "Jahr der Woche, z. B. 2026"),
+    ("montag", "Datum des Montags, z. B. 07.12.2026"),
+    ("freitag", "Datum des Freitags, z. B. 11.12.2026"),
+    ("beruf", "Beruf aus den Einstellungen"),
+    ("ausbildungsjahr", "Ausbildungsjahr als Zahl, z. B. 1"),
+    ("sollzeit", "Sollzeit je Tag, z. B. „Mo 8 h, Di 8 h, …“"),
+    ("fest", "Zeilen „Steht schon fest: …“ und „Schon eingetragen, bitte weglassen: …“, wenn es solche Tage gibt"),
+    ("format", "Antwortformat mit Beispiel als Codeblock, danach richtet sich der Import"),
+];
+
+/// Abschnitt AUSGABE mit dem Antwortformat. So steht er in der Standard-Vorlage, und so haengt
+/// das Cockpit ihn an eine eigene Vorlage ohne {format} an: Ohne ihn versteht der Import die
+/// Antwort nicht.
+macro_rules! ausgabe {
+    () => {
+        "AUSGABE
+Zuerst, außerhalb des Codeblocks, eine Prüfliste mit höchstens 12 Zeilen (Quellenverweise erlaubt):
+Quellen: gelesen …, nicht oder nur teilweise lesbar …
+Belege Mo: … bis Belege Fr: … (Art und Uhrzeit, ohne Namen)
+Offene Fragen: …
+Danach genau ein Codeblock in diesem Format, ohne Fettschrift, Sternchen, Links und Quellenverweise (wie [1], hochgestellte Zahlen oder „Quelle:“). Das Beispiel zeigt nur das Format, übernimm keine Inhalte daraus:
+
+{format}
+
+Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: alle übrigen Tage da, keine Zeile doppelt (Termin und Recap derselben Besprechung sind ein Eintrag), kein Tag über der Sollzeit, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste."
+    };
+}
+pub const FORMAT_SECTION: &str = ausgabe!();
+
+/// Standard-Vorlage des Prompts. Er enthaelt nur Woche, Beruf, Sollzeiten und schon bekannte
+/// Tagesarten - nichts aus dem Repo.
+pub const DEFAULT_TEMPLATE: &str = concat!(
+    "Du hilfst mir, meinen Ausbildungsnachweis (Berichtsheft) zu schreiben. Ziel: meine Arbeit dieser Woche möglichst vollständig aus meinen Microsoft-365-Daten zusammentragen und so ausgeben, dass ich sie direkt in mein Berichtsheft übernehmen kann. Arbeite gründlich, auch wenn es länger dauert.
 
 ZEITRAUM
-KW {kw}/{year}: Montag {von} bis Freitag {bis}, Zeitzone Europe/Berlin. Nur diese fünf Tage. Rechne mit diesen Daten, nicht mit „letzte Woche“.
+KW {kw}/{jahr}: Montag {montag} bis Freitag {freitag}, Zeitzone Europe/Berlin. Nur diese fünf Tage. Rechne mit diesen Daten, nicht mit „letzte Woche“.
 
 ÜBER MICH
-Auszubildende/r {beruf}, {jahr}. Ausbildungsjahr. Sollzeit: {soll}.{known}{filled}
+Auszubildende/r {beruf}, {ausbildungsjahr}. Ausbildungsjahr. Sollzeit: {sollzeit}.
+{fest}
 
 ZUGRIFF
 Prüf zuerst, welche Quellen aus der Liste unten du lesen kannst. Arbeite mit allem, was du lesen kannst, und mit meinen Stichpunkten. Fehlt eine Quelle, arbeite mit dem Rest und nenne die Lücke in der Prüfliste. Siehst du gar keine Arbeitsdaten und stehen unten keine Stichpunkte, schreib in die erste Zeile nur das Wort RÜCKFRAGE. Darunter sagst du in einem Satz, was du nicht lesen kannst, und bittest mich um Stichpunkte je Tag (was, womit, wie lange), ohne Beispielzeilen mit Wochentag oder Stunden und ohne Codeblock. Aus meiner Antwort schreibst du dann die Woche nach diesen Regeln.
@@ -2529,26 +2533,9 @@ STUNDEN UND TAGESART
 THEMA
 Ein Arbeitsvorgang der Woche mit möglichst viel eigenem Anteil, den die Belege gut abdecken. Den Titel schreibst du in dieselbe Zeile wie „THEMA:“, darunter bis 1200 Zeichen in den Absätzen Ausgangslage, Durchführung, Ergebnis. Keine Zeile beginnt mit einem Wochentag. Was ich dabei gelernt habe, schreibe ich selbst. Gibt es keinen solchen Vorgang, schreib nur „THEMA:“ ohne Text darunter.
 
-AUSGABE
-Zuerst, außerhalb des Codeblocks, eine Prüfliste mit höchstens 12 Zeilen (Quellenverweise erlaubt):
-Quellen: gelesen …, nicht oder nur teilweise lesbar …
-Belege Mo: … bis Belege Fr: … (Art und Uhrzeit, ohne Namen)
-Offene Fragen: …
-Danach genau ein Codeblock in diesem Format, ohne Fettschrift, Sternchen, Links und Quellenverweise (wie [1], hochgestellte Zahlen oder „Quelle:“). Das Beispiel zeigt nur das Format, übernimm keine Inhalte daraus:
-
-```text
-{marker} KW {kw}/{year}
-
-{example}THEMA: {title}
-Ausgangslage: …
-
-Durchführung: …
-
-Ergebnis: …
-ENDE
-```
-
-Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: alle übrigen Tage da, keine Zeile doppelt (Termin und Recap derselben Besprechung sind ein Eintrag), kein Tag über der Sollzeit, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
+",
+    ausgabe!(),
+    "
 
 QUELLEN
 Geh Tag für Tag vor, Montag bis Freitag, und durchsuch an jedem Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
@@ -2561,20 +2548,174 @@ Geh Tag für Tag vor, Montag bis Freitag, und durchsuch an jedem Tag jede Quelle
 7. Alles Weitere, was du erreichst (z. B. Loop, Ticketsystem, Wiki).
 
 MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
-- ",
-        kw = i.kw,
-        year = i.year,
-        von = date(0),
-        bis = date(4),
-        beruf = beruf,
-        jahr = i.training_year.max(1),
-        soll = soll.join(", "),
-        known = known,
-        filled = filled,
-        marker = MARKER,
-        example = example,
-        title = EXAMPLE_TITLE,
+- "
+);
+
+/// Codeblock mit dem Beispiel: genau das Format, das `parse` erwartet
+fn format_block(i: &PromptInfo) -> String {
+    let date = |d: usize| de_date(day_date(i.year, i.kw, d));
+    let mut example = String::new();
+    let mut short_day = true;
+    for d in (0..5).filter(|d| !i.filled[*d]) {
+        let kind = i.known[d].unwrap_or(DayKind::Betrieb);
+        example.push_str(&format!("{} {} | {}\n", DAY_NAMES[d], date(d), kind.label()));
+        let t = i.targets[d];
+        if kind == DayKind::Betrieb && t > 0.0 {
+            let a = ((t * 0.4) / 0.25).round() * 0.25;
+            if a > 0.0 && a < t && short_day {
+                // ein Tag unter Soll: Copilot soll nichts auffuellen
+                example.push_str(&format!("- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY));
+                short_day = false;
+            } else if a > 0.0 && a < t {
+                example.push_str(&format!("- {} h | {}\n- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY, fmt_h(t - a), EXAMPLE_ENTRY));
+            } else {
+                example.push_str(&format!("- {} h | {}\n", fmt_h(t), EXAMPLE_ENTRY));
+            }
+        }
+        example.push('\n');
+    }
+    format!(
+        "```text\n{} KW {}/{}\n\n{}THEMA: {}\nAusgangslage: …\n\nDurchführung: …\n\nErgebnis: …\nENDE\n```",
+        MARKER, i.kw, i.year, example, EXAMPLE_TITLE
     )
+}
+
+/// Werte der Platzhalter fuer eine Woche (Namen wie in `PLACEHOLDERS`)
+fn placeholder_values(i: &PromptInfo) -> Vec<(&'static str, String)> {
+    let date = |d: usize| de_date(day_date(i.year, i.kw, d));
+    let soll: Vec<String> = (0..5).map(|d| format!("{} {} h", &DAY_NAMES[d][..2], fmt_h(i.targets[d]))).collect();
+    let beruf = if i.profession.trim().is_empty() { "Fachinformatiker/-in für Systemintegration" } else { i.profession.trim() };
+    let mut fest = vec![];
+    let known: Vec<String> = (0..5)
+        .filter_map(|d| i.known[d].filter(|k| *k != DayKind::Betrieb).map(|k| format!("{} {}", DAY_NAMES[d], k.label())))
+        .collect();
+    if !known.is_empty() {
+        fest.push(format!("Steht schon fest: {}.", known.join(", ")));
+    }
+    let filled: Vec<&str> = (0..5).filter(|d| i.filled[*d]).map(|d| DAY_NAMES[d]).collect();
+    if !filled.is_empty() {
+        fest.push(format!("Schon eingetragen, bitte weglassen: {}.", filled.join(", ")));
+    }
+    vec![
+        ("kw", i.kw.to_string()),
+        ("jahr", i.year.to_string()),
+        ("montag", date(0)),
+        ("freitag", date(4)),
+        ("beruf", beruf.to_string()),
+        ("ausbildungsjahr", i.training_year.max(1).to_string()),
+        ("sollzeit", soll.join(", ")),
+        ("fest", fest.join("\n")),
+        ("format", format_block(i)),
+    ]
+}
+
+/// Der Prompt fuer den Copilot im Betrieb. `vorlage`: eigene Vorlage aus dem Repository
+/// (None oder leer: Standard). Fehlt darin {format}, kommt der Abschnitt AUSGABE ans Ende.
+pub fn copilot_prompt(i: &PromptInfo, vorlage: Option<&str>) -> String {
+    let tpl = vorlage.filter(|v| !v.trim().is_empty()).unwrap_or(DEFAULT_TEMPLATE);
+    let vals = placeholder_values(i);
+    let mut out = fill_template(tpl, &vals);
+    if !has_format(tpl) {
+        let keep = out.trim_end_matches(['\n', '\r']).len();
+        out.truncate(keep);
+        out.push_str("\n\n");
+        out.push_str(&fill_template(FORMAT_SECTION, &vals));
+    }
+    out
+}
+
+/// Platzhalter ersetzen, in einem Durchgang: Eingesetzte Werte werden nicht noch einmal ersetzt.
+/// Unbekannte Namen bleiben als Text stehen. Steht ein leerer Platzhalter allein in einer Zeile,
+/// faellt die ganze Zeile weg (z. B. {fest}, wenn noch nichts feststeht).
+pub fn fill_template(tpl: &str, vals: &[(&str, String)]) -> String {
+    let mut out = String::with_capacity(tpl.len() + 2048);
+    for line in tpl.split_inclusive('\n') {
+        let t = line.trim();
+        if t.len() > 2 && t.starts_with('{') && t.ends_with('}') && placeholder_value(&t[1..t.len() - 1], vals).is_some_and(str::is_empty) {
+            continue;
+        }
+        let mut rest = line;
+        while let Some(i) = rest.find('{') {
+            out.push_str(&rest[..i]);
+            let after = &rest[i + 1..];
+            if let Some(j) = after.find(['}', '{', '\n']) {
+                if after.as_bytes()[j] == b'}' {
+                    if let Some(v) = placeholder_value(&after[..j], vals) {
+                        out.push_str(v);
+                        rest = &after[j + 1..];
+                        continue;
+                    }
+                }
+            }
+            out.push('{');
+            rest = after;
+        }
+        out.push_str(rest);
+    }
+    out
+}
+
+fn placeholder_value<'a>(name: &str, vals: &'a [(&str, String)]) -> Option<&'a str> {
+    let n = name.trim().to_lowercase();
+    vals.iter().find(|(k, _)| *k == n).map(|(_, v)| v.as_str())
+}
+
+/// Alles in geschweiften Klammern (ohne Zeilenumbruch dazwischen), wie es im Text steht
+fn braced(tpl: &str) -> Vec<&str> {
+    let mut out = vec![];
+    let mut rest = tpl;
+    while let Some(i) = rest.find('{') {
+        let after = &rest[i + 1..];
+        match after.find(['}', '{', '\n']) {
+            Some(j) if after.as_bytes()[j] == b'}' => {
+                out.push(&after[..j]);
+                rest = &after[j + 1..];
+            }
+            _ => rest = after,
+        }
+    }
+    out
+}
+
+/// Steht {format} in der Vorlage?
+pub fn has_format(tpl: &str) -> bool {
+    braced(tpl).iter().any(|n| n.trim().eq_ignore_ascii_case("format"))
+}
+
+/// Namen in geschweiften Klammern, die das Cockpit nicht kennt (Hinweis im Editor): Sie bleiben
+/// als Text stehen. Jeder Name einmal, in der Reihenfolge im Text.
+pub fn unknown_placeholders(tpl: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for n in braced(tpl) {
+        let n = n.trim();
+        let known = PLACEHOLDERS.iter().any(|(k, _)| k.eq_ignore_ascii_case(n));
+        if !n.is_empty() && n.chars().count() <= 30 && !known && !out.iter().any(|o| o == n) {
+            out.push(n.to_string());
+        }
+    }
+    out
+}
+
+/// Gleich der Standard-Vorlage? Leerzeichen und Zeilenumbrueche am Ende zaehlen nicht.
+pub fn is_default_template(t: &str) -> bool {
+    t.replace("\r\n", "\n").trim_end() == DEFAULT_TEMPLATE.trim_end()
+}
+
+/// Text fuer die Vorlagendatei: Zeilenenden LF. Leer heisst Standard (auch wenn der Text gleich
+/// dem Standard ist).
+pub fn template_file(t: &str) -> String {
+    let t = t.replace("\r\n", "\n").replace('\r', "\n");
+    if t.trim().is_empty() || is_default_template(&t) {
+        String::new()
+    } else {
+        t
+    }
+}
+
+/// Inhalt der Vorlagendatei lesen (UTF-8 mit oder ohne BOM, auch CRLF). None: leer oder gleich
+/// dem Standard, dann gilt der Standard.
+pub fn read_template(bytes: &[u8]) -> Option<String> {
+    Some(template_file(&decode_text(bytes))).filter(|t| !t.is_empty())
 }
 
 #[cfg(test)]
@@ -2812,7 +2953,7 @@ Offene Fragen:
     #[test]
     fn prompt_und_eigenes_format_passen_zusammen() {
         let known = [None, Some(DayKind::Schule), None, Some(DayKind::Feiertag), None];
-        let pr = copilot_prompt(&PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known, filled: [false; 5] });
+        let pr = copilot_prompt(&PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known, filled: [false; 5] }, None);
         assert!(pr.contains("KW 49/2026") && pr.contains("Montag 30.11.2026") && pr.contains("Freitag 04.12.2026"));
         assert!(pr.contains("Mo 7,75 h") && pr.contains("Fr 6 h"));
         assert!(pr.contains("Steht schon fest: Dienstag Schule, Donnerstag Feiertag."));
@@ -2821,7 +2962,7 @@ Offene Fragen:
         assert!(pr.contains("Mittwoch 02.12.2026 | Betrieb\n- 3 h | Tätigkeit\n- 4,75 h | Tätigkeit\n"), "{}", pr);
         assert!(pr.contains("Dienstag 01.12.2026 | Schule\n\nMittwoch"));
         assert!(pr.contains("auf Deutsch") && !pr.contains("Schon eingetragen"));
-        let pf = copilot_prompt(&PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known, filled: [true, false, true, false, false] });
+        let pf = copilot_prompt(&PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known, filled: [true, false, true, false, false] }, None);
         assert!(pf.contains("Schon eingetragen, bitte weglassen: Montag, Mittwoch."), "{}", pf);
         assert!(!pf.contains("Montag 30.11.2026 |") && !pf.contains("Mittwoch 02.12.2026 |"), "{}", pf);
         // Obergrenze gegen ungewolltes Wachsen (2.0.4: unter 3500, jetzt rund 5800 Zeichen). Ob das
@@ -3462,7 +3603,7 @@ ENDE
 
     fn prompt_kw50() -> String {
         let known = [None, Some(DayKind::Schule), None, None, None];
-        copilot_prompt(&PromptInfo { year: 2026, kw: 50, profession: "", training_year: 1, targets: [8.0; 5], known, filled: [false; 5] })
+        copilot_prompt(&PromptInfo { year: 2026, kw: 50, profession: "", training_year: 1, targets: [8.0; 5], known, filled: [false; 5] }, None)
     }
 
     #[test]
@@ -3622,5 +3763,259 @@ ENDE
         assert_eq!(p.entry_count(), 2, "{:?}", p);
         // „Rückfrage“ in normaler Schreibweise ist keine Plan-B-Antwort
         assert!(!asks_back("Rückfrage: Soll ich den Mittwoch ergänzen?"));
+    }
+
+    // -----------------------------------------------------------------------
+    // Vorlage fuer den Copilot-Prompt
+    // -----------------------------------------------------------------------
+
+    /// Der Prompt bis 2.1.0, unveraendert: Massstab fuer die Standard-Vorlage
+    fn alter_prompt(i: &PromptInfo) -> String {
+        let date = |d: usize| de_date(day_date(i.year, i.kw, d));
+        let soll: Vec<String> = (0..5).map(|d| format!("{} {} h", &DAY_NAMES[d][..2], fmt_h(i.targets[d]))).collect();
+        let beruf = if i.profession.trim().is_empty() { "Fachinformatiker/-in für Systemintegration" } else { i.profession.trim() };
+        let known: Vec<String> = (0..5)
+            .filter_map(|d| i.known[d].filter(|k| *k != DayKind::Betrieb).map(|k| format!("{} {}", DAY_NAMES[d], k.label())))
+            .collect();
+        let known = if known.is_empty() { String::new() } else { format!("\nSteht schon fest: {}.", known.join(", ")) };
+        let filled: Vec<&str> = (0..5).filter(|d| i.filled[*d]).map(|d| DAY_NAMES[d]).collect();
+        let filled = if filled.is_empty() { String::new() } else { format!("\nSchon eingetragen, bitte weglassen: {}.", filled.join(", ")) };
+        let mut example = String::new();
+        let mut short_day = true;
+        for d in (0..5).filter(|d| !i.filled[*d]) {
+            let kind = i.known[d].unwrap_or(DayKind::Betrieb);
+            example.push_str(&format!("{} {} | {}\n", DAY_NAMES[d], date(d), kind.label()));
+            let t = i.targets[d];
+            if kind == DayKind::Betrieb && t > 0.0 {
+                let a = ((t * 0.4) / 0.25).round() * 0.25;
+                if a > 0.0 && a < t && short_day {
+                    // ein Tag unter Soll: Copilot soll nichts auffuellen
+                    example.push_str(&format!("- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY));
+                    short_day = false;
+                } else if a > 0.0 && a < t {
+                    example.push_str(&format!("- {} h | {}\n- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY, fmt_h(t - a), EXAMPLE_ENTRY));
+                } else {
+                    example.push_str(&format!("- {} h | {}\n", fmt_h(t), EXAMPLE_ENTRY));
+                }
+            }
+            example.push('\n');
+        }
+        format!(
+            "Du hilfst mir, meinen Ausbildungsnachweis (Berichtsheft) zu schreiben. Ziel: meine Arbeit dieser Woche möglichst vollständig aus meinen Microsoft-365-Daten zusammentragen und so ausgeben, dass ich sie direkt in mein Berichtsheft übernehmen kann. Arbeite gründlich, auch wenn es länger dauert.
+
+ZEITRAUM
+KW {kw}/{year}: Montag {von} bis Freitag {bis}, Zeitzone Europe/Berlin. Nur diese fünf Tage. Rechne mit diesen Daten, nicht mit „letzte Woche“.
+
+ÜBER MICH
+Auszubildende/r {beruf}, {jahr}. Ausbildungsjahr. Sollzeit: {soll}.{known}{filled}
+
+ZUGRIFF
+Prüf zuerst, welche Quellen aus der Liste unten du lesen kannst. Arbeite mit allem, was du lesen kannst, und mit meinen Stichpunkten. Fehlt eine Quelle, arbeite mit dem Rest und nenne die Lücke in der Prüfliste. Siehst du gar keine Arbeitsdaten und stehen unten keine Stichpunkte, schreib in die erste Zeile nur das Wort RÜCKFRAGE. Darunter sagst du in einem Satz, was du nicht lesen kannst, und bittest mich um Stichpunkte je Tag (was, womit, wie lange), ohne Beispielzeilen mit Wochentag oder Stunden und ohne Codeblock. Aus meiner Antwort schreibst du dann die Woche nach diesen Regeln.
+
+EINTRÄGE
+- Nur, was die Belege oder meine Stichpunkte hergeben. Erfinde nichts. Findest du zu einem Tag nichts, schreib dort nur „- ? h | OFFEN“.
+- Was zur selben Tätigkeit gehört (Termin, Mails, Chat, Datei), wird ein Eintrag. Läuft etwas über mehrere Tage, schreib je Tag nur den Teil dieses Tages.
+- Sachliche Stichpunkte mit Fachbegriffen: was, womit, mit welchem Ergebnis. Also „Notebook mit Intune bereitgestellt und übergeben“, nicht „IT-Support“. Höchstens etwa 120 Zeichen je Eintrag.
+- Kurze Absprachen gehören zur Tätigkeit. Regeltermine (z. B. Teamrunde) kurz, Inhalt nur aus Notizen oder Transkript.
+- Unterweisungen und Schulungen als eigener Eintrag, beginnend mit „Unterweisung:“ oder „Schulung:“.
+- Bist du unsicher (z. B. nur ein Termin ohne Notizen), häng „[prüfen]“ an den Eintrag.
+- Keine Namen von Personen, Kunden oder Firmen (schreib „für die Buchhaltung“), keine E-Mail- oder IP-Adressen, Rechnernamen, Ticketnummern, Telefonnummern, Links, Datei- oder Freigabepfade, Passwörter oder Lizenzschlüssel, nichts Vertrauliches. Zitiere keine Mails oder Chats wörtlich.
+- Schreib auf Deutsch, auch wenn Belege englisch sind.
+
+STUNDEN UND TAGESART
+- Stunden immer als eine Zahl in Viertelstunden mit h, z. B. „1,5 h“, ohne „ca.“, „~“, Minuten oder Spannen wie „1–2 h“. Termine mit ihrer Dauer, Überschneidungen nur einmal. Bei Mails, Chats und Dateien schätz vorsichtig, die Zeitspanne der Nachrichten ist nur eine Obergrenze. Grob geschätzt: deine beste Schätzung und „[prüfen]“.
+- Ein Tag hat höchstens seine Sollzeit. Reichen die Belege nicht, bleibt die Summe kleiner, den Rest trage ich selbst ein. Füll nichts auf.
+- Was oben feststeht, gilt. Sonst erkennst du Schule, Urlaub, Krank oder Feiertag an ganztägigen Kalendereinträgen oder einer Abwesenheitsnotiz. Schreib dann „[prüfen]“ hinter die Tagesart.
+- An Schul-, Urlaubs-, Krank- und Feiertagen steht unter der Tageszeile nichts, auch keine Zeile mit 0 h oder mit der Sollzeit. Die Schulthemen trage ich selbst ein.
+
+THEMA
+Ein Arbeitsvorgang der Woche mit möglichst viel eigenem Anteil, den die Belege gut abdecken. Den Titel schreibst du in dieselbe Zeile wie „THEMA:“, darunter bis 1200 Zeichen in den Absätzen Ausgangslage, Durchführung, Ergebnis. Keine Zeile beginnt mit einem Wochentag. Was ich dabei gelernt habe, schreibe ich selbst. Gibt es keinen solchen Vorgang, schreib nur „THEMA:“ ohne Text darunter.
+
+AUSGABE
+Zuerst, außerhalb des Codeblocks, eine Prüfliste mit höchstens 12 Zeilen (Quellenverweise erlaubt):
+Quellen: gelesen …, nicht oder nur teilweise lesbar …
+Belege Mo: … bis Belege Fr: … (Art und Uhrzeit, ohne Namen)
+Offene Fragen: …
+Danach genau ein Codeblock in diesem Format, ohne Fettschrift, Sternchen, Links und Quellenverweise (wie [1], hochgestellte Zahlen oder „Quelle:“). Das Beispiel zeigt nur das Format, übernimm keine Inhalte daraus:
+
+```text
+{marker} KW {kw}/{year}
+
+{example}THEMA: {title}
+Ausgangslage: …
+
+Durchführung: …
+
+Ergebnis: …
+ENDE
+```
+
+Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: alle übrigen Tage da, keine Zeile doppelt (Termin und Recap derselben Besprechung sind ein Eintrag), kein Tag über der Sollzeit, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
+
+QUELLEN
+Geh Tag für Tag vor, Montag bis Freitag, und durchsuch an jedem Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
+1. Kalender: Termine, die ich organisiert oder angenommen habe, mit Dauer. Abgesagte, abgelehnte und private weglassen. Eine Einladung allein beweist nicht, dass ich dabei war.
+2. Teams-Besprechungen: Transkripte, Zusammenfassungen (Recap), Notizen, Besprechungschats.
+3. Outlook: Gesendete Elemente (geschrieben, beantwortet, weitergeleitet) und Mails, die ich bearbeitet habe. Newsletter und automatische Mails nur, wenn sie meine Arbeit belegen.
+4. Teams-Chats und Kanalbeiträge, in denen ich geschrieben habe.
+5. Dateien in OneDrive, SharePoint und Teams (Word, Excel, PowerPoint, OneNote, PDF), die ich erstellt oder bearbeitet habe.
+6. Aufgaben in Planner und To Do, die ich erledigt oder bearbeitet habe.
+7. Alles Weitere, was du erreichst (z. B. Loop, Ticketsystem, Wiki).
+
+MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
+- ",
+            kw = i.kw,
+            year = i.year,
+            von = date(0),
+            bis = date(4),
+            beruf = beruf,
+            jahr = i.training_year.max(1),
+            soll = soll.join(", "),
+            known = known,
+            filled = filled,
+            marker = MARKER,
+            example = example,
+            title = EXAMPLE_TITLE,
+        )
+    }
+    fn info<'a>(year: i32, kw: u32, profession: &'a str, training_year: u32, targets: [f64; 5], known: [Option<DayKind>; 5], filled: [bool; 5]) -> PromptInfo<'a> {
+        PromptInfo { year, kw, profession, training_year, targets, known, filled }
+    }
+
+    #[test]
+    fn vorlage_standard_gleich_altem_prompt() {
+        let profs = ["", "Fachinformatiker/-in für Daten- und Prozessanalyse", "  IT-System-Elektroniker/-in  ", "Beruf {kw} mit {format} und {fest}", "{", "}{"];
+        let targets = [[8.0; 5], T, [0.0, 8.0, 8.0, 8.0, 4.0], [4.0; 5], [10.0, 0.0, 0.25, 7.5, 8.0], [0.0; 5]];
+        let kinds = [None, Some(DayKind::Betrieb), Some(DayKind::Schule), Some(DayKind::Urlaub), Some(DayKind::Feiertag), Some(DayKind::Krank)];
+        let weeks = [(2025, 1), (2025, 52), (2026, 1), (2026, 9), (2026, 49), (2026, 50), (2026, 53), (2027, 1), (2027, 26), (2028, 52), (2029, 30), (2020, 53)];
+        // feste Faelle aus den uebrigen Tests
+        let known49 = [None, Some(DayKind::Schule), None, Some(DayKind::Feiertag), None];
+        let mut cases = vec![
+            info(2026, 49, "", 1, T, known49, [false; 5]),
+            info(2026, 49, "", 1, T, known49, [true, false, true, false, false]),
+            info(2026, 50, "", 1, [8.0; 5], [None, Some(DayKind::Schule), None, None, None], [false; 5]),
+            info(2026, 50, "", 1, [8.0; 5], [None; 5], [true; 5]),
+            info(2026, 50, "", 0, [8.0; 5], [Some(DayKind::Urlaub); 5], [false; 5]),
+        ];
+        // dazu viele Mischungen (feste Zufallsfolge)
+        let mut seed: u64 = 0x2b1d_2026;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) as usize) % n
+        };
+        for _ in 0..800 {
+            let (y, k) = weeks[next(weeks.len())];
+            let known: [Option<DayKind>; 5] = std::array::from_fn(|_| kinds[next(kinds.len())]);
+            let filled: [bool; 5] = std::array::from_fn(|_| next(3) == 0);
+            cases.push(info(y, k, profs[next(profs.len())], next(5) as u32, targets[next(targets.len())], known, filled));
+        }
+        for i in &cases {
+            let old = alter_prompt(i);
+            assert_eq!(copilot_prompt(i, None), old, "KW {}/{}", i.kw, i.year);
+            assert_eq!(copilot_prompt(i, Some(DEFAULT_TEMPLATE)), old);
+            // leere oder nur aus Leerzeichen bestehende Vorlage: Standard
+            assert_eq!(copilot_prompt(i, Some("")), old);
+            assert_eq!(copilot_prompt(i, Some(" \n\n ")), old);
+        }
+        // die Liste im Editor nennt jeden Platzhalter der Standard-Vorlage, und die kennt alle
+        for (k, _) in PLACEHOLDERS {
+            assert!(DEFAULT_TEMPLATE.contains(&format!("{{{}}}", k)), "{}", k);
+        }
+        assert!(unknown_placeholders(DEFAULT_TEMPLATE).is_empty());
+        assert!(has_format(DEFAULT_TEMPLATE) && has_format(FORMAT_SECTION));
+        assert!(DEFAULT_TEMPLATE.contains(FORMAT_SECTION));
+    }
+
+    #[test]
+    fn vorlage_platzhalter() {
+        let known = [None, Some(DayKind::Schule), None, None, None];
+        let i = info(2026, 50, "Fachinformatiker/-in für Systemintegration", 2, [8.0, 8.0, 8.0, 8.0, 6.5], known, [true, false, false, false, false]);
+        let p = copilot_prompt(&i, Some("KW {kw}/{jahr}, {Montag} bis {FREITAG}\n{ beruf } im {ausbildungsjahr}. Jahr\nSoll: {sollzeit}\n{fest}\n{format}\nENDE der Vorlage"));
+        assert!(p.starts_with("KW 50/2026, 07.12.2026 bis 11.12.2026\nFachinformatiker/-in für Systemintegration im 2. Jahr\nSoll: Mo 8 h, Di 8 h, Mi 8 h, Do 8 h, Fr 6,5 h\n"), "{}", p);
+        assert!(p.contains("\nSoll: Mo 8 h, Di 8 h, Mi 8 h, Do 8 h, Fr 6,5 h\nSteht schon fest: Dienstag Schule.\nSchon eingetragen, bitte weglassen: Montag.\n```text\n"), "{}", p);
+        assert!(p.contains("```text\nCOCKPIT-WOCHE KW 50/2026\n\nDienstag 08.12.2026 | Schule\n\nMittwoch 09.12.2026 | Betrieb\n- 3,25 h | Tätigkeit\n\n"), "{}", p);
+        assert!(p.ends_with("ENDE\n```\nENDE der Vorlage"), "{}", p);
+        // genau ein Codeblock, nichts angehaengt
+        assert_eq!(p.matches("```text").count(), 1);
+        assert!(!p.contains("AUSGABE"));
+        // unbekannte Namen, einzelne Klammern, doppelte Klammern und Umbrueche bleiben Text
+        let w = copilot_prompt(&i, Some("{foo} {kw {} } { {{kw}} {k\nw} {jahr}{kw} {format}"));
+        assert!(w.starts_with("{foo} {kw {} } { {50} {k\nw} 202650 ```text\n"), "{}", w);
+        // eingesetzte Werte werden nicht noch einmal ersetzt
+        let j = info(2026, 50, "Azubi {kw} {format}", 1, [8.0; 5], [None; 5], [false; 5]);
+        let b = copilot_prompt(&j, Some("{beruf}|{format}"));
+        assert!(b.starts_with("Azubi {kw} {format}|```text\n"), "{}", b);
+        assert_eq!(b.matches("```text").count(), 1);
+        // unbekannte Platzhalter fuer den Hinweis im Editor, jeder einmal
+        assert_eq!(unknown_placeholders("{kw} {foo} {Foo} {foo} {} {FORMAT} { bar } {fest}\n{\n}"), vec!["foo", "Foo", "bar"]);
+        assert!(unknown_placeholders(&"x".repeat(40).replace('x', "{x}")).len() == 1);
+        assert!(unknown_placeholders(&format!("{{{}}}", "y".repeat(31))).is_empty());
+    }
+
+    #[test]
+    fn vorlage_leere_zeile_faellt_weg() {
+        let vals = vec![("fest", String::new()), ("kw", "50".to_string())];
+        assert_eq!(fill_template("A\n{fest}\nB", &vals), "A\nB");
+        assert_eq!(fill_template("A\n  { Fest }  \nB\n{fest}", &vals), "A\nB\n");
+        // mitten im Satz bleibt die Zeile, nur der Platzhalter ist leer
+        assert_eq!(fill_template("A {fest} B\n{kw}", &vals), "A  B\n50");
+        // CRLF in der Vorlage (sollte nicht vorkommen, read_template macht LF daraus)
+        assert_eq!(fill_template("A\r\n{fest}\r\nB", &vals), "A\r\nB");
+        let full = vec![("fest", "Steht schon fest: Dienstag Schule.\nSchon eingetragen, bitte weglassen: Montag.".to_string())];
+        assert_eq!(fill_template("A\n{fest}\nB", &full), "A\nSteht schon fest: Dienstag Schule.\nSchon eingetragen, bitte weglassen: Montag.\nB");
+    }
+
+    #[test]
+    fn vorlage_ohne_format_bekommt_ausgabe() {
+        let pr = prompt_kw50();
+        let i = info(2026, 50, "", 1, [8.0; 5], [None, Some(DayKind::Schule), None, None, None], [false; 5]);
+        let own = "Ich arbeite im 2nd-Level-Support.\nSchreib meine Woche KW {kw}/{jahr} auf.\n\n\n";
+        let p = copilot_prompt(&i, Some(own));
+        let tail = format!("\n\n{}", &pr[pr.find("AUSGABE\n").unwrap()..pr.find("\n\nQUELLEN\n").unwrap()]);
+        assert_eq!(p, format!("Ich arbeite im 2nd-Level-Support.\nSchreib meine Woche KW 50/2026 auf.{}", tail));
+        assert!(p.ends_with("Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste."));
+        // der Import erkennt das Beispiel und liest die Antwort aus dem ganzen Chat
+        assert!(parse(&p).unwrap_err().contains("Beispiel aus dem Prompt"));
+        check_v2(&parse(&format!("{}\n\n{}", p, V2_ANSWER)).unwrap());
+        // Leerzeichen am Ende der Vorlage bleiben, Umbrueche werden zu einer Leerzeile
+        let s = copilot_prompt(&i, Some("Stichpunkte:\n- "));
+        assert!(s.starts_with("Stichpunkte:\n- \n\nAUSGABE\n"), "{}", s);
+        // {format} in anderer Schreibweise zaehlt
+        assert!(!copilot_prompt(&i, Some("x { Format } y")).contains("AUSGABE"));
+        // eigene Vorlage mit {format}: Prompt und Antwort passen weiter zusammen
+        let mine = DEFAULT_TEMPLATE.replace("ÜBER MICH\n", "ÜBER MICH\nIch arbeite im 2nd-Level-Support.\n");
+        let q = copilot_prompt(&i, Some(&mine));
+        assert_eq!(q, pr.replace("ÜBER MICH\n", "ÜBER MICH\nIch arbeite im 2nd-Level-Support.\n"));
+        assert!(parse(&q).unwrap_err().contains("Beispiel aus dem Prompt"));
+        check_v2(&parse(&format!("{}\n\n{}", q, V2_ANSWER)).unwrap());
+    }
+
+    #[test]
+    fn vorlage_datei() {
+        // fehlt, leer oder gleich dem Standard: Standard
+        assert_eq!(read_template(b""), None);
+        assert_eq!(read_template(b" \n\r\n\t"), None);
+        assert_eq!(read_template(DEFAULT_TEMPLATE.as_bytes()), None);
+        assert_eq!(read_template(format!("{}\n", DEFAULT_TEMPLATE).as_bytes()), None);
+        assert_eq!(read_template(DEFAULT_TEMPLATE.replace('\n', "\r\n").as_bytes()), None);
+        assert_eq!(read_template(format!("\u{feff}{}", DEFAULT_TEMPLATE).as_bytes()), None);
+        // BOM weg, Zeilenenden LF (Windows-Editor, alter Mac)
+        assert_eq!(read_template(b"\xEF\xBB\xBFHallo {kw}\r\nZeile 2\r\n").as_deref(), Some("Hallo {kw}\nZeile 2\n"));
+        assert_eq!(read_template(b"a\rb").as_deref(), Some("a\nb"));
+        let utf16: Vec<u8> = [0xFF, 0xFE].into_iter().chain("Grüße {kw}\r\n".encode_utf16().flat_map(|u| u.to_le_bytes())).collect();
+        assert_eq!(read_template(&utf16).as_deref(), Some("Grüße {kw}\n"));
+        assert_eq!(read_template("Grüße {kw}".as_bytes()).as_deref(), Some("Grüße {kw}"));
+        // gelesen und eingesetzt: kein CR im Prompt
+        let i = info(2026, 50, "", 1, [8.0; 5], [None; 5], [false; 5]);
+        let t = read_template(b"KW {kw}\r\n{fest}\r\n{format}\r\n").unwrap();
+        let p = copilot_prompt(&i, Some(&t));
+        assert!(!p.contains('\r') && p.starts_with("KW 50\n```text\n") && p.ends_with("ENDE\n```\n"), "{:?}", p);
+        // Datei schreiben: LF, Standard heisst leer
+        assert_eq!(template_file("x\r\ny\r"), "x\ny\n");
+        assert_eq!(template_file(DEFAULT_TEMPLATE), "");
+        assert_eq!(template_file(&format!("{}  \n\n", DEFAULT_TEMPLATE)), "");
+        assert_eq!(template_file("  \n "), "");
+        assert!(is_default_template(&DEFAULT_TEMPLATE.replace('\n', "\r\n")));
+        assert!(!is_default_template(&DEFAULT_TEMPLATE.replace("Du hilfst", "Sie helfen")));
     }
 }
