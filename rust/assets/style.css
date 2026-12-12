@@ -892,7 +892,7 @@ dialog.dlg.imp { max-width: 780px; }
 textarea.tpl-text { display: block; width: 100%; height: 48vh; height: 48dvh; min-height: 12rem; max-height: 34rem; margin: 8px 0 6px; resize: vertical;
   font: 13px/20px var(--mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; tab-size: 4; }
 textarea.tpl-text[readonly] { opacity: .7; }
-.tpl-hint .imp-warn { margin: 0 0 6px; }
+.tpl-hint .imp-warn { margin: 0 0 6px; overflow-wrap: anywhere; min-width: 0; }
 .tpl-keys-h { margin: 12px 0 6px; font-size: .9rem; }
 .tpl-keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0 0 8px; font-size: .88rem; }
 .tpl-keys dt, .tpl-keys dd { margin: 0; }
