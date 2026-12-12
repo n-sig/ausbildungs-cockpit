@@ -20,6 +20,11 @@ pub const AUTH_KEY: &str = "cockpit2_auth";
 pub const PENDING_KEY: &str = "cockpit2_pending";
 pub const THEME_KEY: &str = "cockpit2_theme";
 pub const SHARED_PATH: &str = "01_Berichtsheft/.cockpit.json";
+/// Eigene Vorlage fuer den Copilot-Prompt (reiner Text, UTF-8, LF). Eine eigene Datei statt eines
+/// Felds in .cockpit.json: Versionen bis 2.1.0 verwerfen dort unbekannte Felder beim Speichern.
+/// Alle Versionen lesen in 01_Berichtsheft nur Wochendateien (KWnn…) und .cockpit.json, die
+/// Notizen lassen den Ordner ganz aus. Fehlt die Datei oder ist sie leer, gilt der Standard.
+pub const PROMPT_PATH: &str = "01_Berichtsheft/.copilot_prompt.md";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Auth {
@@ -182,6 +187,17 @@ pub struct Toast {
     pub undo: bool,
 }
 
+/// Eigene Vorlage fuer den Copilot-Prompt, wie zuletzt aus `PROMPT_PATH` gelesen
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct PromptTpl {
+    /// eigene Vorlage; None: Standard (keine Datei, leer oder gleich dem Standard)
+    pub text: Option<String>,
+    /// sha der gelesenen Datei (None: keine Datei)
+    pub sha: Option<String>,
+    /// Datei da, aber nicht lesbar (offline): bis zum naechsten Versuch gilt der Standard
+    pub failed: bool,
+}
+
 /// Rueckgaengig-Aktion einer Meldung
 type UndoFn = std::sync::Arc<dyn Fn() + Send + Sync>;
 
@@ -211,6 +227,8 @@ pub struct Ctx {
     /// Zahl der offenen Fenster (ui::modal): Meldungen stehen dann im Fenster
     pub modals: RwSignal<u32>,
     pub update_tag: RwSignal<Option<String>>,
+    /// Vorlage fuer den Copilot-Prompt (Import-Fenster)
+    pub prompt_tpl: RwSignal<PromptTpl>,
     pub backend: StoredValue<Option<Backend>>,
     saving: StoredValue<bool>,
     save_timer: StoredValue<Option<TimeoutHandle>>,
@@ -250,6 +268,7 @@ impl Ctx {
             settings_open: RwSignal::new(false),
             modals: RwSignal::new(0),
             update_tag: RwSignal::new(None),
+            prompt_tpl: RwSignal::new(PromptTpl::default()),
             backend: StoredValue::new(None),
             saving: StoredValue::new(false),
             save_timer: StoredValue::new(None),
@@ -960,6 +979,113 @@ impl Ctx {
     }
 
     // -----------------------------------------------------------------------
+    // Vorlage fuer den Copilot-Prompt
+    // -----------------------------------------------------------------------
+
+    /// Eigene Vorlage lesen, wenn sich die Datei laut Dateiliste seit dem letzten Lesen geaendert
+    /// hat (sonst sofort fertig). Fehlt sie, gilt der Standard. Ohne Meldung: Ist sie nicht lesbar,
+    /// steht `failed`, und das Import-Fenster sagt es.
+    pub async fn load_prompt_tpl(&self) {
+        let entry = self.file(PROMPT_PATH);
+        let (have, failed) = self.prompt_tpl.with_untracked(|t| (t.sha.clone(), t.failed));
+        let Some(e) = entry else {
+            if have.is_some() || failed {
+                let _ = self.prompt_tpl.try_set(PromptTpl::default());
+            }
+            return;
+        };
+        if have.as_deref() == Some(e.sha.as_str()) && !failed {
+            return;
+        }
+        let Some(be) = self.be() else { return };
+        let res = be.read_entry(&e).await;
+        // inzwischen gespeichert oder neu gelesen: dieser Stand ist veraltet
+        if self.file(PROMPT_PATH).map(|f| f.sha).as_deref() != Some(e.sha.as_str()) {
+            return;
+        }
+        match res {
+            Ok(b) => {
+                let _ = self.prompt_tpl.try_set(PromptTpl { text: crate::import::read_template(&b), sha: Some(e.sha), failed: false });
+            }
+            Err(err) => {
+                if err == GhError::Network {
+                    self.report(&err);
+                }
+                let _ = self.prompt_tpl.try_set(PromptTpl { failed: true, ..PromptTpl::default() });
+            }
+        }
+    }
+
+    /// Vorlage speichern; leer oder gleich dem Standard loescht die Datei (der alte Text bleibt im
+    /// Verlauf auf GitHub). Hat ein anderes Geraet sie inzwischen geaendert, gewinnt dieser Text.
+    /// Zurueck: true, wenn dabei ein anderer Stand als der zuletzt gelesene ersetzt wurde.
+    pub async fn save_prompt_tpl(&self, text: &str) -> Result<bool, GhError> {
+        let be = self.be().ok_or(GhError::Network)?;
+        let body = crate::import::template_file(text);
+        let msg = if body.is_empty() { "Cockpit: Standard-Vorlage für den Copilot-Prompt" } else { "Cockpit: Vorlage für den Copilot-Prompt" };
+        // Ausgangsstand: die zuletzt gelesene Datei. Nicht lesbar gewesen: erst nachsehen (jeder
+        // Versuch endet mit Erfolg, Fehler oder Konflikt, nach einem Konflikt wird neu gelesen).
+        let (mut sha, mut known) = self.prompt_tpl.with_untracked(|t| (t.sha.clone(), !t.failed));
+        let mut replaced = false;
+        let fail = |e: GhError| {
+            if matches!(e, GhError::Network | GhError::Auth) {
+                self.report(&e);
+            }
+            e
+        };
+        for _ in 0..3 {
+            let mut done = None;
+            if !known {
+                match be.read(PROMPT_PATH).await {
+                    Ok(Some((cur, s))) => {
+                        let cur = crate::import::template_file(&crate::import::decode_text(&cur));
+                        // steht schon so da (anderes Geraet, gleicher Text): nichts zu schreiben
+                        if cur == body {
+                            done = Some(Some(s.clone()));
+                        } else {
+                            replaced = true;
+                        }
+                        sha = Some(s);
+                    }
+                    Ok(None) => sha = None,
+                    Err(e) => return Err(fail(e)),
+                }
+            }
+            let res = match (done, &sha, body.is_empty()) {
+                (Some(s), _, _) => Ok(s),
+                // Standard und keine Datei: nichts zu tun
+                (None, None, true) => Ok(None),
+                (None, Some(s), true) => match be.delete(PROMPT_PATH, s, msg).await {
+                    Ok(()) | Err(GhError::NotFound) => Ok(None),
+                    Err(e) => Err(e),
+                },
+                (None, s, false) => be.write(PROMPT_PATH, body.as_bytes(), s.as_deref(), msg).await.map(Some),
+            };
+            match res {
+                Ok(new_sha) => {
+                    let size = body.len() as u64;
+                    let _ = self.files.try_update(|f| match &new_sha {
+                        Some(s) => {
+                            upsert_file(f, PROMPT_PATH, s);
+                            if let Some(e) = f.iter_mut().find(|e| e.path == PROMPT_PATH) {
+                                e.size = size;
+                            }
+                        }
+                        None => f.retain(|e| e.path != PROMPT_PATH),
+                    });
+                    let text = crate::import::read_template(body.as_bytes());
+                    let _ = self.prompt_tpl.try_set(PromptTpl { text, sha: new_sha, failed: false });
+                    return Ok(replaced);
+                }
+                // anderes Geraet war schneller: neu lesen, dann noch einmal
+                Err(GhError::Conflict) => known = false,
+                Err(e) => return Err(fail(e)),
+            }
+        }
+        Err(GhError::Conflict)
+    }
+
+    // -----------------------------------------------------------------------
     // Dateien (Notizen, Bilder, Uploads)
     // -----------------------------------------------------------------------
 
@@ -1379,6 +1505,7 @@ impl Ctx {
         self.shared_dirty.set(false);
         self.shared_base.set_value(None);
         self.renames.set_value(vec![]);
+        self.prompt_tpl.set(PromptTpl::default());
         self.sync.set(SyncState::Ok);
     }
 }

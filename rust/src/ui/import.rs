@@ -52,8 +52,13 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             .map(|w| std::array::from_fn(|i| Some(w.days[i].kind).filter(|k| *k != DayKind::Betrieb)))
             .unwrap_or([None; 5]);
         let filled = w.as_ref().map(|w| std::array::from_fn(|i| !w.days[i].entries.is_empty())).unwrap_or([false; 5]);
-        import::copilot_prompt(&PromptInfo { year: y, kw: k, profession: &prof, training_year: training_year(start, y, k), targets, known, filled }, None)
+        let info = PromptInfo { year: y, kw: k, profession: &prof, training_year: training_year(start, y, k), targets, known, filled };
+        ctx.prompt_tpl.with(|t| import::copilot_prompt(&info, t.text.as_deref()))
     });
+    // eigene Vorlage aus dem Repository (nur, wenn sich die Datei seit dem letzten Lesen geaendert hat)
+    spawn_local(async move { ctx.load_prompt_tpl().await });
+    let own_tpl = Memo::new(move |_| ctx.prompt_tpl.with(|t| t.text.is_some()));
+    let tpl_failed = Memo::new(move |_| ctx.prompt_tpl.with(|t| t.failed));
 
     let parsed = Memo::new(move |_| {
         let t = text.get();
@@ -86,8 +91,10 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     // Prompt kopieren: Rueckmeldung im Fenster, auch wenn der Browser das Kopieren ablehnt
     let copied = RwSignal::new(None::<bool>);
     let copy_prompt = move |_| {
-        let p = prompt.get_untracked();
         spawn_local(async move {
+            // gerade erst geoeffnet oder auf einem anderen Geraet geaendert: Vorlage zuerst holen
+            ctx.load_prompt_tpl().await;
+            let Some(p) = prompt.try_get_untracked() else { return };
             let ok = copy_text_checked(&p).await;
             let _ = copied.try_set(Some(ok));
         });
@@ -335,8 +342,14 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                                 // erster Schritt: der Knopf hat beim Oeffnen den Fokus, Enter kopiert
                                 <button class="btn primary big imp-copy" type="button" autofocus=true on:click=copy_prompt
                                     title="Prompt für diese Woche kopieren und in Copilot Chat einfügen">"Copilot-Prompt kopieren"</button>
-                                <span class="muted small">{move || format!("{} Zeichen", prompt.with(|p| p.chars().count()))}</span>
+                                <span class="muted small">{move || {
+                                    let n = prompt.with(|p| p.chars().count());
+                                    if own_tpl.get() { format!("{} Zeichen · eigene Vorlage", n) } else { format!("{} Zeichen", n) }
+                                }}</span>
                             </div>
+                            <Show when=move || tpl_failed.get()>
+                                <p class="imp-warn"><Icon name="alert-triangle"/>"Deine eigene Vorlage ließ sich nicht laden (keine Verbindung?). Bis dahin nimmt der Prompt den Standard."</p>
+                            </Show>
                             <p class="imp-status" role="status">
                                 {move || match copied.get() {
                                     Some(true) => view! {
