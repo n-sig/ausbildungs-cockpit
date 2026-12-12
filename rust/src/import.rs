@@ -124,6 +124,13 @@ fn relevant_all(text: &str) -> Relevant {
             t = t[i..].to_string();
         }
     }
+    // eigene Vorlage ohne {format}: Das Beispiel haengt am Ende des Prompts, hinter "MEINE STICHPUNKTE"
+    // oder ohne diesen Abschnitt davor. Kommt danach eine Antwort oder die Rueckfrage, zaehlt nur das.
+    if let Some(e) = example_end(&t) {
+        if t[e..].to_ascii_uppercase().contains(MARKER) || asks_back(&t[e..]) {
+            t = t[e..].to_string();
+        }
+    }
     // abgebrochene Antwort, darunter die neue: "```text" oeffnet einen neuen Block, auch wenn der vorige
     // noch offen ist. Sonst kippt die Zaehlung und die vollstaendigen Bloecke landen "ausserhalb".
     if t.contains("```") {
@@ -202,6 +209,38 @@ fn relevant_all(text: &str) -> Relevant {
         used = 0;
     }
     Relevant { body, copies, used }
+}
+
+/// Ende des letzten Beispiels aus dem Prompt (hinter "ENDE" und dem schliessenden ```), mit oder ohne
+/// Codeblock. Beispiel heisst: Platzhalter-Titel und unter der Kennzeile davor nur Platzhalter-Eintraege.
+/// Uebernimmt Copilot nur den Titel, ist es seine Woche und kein Beispiel.
+fn example_end(t: &str) -> Option<usize> {
+    let i = t.rfind(EXAMPLE_TITLE)?;
+    // ASCII-Grossschreibung: die Byte-Positionen bleiben gleich
+    let start = t[..i].to_ascii_uppercase().rfind(MARKER)?;
+    if t[start..i].lines().filter_map(strip_bullet).any(|r| r.rsplit('|').next().map(str::trim) != Some(EXAMPLE_ENTRY)) {
+        return None;
+    }
+    let mut pos = i;
+    let mut lines = t[i..].split_inclusive('\n');
+    loop {
+        let l = lines.next()?;
+        pos += l.len();
+        if end_line(&clean(l)) {
+            break;
+        }
+    }
+    // schliessender Codeblock dahinter
+    for l in lines {
+        let s = l.trim();
+        if s.is_empty() || s == "```" {
+            pos += l.len();
+        }
+        if !s.is_empty() {
+            break;
+        }
+    }
+    Some(pos)
 }
 
 /// Zeile mit der Kennzeile am Anfang ("COCKPIT-WOCHE KW 50/2026"), aber nicht "COCKPIT-WOCHE ENDE"
@@ -4017,5 +4056,56 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         assert_eq!(template_file("  \n "), "");
         assert!(is_default_template(&DEFAULT_TEMPLATE.replace('\n', "\r\n")));
         assert!(!is_default_template(&DEFAULT_TEMPLATE.replace("Du hilfst", "Sie helfen")));
+    }
+
+    #[test]
+    fn vorlage_ohne_format_rueckfrage() {
+        let i = info(2026, 50, "", 1, [8.0; 5], [None, Some(DayKind::Schule), None, None, None], [false; 5]);
+        let plan_b = "RÜCKFRAGE\nIch kann deine Kalender- und Maildaten nicht lesen. Schick mir bitte Stichpunkte je Tag (was, womit, wie lange).";
+        let bare = |t: &str| t.replace("```text\n", "").replace("```\n", "").replace("```", "");
+        // ohne {format} haengt das Beispiel am Ende: hinter MEINE STICHPUNKTE (Standard ohne {format},
+        // kurze Vorlage mit dem Abschnitt) oder ganz ohne ihn (kurze Vorlage)
+        let templates = [
+            DEFAULT_TEMPLATE.replace("{format}", ""),
+            "Schreib meine Woche KW {kw}/{jahr} auf.".to_string(),
+            "Ich arbeite im 2nd-Level-Support.\nMEINE STICHPUNKTE (haben Vorrang)\n- ".to_string(),
+        ];
+        for tpl in &templates {
+            let p = copilot_prompt(&i, Some(tpl));
+            assert!(!has_format(tpl) && p.contains(EXAMPLE_TITLE), "{}", p);
+            // nur der Prompt: weiter der Hinweis auf das Beispiel
+            assert!(parse(&p).unwrap_err().contains("Beispiel aus dem Prompt"));
+            assert!(parse(&bare(&p)).unwrap_err().contains("Beispiel aus dem Prompt"));
+            // ganzer Chat mit Copilots Rueckfrage, auch ohne Codebloecke oder fett: Plan B
+            let asks = [
+                format!("{}\n\n{}", p, plan_b),
+                format!("{}\n\n{}", bare(&p), plan_b),
+                format!("{}\n\n{}", p, plan_b.replace("RÜCKFRAGE\n", "**RÜCKFRAGE**\n\n")),
+            ];
+            for t in &asks {
+                let e = parse(t).unwrap_err();
+                assert!(e.contains("bittet um Stichpunkte"), "{}\n---\n{}", e, t);
+            }
+            // danach Stichpunkte und die Woche, oder gleich die Woche: die Woche zaehlt
+            check_v2(&parse(&format!("{}\n\n{}\n\nMo 3 h Benutzer angelegt, 1,5 h Drucker\n\n{}", p, plan_b, V2_ANSWER)).unwrap());
+            check_v2(&parse(&format!("{}\n\n{}", p, V2_ANSWER)).unwrap());
+            check_v2(&parse(&format!("{}\n\n{}", bare(&p), bare(V2_ANSWER))).unwrap());
+            check_v2(&parse(&format!("{}\n\n{}\n\nRÜCKFRAGE: Soll ich den Donnerstag ergänzen?", p, V2_ANSWER)).unwrap());
+            // abgeschnittene Antwort: gelesen bis zum Schnitt
+            let cut = &V2_ANSWER[..V2_ANSWER.find("Freitag 11.12.").unwrap()];
+            let c = parse(&format!("{}\n\n{}", p, cut)).unwrap();
+            assert_eq!((c.week, c.day_count()), (Some((2026, 50)), 4), "{:?}", c);
+        }
+        // eigene Vorlage mit {format}, aber ohne MEINE STICHPUNKTE: genauso
+        let f = copilot_prompt(&i, Some("Schreib meine Woche KW {kw}/{jahr} auf.\n{format}\nDanke."));
+        assert!(parse(&f).unwrap_err().contains("Beispiel aus dem Prompt"));
+        assert!(parse(&format!("{}\n\n{}", f, plan_b)).unwrap_err().contains("bittet um Stichpunkte"));
+        check_v2(&parse(&format!("{}\n\n{}", f, V2_ANSWER)).unwrap());
+        // Copilot uebernimmt den Platzhalter-Titel, schreibt aber echte Eintraege und fragt danach
+        // zurueck: das ist seine Woche, nicht das Beispiel
+        let p = copilot_prompt(&i, Some("Schreib meine Woche KW {kw}/{jahr} auf."));
+        let echo = V2_ANSWER.replace("THEMA: Notebooks mit Intune bereitgestellt", &format!("THEMA: {}", EXAMPLE_TITLE));
+        let q = parse(&format!("{}\n\n{}\n\nRÜCKFRAGE: Soll ich den Donnerstag ergänzen?", p, echo)).unwrap();
+        assert_eq!((q.week, q.day_count(), q.entry_count()), (Some((2026, 50)), 5, 5), "{:?}", q);
     }
 }
