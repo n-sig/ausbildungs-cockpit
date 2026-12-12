@@ -217,7 +217,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                         (false, false) => "Gespeichert. Die Vorlage gilt für alle Wochen und auf allen Geräten.",
                     });
                     if no_format {
-                        msg.push_str(" Weil {format} fehlt, hängt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende.");
+                        msg.push_str(" Weil {format} fehlt, setzt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende, vor „MEINE STICHPUNKTE“.");
                     }
                     if replaced && standard {
                         msg.push_str(" Ein anderes Gerät hatte die Vorlage inzwischen geändert, auch diese Fassung ist gelöscht.");
@@ -651,7 +651,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                             on:input=move |ev| draft.set(event_target_value(&ev))></textarea>
                         <div id="tpl-hint" class="tpl-hint" role="status">
                             {move || draft.with(|d| !import::template_file(d).is_empty() && !import::has_format(d)).then(|| view! {
-                                <p class="imp-warn"><Icon name="alert-triangle"/>"{format} fehlt: Beim Kopieren hängt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende, damit der Import die Antwort versteht."</p>
+                                <p class="imp-warn"><Icon name="alert-triangle"/>"{format} fehlt: Beim Kopieren setzt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende (vor „MEINE STICHPUNKTE“, wenn es die Zeile gibt), damit der Import die Antwort versteht."</p>
                             })}
                             {move || {
                                 let unknown = draft.with(|d| import::unknown_placeholders(d));

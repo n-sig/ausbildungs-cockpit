@@ -2649,18 +2649,42 @@ fn placeholder_values(i: &PromptInfo) -> Vec<(&'static str, String)> {
 }
 
 /// Der Prompt fuer den Copilot im Betrieb. `vorlage`: eigene Vorlage aus dem Repository
-/// (None oder leer: Standard). Fehlt darin {format}, kommt der Abschnitt AUSGABE ans Ende.
+/// (None oder leer: Standard). Fehlt darin {format}, kommt der Abschnitt AUSGABE ans Ende, vor eine
+/// Zeile "MEINE STICHPUNKTE …": Dort ergaenzt man den Prompt, das soll am Ende bleiben.
 pub fn copilot_prompt(i: &PromptInfo, vorlage: Option<&str>) -> String {
     let tpl = vorlage.filter(|v| !v.trim().is_empty()).unwrap_or(DEFAULT_TEMPLATE);
     let vals = placeholder_values(i);
     let mut out = fill_template(tpl, &vals);
     if !has_format(tpl) {
-        let keep = out.trim_end_matches(['\n', '\r']).len();
-        out.truncate(keep);
-        out.push_str("\n\n");
-        out.push_str(&fill_template(FORMAT_SECTION, &vals));
+        let section = fill_template(FORMAT_SECTION, &vals);
+        match notes_line(&out) {
+            Some(at) => {
+                let head = out[..at].trim_end_matches(['\n', '\r']);
+                let gap = if head.is_empty() { "" } else { "\n\n" };
+                out = format!("{}{}{}\n\n{}", head, gap, section, &out[at..]);
+            }
+            None => {
+                let keep = out.trim_end_matches(['\n', '\r']).len();
+                out.truncate(keep);
+                out.push_str("\n\n");
+                out.push_str(&section);
+            }
+        }
     }
     out
+}
+
+/// Anfang der letzten Zeile, die mit "MEINE STICHPUNKTE" beginnt (Gross-/Kleinschreibung egal)
+fn notes_line(t: &str) -> Option<usize> {
+    let mut pos = 0;
+    let mut found = None;
+    for l in t.split_inclusive('\n') {
+        if l.trim_start().to_uppercase().starts_with("MEINE STICHPUNKTE") {
+            found = Some(pos);
+        }
+        pos += l.len();
+    }
+    found
 }
 
 /// Platzhalter ersetzen, in einem Durchgang: Eingesetzte Werte werden nicht noch einmal ersetzt.
@@ -4019,6 +4043,15 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         // Leerzeichen am Ende der Vorlage bleiben, Umbrueche werden zu einer Leerzeile
         let s = copilot_prompt(&i, Some("Stichpunkte:\n- "));
         assert!(s.starts_with("Stichpunkte:\n- \n\nAUSGABE\n"), "{}", s);
+        // mit "MEINE STICHPUNKTE": AUSGABE davor, die Stichpunkte bleiben am Ende
+        let n = copilot_prompt(&i, Some("Ich arbeite im 2nd-Level-Support.\n\n\nMeine Stichpunkte:\n- "));
+        assert!(n.starts_with("Ich arbeite im 2nd-Level-Support.\n\nAUSGABE\n"), "{}", n);
+        assert!(n.ends_with("Fragen gehören in die Prüfliste.\n\nMeine Stichpunkte:\n- "), "{}", n);
+        let d = copilot_prompt(&i, Some(&DEFAULT_TEMPLATE.replace("{format}", "")));
+        assert!(d.ends_with("Fragen gehören in die Prüfliste.\n\nMEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)\n- "), "{}", d);
+        assert!(copilot_prompt(&i, Some("MEINE STICHPUNKTE\n- ")).starts_with("AUSGABE\n"));
+        check_v2(&parse(&format!("{}\n\n{}", n, V2_ANSWER)).unwrap());
+        check_v2(&parse(&format!("{}Mo 3 h Benutzer angelegt\n\n{}", d, V2_ANSWER)).unwrap());
         // {format} in anderer Schreibweise zaehlt
         assert!(!copilot_prompt(&i, Some("x { Format } y")).contains("AUSGABE"));
         // eigene Vorlage mit {format}: Prompt und Antwort passen weiter zusammen
