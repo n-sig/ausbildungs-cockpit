@@ -4,18 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
-  Ausbildungs-Cockpit 2.1.0 - Berichtsheft, Notizen, Programmieren lernen.
+  Ausbildungs-Cockpit 2.1.1 - Berichtsheft, Notizen, Programmieren lernen.
   Geschrieben in Rust, laeuft als WebAssembly (cockpit_bg.wasm).
   Quellcode: Ordner rust/ in https://github.com/n-sig/ausbildungs-cockpit
 
   Content-Security-Policy: Skripte nur aus dieser Seite (per Hash), Netzwerk
   nur zur GitHub-API. Der Token kann also nirgendwo anders hin.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-hGp6h/gBUf0TBpqdy+hGw+LezsbIw6uQ7+yskfDKfkg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https://api.github.com; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-Dg4oyQOJ3AQNc06hIdLpQDLeN7bYUVjH0TQ0dYmYoLs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https://api.github.com; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>Ausbildungs-Cockpit</title>
-<link rel="icon" href="app.ico">
+<!-- Version in der Adresse: sonst behaelt der Browser nach einem Update das alte Symbol (Taskleiste, Tab) -->
+<link rel="icon" href="app.ico?v=2.1.1">
 <style>
 /* Ausbildungs-Cockpit 2 */
 /* Farbrollen „Klarblatt“: Kontrast gegen --card mindestens 4,5:1 fuer Text, 3:1 fuer Feldraender
@@ -900,6 +901,22 @@ dialog.dlg.imp { max-width: 780px; }
   .imp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
   .imp-result { border-top: 0; padding-top: 14px; }
 }
+/* Vorlage fuer den Copilot-Prompt: Editor im Import-Fenster statt der Schritte. Das Feld waechst nicht
+   ueber das Fenster, Code-Schrift ohne Ligaturen (nach der font-Kurzschreibweise gesetzt). */
+.imp-cols[hidden] { display: none; }
+.dlg-body > section.tpl { border-top: 0; padding: 14px 0 4px; }
+/* Touch: auch die kleinen Knoepfe neben „Copilot-Prompt kopieren“ und unter dem Antwortfeld 44 px hoch */
+@media (pointer: coarse) { .imp-row .btn.small { min-height: 44px; } }
+.tpl h3 { margin: 0 0 6px; }
+.tpl code { font-size: .85em; overflow-wrap: anywhere; }
+textarea.tpl-text { display: block; width: 100%; height: 48vh; height: 48dvh; min-height: 12rem; max-height: 34rem; margin: 8px 0 6px; resize: vertical;
+  font: 13px/20px var(--mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; tab-size: 4; }
+textarea.tpl-text[readonly] { opacity: .7; }
+.tpl-hint .imp-warn { margin: 0 0 6px; overflow-wrap: anywhere; min-width: 0; }
+.tpl-keys-h { margin: 12px 0 6px; font-size: .9rem; }
+.tpl-keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0 0 8px; font-size: .88rem; }
+.tpl-keys dt, .tpl-keys dd { margin: 0; }
+.tpl-keys dd { color: var(--text-2); }
 
 /* Material zu einem Tag (Fotos, Sprachnachrichten, Notizen vom Handy-Bot) */
 .ico { display: inline-flex; line-height: 0; }
@@ -992,6 +1009,9 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .imp-copy { width: 100%; min-height: 48px; }
   /* Eingaben am Handy 16 px gegen den Zoom von iOS */
   .imp-text { font-size: 16px; line-height: 24px; }
+  textarea.tpl-text { height: 44dvh; font-size: 16px; line-height: 24px; }
+  .tpl-keys { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .tpl-keys dd { margin-bottom: 6px; }
 }
 
 /* Kontrastmodus (Windows): Flaechen und Schatten fallen weg, deshalb Raender an allen Bedienelementen
@@ -2047,6 +2067,9 @@ function __wbg_get_imports() {
         __wbg_set_nodeValue_7e9217115013d873: function(arg0, arg1, arg2) {
             arg0.nodeValue = arg1 === 0 ? undefined : getStringFromWasm0(arg1, arg2);
         },
+        __wbg_set_scrollTop_9abe010024623249: function(arg0, arg1) {
+            arg0.scrollTop = arg1;
+        },
         __wbg_set_scrollTop_a01ea28563affafe: function(arg0, arg1) {
             arg0.scrollTop = arg1;
         },
@@ -2191,52 +2214,52 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 3891, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 4118, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 4052, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 4279, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_7f6785e665ad8c54___JsError___true_);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("ClipboardEvent")], shim_idx: 578, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("ClipboardEvent")], shim_idx: 609, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_DragEvent__DragEvent______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("DragEvent")], shim_idx: 578, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("DragEvent")], shim_idx: 609, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_DragEvent__DragEvent______true__15);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 3877, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 4104, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_CloseEvent__CloseEvent______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 3891, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("Event")], shim_idx: 4118, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___wasm_bindgen_7f6785e665ad8c54___JsValue______true__17);
             return ret;
         },
         __wbindgen_generic_0000000000000007: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("KeyboardEvent")], shim_idx: 578, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("KeyboardEvent")], shim_idx: 609, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_DragEvent__DragEvent______true__18);
             return ret;
         },
         __wbindgen_generic_0000000000000008: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 3877, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 4104, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke___web_sys_f1c4ba4405c82b03___features__gen_CloseEvent__CloseEvent______true__19);
             return ret;
         },
         __wbindgen_generic_0000000000000009: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 3876, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 4103, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke_______true_);
             return ret;
         },
         __wbindgen_generic_000000000000000a: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 3890, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 4117, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7f6785e665ad8c54___convert__closures_____invoke_______true__1_);
             return ret;
         },
@@ -2651,7 +2674,7 @@ async function __wbg_init_once(module_or_path) {
 document.documentElement.dataset.theme = localStorage.getItem('cockpit2_theme') || 'auto';
 (async () => {
   try {
-    const res = await fetch('cockpit_bg.wasm?v=2.1.0', { cache: 'no-cache' });
+    const res = await fetch('cockpit_bg.wasm?v=2.1.1', { cache: 'no-cache' });
     if (!res.ok) throw new Error('cockpit_bg.wasm: HTTP ' + res.status);
     await __wbg_init({ module_or_path: await res.arrayBuffer() });
   } catch (err) {
