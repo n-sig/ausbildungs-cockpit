@@ -248,6 +248,11 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             close_editor();
             return;
         }
+        // Feld geleert (oder Standardtext): Das loescht die eigene Vorlage, also erst fragen
+        if own_tpl.get_untracked() && draft.with_untracked(|d| import::template_file(d).is_empty()) {
+            ask_for(Ask::Reset);
+            return;
+        }
         run_save(draft.get_untracked());
     };
     let cancel_editor = move || {
