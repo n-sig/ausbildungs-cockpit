@@ -2651,7 +2651,8 @@ fn placeholder_values(i: &PromptInfo) -> Vec<(&'static str, String)> {
 
 /// Der Prompt fuer den Copilot im Betrieb. `vorlage`: eigene Vorlage aus dem Repository
 /// (None oder leer: Standard). Fehlt darin {format}, kommt der Abschnitt AUSGABE vor die letzte Zeile
-/// "MEINE STICHPUNKTE …" (dort ergaenzt man den Prompt, das soll am Ende bleiben), ohne sie ans Ende.
+/// "MEINE STICHPUNKTE …", egal wo sie steht (meist der Schlussabschnitt, in dem man den Prompt ergaenzt),
+/// ohne sie ans Ende.
 /// Die Stelle steht in der Vorlage fest, beide Teile werden fuer sich ausgefuellt: So haengt sie nicht
 /// von der Woche ab und passt immer zum Hinweis im Editor.
 pub fn copilot_prompt(i: &PromptInfo, vorlage: Option<&str>) -> String {
@@ -2686,7 +2687,7 @@ pub fn notes_line(t: &str) -> Option<usize> {
     let mut pos = 0;
     let mut found = None;
     for l in t.split_inclusive('\n') {
-        // erst billig vorsortieren: clean() nur fuer Zeilen mit dem Wort (laeuft bei jedem Tastendruck)
+        // erst billig vorsortieren (ASCII, ohne Allokation fuer clean): Das laeuft bei jedem Tastendruck
         if l.to_ascii_lowercase().contains("stichpunkte") && clean(l).trim_start_matches('_').to_uppercase().starts_with("MEINE STICHPUNKTE") {
             found = Some(pos);
         }
@@ -4134,7 +4135,7 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         let i = info(2026, 50, "", 1, [8.0; 5], [None, Some(DayKind::Schule), None, None, None], [false; 5]);
         let plan_b = "RÜCKFRAGE\nIch kann deine Kalender- und Maildaten nicht lesen. Schick mir bitte Stichpunkte je Tag (was, womit, wie lange).";
         let bare = |t: &str| t.replace("```text\n", "").replace("```\n", "").replace("```", "");
-        // ohne {format} steht das Beispiel vor dem Schlussabschnitt MEINE STICHPUNKTE (Standard ohne {format},
+        // ohne {format} steht das Beispiel vor der Zeile MEINE STICHPUNKTE (Standard ohne {format},
         // kurze Vorlage mit dem Abschnitt) oder am Ende (kurze Vorlage ohne ihn)
         let templates = [
             DEFAULT_TEMPLATE.replace("{format}", ""),
