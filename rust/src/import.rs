@@ -124,8 +124,9 @@ fn relevant_all(text: &str) -> Relevant {
             t = t[i..].to_string();
         }
     }
-    // eigene Vorlage ohne {format}: Das Beispiel haengt am Ende des Prompts, hinter "MEINE STICHPUNKTE"
-    // oder ohne diesen Abschnitt davor. Kommt danach eine Antwort oder die Rueckfrage, zaehlt nur das.
+    // eigene Vorlage ohne {format}: Das Beispiel steht vor dem Schlussabschnitt "MEINE STICHPUNKTE" oder am
+    // Ende, bei einer anders geschriebenen Stichpunkte-Zeile auch dahinter, und danach kann noch Text von
+    // mir kommen. Kommt hinter dem Beispiel eine Antwort oder die Rueckfrage, zaehlt nur das.
     if let Some(e) = example_end(&t) {
         if t[e..].to_ascii_uppercase().contains(MARKER) || asks_back(&t[e..]) {
             t = t[e..].to_string();
@@ -2649,15 +2650,15 @@ fn placeholder_values(i: &PromptInfo) -> Vec<(&'static str, String)> {
 }
 
 /// Der Prompt fuer den Copilot im Betrieb. `vorlage`: eigene Vorlage aus dem Repository
-/// (None oder leer: Standard). Fehlt darin {format}, kommt der Abschnitt AUSGABE ans Ende, vor eine
-/// Zeile "MEINE STICHPUNKTE …": Dort ergaenzt man den Prompt, das soll am Ende bleiben.
+/// (None oder leer: Standard). Fehlt darin {format}, kommt der Abschnitt AUSGABE ans Ende, bei einem
+/// Schlussabschnitt "MEINE STICHPUNKTE …" davor: Dort ergaenzt man den Prompt, das soll am Ende bleiben.
 pub fn copilot_prompt(i: &PromptInfo, vorlage: Option<&str>) -> String {
     let tpl = vorlage.filter(|v| !v.trim().is_empty()).unwrap_or(DEFAULT_TEMPLATE);
     let vals = placeholder_values(i);
     let mut out = fill_template(tpl, &vals);
     if !has_format(tpl) {
         let section = fill_template(FORMAT_SECTION, &vals);
-        match notes_line(&out) {
+        match notes_tail(&out) {
             Some(at) => {
                 let head = out[..at].trim_end_matches(['\n', '\r']);
                 let gap = if head.is_empty() { "" } else { "\n\n" };
@@ -2674,13 +2675,18 @@ pub fn copilot_prompt(i: &PromptInfo, vorlage: Option<&str>) -> String {
     out
 }
 
-/// Anfang der letzten Zeile, die mit "MEINE STICHPUNKTE" beginnt (Gross-/Kleinschreibung egal)
-fn notes_line(t: &str) -> Option<usize> {
+/// Anfang des Schlussabschnitts fuer eigene Stichpunkte: die letzte Zeile, die mit "MEINE STICHPUNKTE"
+/// beginnt (Gross-/Kleinschreibung und Markdown-Schmuck wie "## " oder "**" egal), wenn danach nur noch
+/// Aufzaehlungspunkte oder Leerzeilen kommen. Auch fuer den Hinweis im Editor.
+pub fn notes_tail(t: &str) -> Option<usize> {
     let mut pos = 0;
     let mut found = None;
     for l in t.split_inclusive('\n') {
-        if l.trim_start().to_uppercase().starts_with("MEINE STICHPUNKTE") {
+        let s = l.trim();
+        if clean(l).to_uppercase().starts_with("MEINE STICHPUNKTE") {
             found = Some(pos);
+        } else if !(s.is_empty() || strip_bullet(l).is_some() || ["-", "*", "•", "–"].contains(&s)) {
+            found = None;
         }
         pos += l.len();
     }
@@ -4050,6 +4056,20 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         let d = copilot_prompt(&i, Some(&DEFAULT_TEMPLATE.replace("{format}", "")));
         assert!(d.ends_with("Fragen gehören in die Prüfliste.\n\nMEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)\n- "), "{}", d);
         assert!(copilot_prompt(&i, Some("MEINE STICHPUNKTE\n- ")).starts_with("AUSGABE\n"));
+        // Markdown-Schreibweisen, Beispiel-Stichpunkte und ein "-" ohne Leerzeichen zaehlen auch
+        for tpl in ["Text.\n\n## Meine Stichpunkte\n- ", "Text.\n\n**Meine Stichpunkte:**\n- Mo …\n-\n\n", "Text.\n> MEINE STICHPUNKTE (haben Vorrang)\n1. \n• "] {
+            let at = notes_tail(tpl).unwrap();
+            let m = copilot_prompt(&i, Some(tpl));
+            assert!(m.starts_with("Text.\n\nAUSGABE\n"), "{}", m);
+            assert!(m.ends_with(&tpl[at..]), "{}", m);
+            check_v2(&parse(&format!("{}\n\n{}", m, V2_ANSWER)).unwrap());
+        }
+        // Stichpunkte zuerst, danach weitere Anweisungen: kein Schlussabschnitt, AUSGABE ans Ende
+        let first = "MEINE STICHPUNKTE\n- \n\nDu hilfst mir beim Berichtsheft KW {kw}.";
+        assert_eq!(notes_tail(first), None);
+        let f = copilot_prompt(&i, Some(first));
+        assert!(f.starts_with("MEINE STICHPUNKTE\n- \n\nDu hilfst mir beim Berichtsheft KW 50.\n\nAUSGABE\n"), "{}", f);
+        assert_eq!(notes_tail("Text ohne Abschnitt.\n- a"), None);
         check_v2(&parse(&format!("{}\n\n{}", n, V2_ANSWER)).unwrap());
         check_v2(&parse(&format!("{}Mo 3 h Benutzer angelegt\n\n{}", d, V2_ANSWER)).unwrap());
         // {format} in anderer Schreibweise zaehlt
@@ -4096,8 +4116,8 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         let i = info(2026, 50, "", 1, [8.0; 5], [None, Some(DayKind::Schule), None, None, None], [false; 5]);
         let plan_b = "RÜCKFRAGE\nIch kann deine Kalender- und Maildaten nicht lesen. Schick mir bitte Stichpunkte je Tag (was, womit, wie lange).";
         let bare = |t: &str| t.replace("```text\n", "").replace("```\n", "").replace("```", "");
-        // ohne {format} haengt das Beispiel am Ende: hinter MEINE STICHPUNKTE (Standard ohne {format},
-        // kurze Vorlage mit dem Abschnitt) oder ganz ohne ihn (kurze Vorlage)
+        // ohne {format} steht das Beispiel vor dem Schlussabschnitt MEINE STICHPUNKTE (Standard ohne {format},
+        // kurze Vorlage mit dem Abschnitt) oder am Ende (kurze Vorlage ohne ihn)
         let templates = [
             DEFAULT_TEMPLATE.replace("{format}", ""),
             "Schreib meine Woche KW {kw}/{jahr} auf.".to_string(),

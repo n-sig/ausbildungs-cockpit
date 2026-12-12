@@ -205,6 +205,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         tpl_err.set(None);
         let standard = import::template_file(&t).is_empty();
         let no_format = !standard && !import::has_format(&t);
+        let before_notes = import::notes_tail(&t).is_some();
         let demo = ctx.demo.get_untracked();
         spawn_local(async move {
             let res = ctx.save_prompt_tpl(&t).await;
@@ -216,8 +217,10 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                         (false, true) => "Gespeichert. Die Vorlage gilt für alle Wochen.",
                         (false, false) => "Gespeichert. Die Vorlage gilt für alle Wochen und auf allen Geräten.",
                     });
-                    if no_format {
-                        msg.push_str(" Weil {format} fehlt, setzt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende, vor „MEINE STICHPUNKTE“.");
+                    if no_format && before_notes {
+                        msg.push_str(" Weil {format} fehlt, setzt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat vor „MEINE STICHPUNKTE“ am Schluss.");
+                    } else if no_format {
+                        msg.push_str(" Weil {format} fehlt, hängt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende.");
                     }
                     if replaced && standard {
                         msg.push_str(" Ein anderes Gerät hatte die Vorlage inzwischen geändert, auch diese Fassung ist gelöscht.");
@@ -655,8 +658,12 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                             prop:value=move || draft.get()
                             on:input=move |ev| draft.set(event_target_value(&ev))></textarea>
                         <div id="tpl-hint" class="tpl-hint" role="status">
-                            {move || draft.with(|d| !import::template_file(d).is_empty() && !import::has_format(d)).then(|| view! {
-                                <p class="imp-warn"><Icon name="alert-triangle"/>"{format} fehlt: Beim Kopieren setzt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende (vor „MEINE STICHPUNKTE“, wenn es die Zeile gibt), damit der Import die Antwort versteht."</p>
+                            {move || draft.with(|d| (!import::template_file(d).is_empty() && !import::has_format(d)).then(|| import::notes_tail(d).is_some())).map(|notes| view! {
+                                <p class="imp-warn"><Icon name="alert-triangle"/>{if notes {
+                                    "{format} fehlt: Beim Kopieren setzt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat vor „MEINE STICHPUNKTE“ am Schluss, damit der Import die Antwort versteht."
+                                } else {
+                                    "{format} fehlt: Beim Kopieren hängt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende, damit der Import die Antwort versteht."
+                                }}</p>
                             })}
                             {move || {
                                 let unknown = draft.with(|d| import::unknown_placeholders(d));
