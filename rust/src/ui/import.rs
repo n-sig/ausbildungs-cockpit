@@ -91,9 +91,14 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         });
     };
     // Kreuz und Klick daneben: eine ungespeicherte Vorlage nicht still verwerfen. Hat der Browser
-    // das Fenster schon selbst geschlossen (mehrmals Esc), geht es nicht anders.
+    // das Fenster schon selbst geschlossen (mehrmals Esc), geht es nicht anders. Waehrend des
+    // Speicherns bleibt es offen wie bei Esc: Ein Fehler kaeme sonst nicht mehr an, und die Frage
+    // nach dem Verwerfen haette keine Wirkung mehr.
     let request_close = move || {
         let shut = dlg.try_get_untracked().flatten().map_or(true, |d| !d.open());
+        if busy.get_untracked() && !shut {
+            return;
+        }
         if editing.get_untracked() && unsaved() && !shut {
             ask_for(Ask::Discard(true));
             return;
@@ -246,6 +251,10 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         run_save(draft.get_untracked());
     };
     let cancel_editor = move || {
+        // waehrend des Speicherns: der Editor schliesst danach selbst (bei einem Fehler bleibt er offen)
+        if busy.get_untracked() {
+            return;
+        }
         if unsaved() {
             ask_for(Ask::Discard(false));
         } else {
@@ -700,7 +709,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                                 }
                             }}</p>
                             <div class="imp-actions">
-                                <button class="btn ghost" type="button" on:click=move |_| cancel_editor()>"Abbrechen"</button>
+                                <button class="btn ghost" type="button" disabled=move || busy.get() on:click=move |_| cancel_editor()>"Abbrechen"</button>
                                 <Show when=move || own_tpl.get()>
                                     <button class="btn" type="button" disabled=move || busy.get() on:click=move |_| ask_for(Ask::Reset)
                                         title="Eigene Vorlage löschen, danach gilt wieder der Standard">"Standard wiederherstellen"</button>
