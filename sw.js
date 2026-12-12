@@ -9,7 +9,7 @@
 //   Fremde Adressen (GitHub-API, Python-Download) fasst der Worker nie an.
 // =========================================================================
 
-const CACHE_VERSION = 'v10';
+const CACHE_VERSION = 'v11';
 const CACHE_NAME = 'cockpit-cache-' + CACHE_VERSION;
 const CORE_ASSETS = [
   './dropzone.html',
@@ -70,7 +70,11 @@ self.addEventListener('fetch', (event) => {
       }
       return res;
     }).catch(() =>
-      caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./dropzone.html') : Response.error()))
+      caches.match(req).then((hit) => hit
+        || (req.mode === 'navigate' ? caches.match('./dropzone.html')
+          // Das Symbol kommt als app.ico?v=<Version>: notfalls das beim Installieren geholte app.ico
+          : url.pathname.endsWith('/app.ico') ? caches.match('./app.ico').then((ico) => ico || Response.error())
+          : Response.error()))
     )
   );
 });
