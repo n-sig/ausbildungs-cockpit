@@ -124,9 +124,9 @@ fn relevant_all(text: &str) -> Relevant {
             t = t[i..].to_string();
         }
     }
-    // eigene Vorlage ohne {format}: Das Beispiel steht vor dem Schlussabschnitt "MEINE STICHPUNKTE" oder am
-    // Ende, bei einer anders geschriebenen Stichpunkte-Zeile auch dahinter, und danach kann noch Text von
-    // mir kommen. Kommt hinter dem Beispiel eine Antwort oder die Rueckfrage, zaehlt nur das.
+    // eigene Vorlage ohne {format}: Das Beispiel steht vor der Zeile "MEINE STICHPUNKTE" oder am Ende, und
+    // danach kann noch Text von mir kommen. Kommt hinter dem Beispiel eine Antwort oder die Rueckfrage,
+    // zaehlt nur das.
     if let Some(e) = example_end(&t) {
         if t[e..].to_ascii_uppercase().contains(MARKER) || asks_back(&t[e..]) {
             t = t[e..].to_string();
@@ -2650,43 +2650,45 @@ fn placeholder_values(i: &PromptInfo) -> Vec<(&'static str, String)> {
 }
 
 /// Der Prompt fuer den Copilot im Betrieb. `vorlage`: eigene Vorlage aus dem Repository
-/// (None oder leer: Standard). Fehlt darin {format}, kommt der Abschnitt AUSGABE ans Ende, bei einem
-/// Schlussabschnitt "MEINE STICHPUNKTE …" davor: Dort ergaenzt man den Prompt, das soll am Ende bleiben.
+/// (None oder leer: Standard). Fehlt darin {format}, kommt der Abschnitt AUSGABE vor die letzte Zeile
+/// "MEINE STICHPUNKTE …" (dort ergaenzt man den Prompt, das soll am Ende bleiben), ohne sie ans Ende.
+/// Die Stelle steht in der Vorlage fest, beide Teile werden fuer sich ausgefuellt: So haengt sie nicht
+/// von der Woche ab und passt immer zum Hinweis im Editor.
 pub fn copilot_prompt(i: &PromptInfo, vorlage: Option<&str>) -> String {
     let tpl = vorlage.filter(|v| !v.trim().is_empty()).unwrap_or(DEFAULT_TEMPLATE);
     let vals = placeholder_values(i);
-    let mut out = fill_template(tpl, &vals);
-    if !has_format(tpl) {
-        let section = fill_template(FORMAT_SECTION, &vals);
-        match notes_tail(&out) {
-            Some(at) => {
-                let head = out[..at].trim_end_matches(['\n', '\r']);
-                let gap = if head.is_empty() { "" } else { "\n\n" };
-                out = format!("{}{}{}\n\n{}", head, gap, section, &out[at..]);
-            }
-            None => {
-                let keep = out.trim_end_matches(['\n', '\r']).len();
-                out.truncate(keep);
-                out.push_str("\n\n");
-                out.push_str(&section);
-            }
+    if has_format(tpl) {
+        return fill_template(tpl, &vals);
+    }
+    let section = fill_template(FORMAT_SECTION, &vals);
+    match notes_line(tpl) {
+        // fill_template arbeitet zeilenweise, und `at` ist ein Zeilenanfang
+        Some(at) => {
+            let head = fill_template(&tpl[..at], &vals);
+            let head = head.trim_end_matches(['\n', '\r']);
+            let gap = if head.is_empty() { "" } else { "\n\n" };
+            format!("{}{}{}\n\n{}", head, gap, section, fill_template(&tpl[at..], &vals))
+        }
+        None => {
+            let mut out = fill_template(tpl, &vals);
+            let keep = out.trim_end_matches(['\n', '\r']).len();
+            out.truncate(keep);
+            out.push_str("\n\n");
+            out.push_str(&section);
+            out
         }
     }
-    out
 }
 
-/// Anfang des Schlussabschnitts fuer eigene Stichpunkte: die letzte Zeile, die mit "MEINE STICHPUNKTE"
-/// beginnt (Gross-/Kleinschreibung und Markdown-Schmuck wie "## " oder "**" egal), wenn danach nur noch
-/// Aufzaehlungspunkte oder Leerzeilen kommen. Auch fuer den Hinweis im Editor.
-pub fn notes_tail(t: &str) -> Option<usize> {
+/// Anfang der letzten Zeile, die mit "MEINE STICHPUNKTE" beginnt (Gross-/Kleinschreibung und
+/// Markdown-Schmuck wie "## ", "**" oder "_" egal). Auch fuer den Hinweis im Editor.
+pub fn notes_line(t: &str) -> Option<usize> {
     let mut pos = 0;
     let mut found = None;
     for l in t.split_inclusive('\n') {
-        let s = l.trim();
-        if clean(l).to_uppercase().starts_with("MEINE STICHPUNKTE") {
+        // erst billig vorsortieren: clean() nur fuer Zeilen mit dem Wort (laeuft bei jedem Tastendruck)
+        if l.to_ascii_lowercase().contains("stichpunkte") && clean(l).trim_start_matches('_').to_uppercase().starts_with("MEINE STICHPUNKTE") {
             found = Some(pos);
-        } else if !(s.is_empty() || strip_bullet(l).is_some() || ["-", "*", "•", "–"].contains(&s)) {
-            found = None;
         }
         pos += l.len();
     }
@@ -4056,20 +4058,36 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         let d = copilot_prompt(&i, Some(&DEFAULT_TEMPLATE.replace("{format}", "")));
         assert!(d.ends_with("Fragen gehören in die Prüfliste.\n\nMEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)\n- "), "{}", d);
         assert!(copilot_prompt(&i, Some("MEINE STICHPUNKTE\n- ")).starts_with("AUSGABE\n"));
-        // Markdown-Schreibweisen, Beispiel-Stichpunkte und ein "-" ohne Leerzeichen zaehlen auch
-        for tpl in ["Text.\n\n## Meine Stichpunkte\n- ", "Text.\n\n**Meine Stichpunkte:**\n- Mo …\n-\n\n", "Text.\n> MEINE STICHPUNKTE (haben Vorrang)\n1. \n• "] {
-            let at = notes_tail(tpl).unwrap();
+        // Markdown-Schreibweisen, Beispiel-Stichpunkte, Tageszeilen und {fest} im Abschnitt: AUSGABE
+        // steht immer vor der Zeile
+        for tpl in [
+            "Text.\n\n## Meine Stichpunkte\n- ",
+            "Text.\n\n**Meine Stichpunkte:**\n- Mo …\n-\n\n",
+            "Text.\n> MEINE STICHPUNKTE (haben Vorrang)\n1. \n• ",
+            "Text.\n\n_Meine Stichpunkte:_\nMontag:\n- \nDienstag:\n- \n\n---\n",
+        ] {
+            let at = notes_line(tpl).unwrap();
             let m = copilot_prompt(&i, Some(tpl));
             assert!(m.starts_with("Text.\n\nAUSGABE\n"), "{}", m);
             assert!(m.ends_with(&tpl[at..]), "{}", m);
             check_v2(&parse(&format!("{}\n\n{}", m, V2_ANSWER)).unwrap());
         }
-        // Stichpunkte zuerst, danach weitere Anweisungen: kein Schlussabschnitt, AUSGABE ans Ende
+        // Stichpunkte zuerst, danach weitere Anweisungen: AUSGABE trotzdem vor die Zeile
         let first = "MEINE STICHPUNKTE\n- \n\nDu hilfst mir beim Berichtsheft KW {kw}.";
-        assert_eq!(notes_tail(first), None);
+        assert_eq!(notes_line(first), Some(0));
         let f = copilot_prompt(&i, Some(first));
-        assert!(f.starts_with("MEINE STICHPUNKTE\n- \n\nDu hilfst mir beim Berichtsheft KW 50.\n\nAUSGABE\n"), "{}", f);
-        assert_eq!(notes_tail("Text ohne Abschnitt.\n- a"), None);
+        assert!(f.starts_with("AUSGABE\n") && f.ends_with("\n\nMEINE STICHPUNKTE\n- \n\nDu hilfst mir beim Berichtsheft KW 50."), "{}", f);
+        check_v2(&parse(&format!("{}\n\n{}", f, V2_ANSWER)).unwrap());
+        assert_eq!(notes_line("Text ohne Abschnitt.\n- a\nStichpunkte: meine"), None);
+        // {fest} im Abschnitt: Die Stelle haengt nicht von der Woche ab
+        let fest = "Text.\nMEINE STICHPUNKTE\n{fest}\n- ";
+        let leer = info(2026, 50, "", 1, [8.0; 5], [None; 5], [false; 5]);
+        for w in [&i, &leer] {
+            let p = copilot_prompt(w, Some(fest));
+            assert!(p.starts_with("Text.\n\nAUSGABE\n") && p.contains("Prüfliste.\n\nMEINE STICHPUNKTE\n"), "{}", p);
+        }
+        assert!(copilot_prompt(&i, Some(fest)).ends_with("MEINE STICHPUNKTE\nSteht schon fest: Dienstag Schule.\n- "));
+        assert!(copilot_prompt(&leer, Some(fest)).ends_with("MEINE STICHPUNKTE\n- "));
         check_v2(&parse(&format!("{}\n\n{}", n, V2_ANSWER)).unwrap());
         check_v2(&parse(&format!("{}Mo 3 h Benutzer angelegt\n\n{}", d, V2_ANSWER)).unwrap());
         // {format} in anderer Schreibweise zaehlt
