@@ -3,7 +3,12 @@
 //!
 //! Das Fenster (ui::modal) hat einen festen Kopf und Fuss, nur die Mitte scrollt. Ab 960 px
 //! stehen Schritte und Vorschau nebeneinander. Strg+Enter loest die Hauptaktion aus.
+//!
+//! „Prompt anpassen“ zeigt im selben Fenster statt der Schritte einen Editor fuer die Vorlage
+//! (Datei `state::PROMPT_PATH`). Esc schliesst dann erst den Editor, ungespeicherte Aenderungen
+//! gehen nur nach Rueckfrage verloren.
 
+use crate::gh::GhError;
 use crate::import::{self, Mode, Parsed, PromptInfo};
 use crate::state::*;
 use crate::ui::icons::Icon;
@@ -31,11 +36,71 @@ enum Foot {
     Merge,
 }
 
+/// Rueckfrage im Fuss, solange der Editor fuer die Vorlage offen ist
+#[derive(Clone, Copy, PartialEq)]
+enum Ask {
+    /// ungespeicherte Aenderungen verwerfen (true: danach das ganze Fenster schliessen)
+    Discard(bool),
+    /// eigene Vorlage loeschen, danach gilt der Standard
+    Reset,
+}
+
 #[component]
 pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoView {
     let ctx = ctx();
+    let dlg = NodeRef::<html::Dialog>::new();
     let close = move || open.set(false);
-    let on_close = Callback::new(move |_: ()| close());
+
+    // Vorlage anpassen: Editor im selben Fenster statt der Schritte
+    let editing = RwSignal::new(false);
+    let draft = RwSignal::new(String::new());
+    // Stand beim Oeffnen: weicht der Text davon ab, ist er ungespeichert
+    let draft_base = RwSignal::new(String::new());
+    let ask = RwSignal::new(None::<Ask>);
+    let busy = RwSignal::new(false);
+    let tpl_err = RwSignal::new(None::<String>);
+    // Rueckmeldung nach dem Speichern, unter dem Kopieren-Knopf
+    let tpl_msg = RwSignal::new(None::<String>);
+    let edit_btn = NodeRef::<html::Button>::new();
+    let tpl_area = NodeRef::<html::Textarea>::new();
+    let ask_back = NodeRef::<html::Button>::new();
+    let unsaved = move || draft.with_untracked(|d| draft_base.with_untracked(|b| d != b));
+    let focus_area = move || {
+        request_animation_frame(move || {
+            if let Some(a) = tpl_area.try_get_untracked().flatten() {
+                let _ = a.focus();
+            }
+        })
+    };
+    let ask_for = move |a: Ask| {
+        let _ = ask.try_set(Some(a));
+        request_animation_frame(move || {
+            if let Some(b) = ask_back.try_get_untracked().flatten() {
+                let _ = b.focus();
+            }
+        });
+    };
+    let close_editor = move || {
+        let _ = editing.try_set(false);
+        let _ = ask.try_set(None);
+        let _ = tpl_err.try_set(None);
+        request_animation_frame(move || {
+            if let Some(b) = edit_btn.try_get_untracked().flatten() {
+                let _ = b.focus();
+            }
+        });
+    };
+    // Kreuz und Klick daneben: eine ungespeicherte Vorlage nicht still verwerfen. Hat der Browser
+    // das Fenster schon selbst geschlossen (mehrmals Esc), geht es nicht anders.
+    let request_close = move || {
+        let shut = dlg.try_get_untracked().flatten().map_or(true, |d| !d.open());
+        if editing.get_untracked() && unsaved() && !shut {
+            ask_for(Ask::Discard(true));
+            return;
+        }
+        close();
+    };
+    let on_close = Callback::new(move |_: ()| request_close());
     let key = Memo::new(move |_| {
         let (y, k) = ctx.sel.get();
         week_key(y, k)
@@ -96,8 +161,98 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             ctx.load_prompt_tpl().await;
             let Some(p) = prompt.try_get_untracked() else { return };
             let ok = copy_text_checked(&p).await;
+            let _ = tpl_msg.try_set(None);
             let _ = copied.try_set(Some(ok));
         });
+    };
+
+    // Editor oeffnen: mit dem neuesten Stand aus dem Repository (oder dem Standard)
+    let open_editor = move |_| {
+        let _ = tpl_msg.try_set(None);
+        spawn_local(async move {
+            ctx.load_prompt_tpl().await;
+            let t = ctx.prompt_tpl.with_untracked(|t| t.text.clone()).unwrap_or_else(|| import::DEFAULT_TEMPLATE.to_string());
+            let _ = draft.try_set(t.clone());
+            let _ = draft_base.try_set(t);
+            let _ = tpl_err.try_set(None);
+            let _ = ask.try_set(None);
+            let _ = editing.try_set(true);
+            request_animation_frame(move || {
+                if let Some(a) = tpl_area.try_get_untracked().flatten() {
+                    let _ = a.focus();
+                    let _ = a.set_selection_range(0, 0);
+                    a.set_scroll_top(0);
+                }
+            });
+        });
+    };
+    // Speichern (leer: Standard). Fehler: Meldung im Editor, der Text bleibt stehen.
+    let run_save = move |t: String| {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        tpl_err.set(None);
+        let standard = import::template_file(&t).is_empty();
+        let no_format = !standard && !import::has_format(&t);
+        let demo = ctx.demo.get_untracked();
+        spawn_local(async move {
+            let res = ctx.save_prompt_tpl(&t).await;
+            let _ = busy.try_set(false);
+            match res {
+                Ok(replaced) => {
+                    let mut msg = String::from(match (standard, demo) {
+                        (true, _) => "Gespeichert. Es gilt der Standard.",
+                        (false, true) => "Gespeichert. Die Vorlage gilt für alle Wochen.",
+                        (false, false) => "Gespeichert. Die Vorlage gilt für alle Wochen und auf allen Geräten.",
+                    });
+                    if no_format {
+                        msg.push_str(" Weil {format} fehlt, hängt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende.");
+                    }
+                    if replaced {
+                        msg.push_str(" Im Repository stand inzwischen ein anderer Text, jetzt gilt deiner.");
+                        if !demo {
+                            msg.push_str(" Der andere bleibt im Verlauf der Datei auf GitHub.");
+                        }
+                    }
+                    let _ = copied.try_set(None);
+                    let _ = tpl_msg.try_set(Some(msg));
+                    close_editor();
+                }
+                Err(e) => {
+                    let _ = ask.try_set(None);
+                    let _ = tpl_err.try_set(Some(save_error(&e, standard)));
+                    focus_area();
+                }
+            }
+        });
+    };
+    let save_tpl = move || {
+        // nichts geaendert: nur schliessen, kein leerer Commit
+        if !unsaved() {
+            close_editor();
+            return;
+        }
+        run_save(draft.get_untracked());
+    };
+    let cancel_editor = move || {
+        if unsaved() {
+            ask_for(Ask::Discard(false));
+        } else {
+            close_editor();
+        }
+    };
+    // Esc im Editor: Rueckfrage zu, sonst Editor zu (ungespeichert: erst fragen)
+    let editor_escape = move || {
+        if busy.get_untracked() {
+            return;
+        }
+        if ask.get_untracked().is_some() {
+            let _ = ask.try_set(None);
+            focus_area();
+        } else {
+            cancel_editor();
+        }
     };
 
     let apply = move |mode: Mode| {
@@ -252,12 +407,33 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     // Strg+Enter: Hauptaktion. Einfuegen und Ziehen: im ganzen Fenster (auch auf dem
     // abgedunkelten Rand), sonst oeffnet der Browser eine gezogene Datei und das Cockpit ist weg.
     let keys = window_event_listener(leptos::ev::keydown, move |ev| {
-        if ev.key() == "Enter" && (ev.ctrl_key() || ev.meta_key()) && !super::composing(&ev) && !ev.repeat() {
+        if super::composing(&ev) {
+            return;
+        }
+        let ctrl_enter = ev.key() == "Enter" && (ev.ctrl_key() || ev.meta_key()) && !ev.repeat();
+        if editing.get_untracked() {
+            // Esc schliesst erst den Editor, nicht das Fenster; Strg+Enter speichert die Vorlage
+            if ev.key() == "Escape" && !ev.default_prevented() {
+                ev.prevent_default();
+                editor_escape();
+            } else if ctrl_enter {
+                ev.prevent_default();
+                if ask.get_untracked().is_none() {
+                    save_tpl();
+                }
+            }
+            return;
+        }
+        if ctrl_enter {
             ev.prevent_default();
             primary();
         }
     });
     let paste = window_event_listener(leptos::ev::paste, move |ev: web_sys::ClipboardEvent| {
+        // im Editor fuegt der Browser selbst ein, daneben passiert nichts
+        if editing.get_untracked() {
+            return;
+        }
         let t = ev.clipboard_data().and_then(|d| d.get_data("text/plain").ok()).unwrap_or_default();
         if let Some(ta) = imp_field(ev.target()) {
             // dieselbe Antwort noch einmal: das Feld bleibt, wie es ist
@@ -293,11 +469,21 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             return;
         }
         ev.prevent_default();
-        drag.set(true);
+        if !editing.get_untracked() {
+            drag.set(true);
+        }
     });
     let dragleave = window_event_listener(leptos::ev::dragleave, move |_| drag.set(false));
     let drop = window_event_listener(leptos::ev::drop, move |ev: web_sys::DragEvent| {
         drag.set(false);
+        // Editor offen: Text ins Feld fuegt der Browser ein, alles andere bleibt liegen (eine
+        // Datei saehe man nicht, und der Browser soll sie nicht oeffnen)
+        if editing.get_untracked() {
+            if !in_field(ev.target()) || has_files(&ev) {
+                ev.prevent_default();
+            }
+            return;
+        }
         let dt = ev.data_transfer();
         if let Some(f) = dt.as_ref().and_then(|d| d.files()).and_then(|f| f.get(0)) {
             ev.prevent_default();
@@ -326,15 +512,18 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     });
 
     let sub = Signal::derive(move || {
+        if editing.get() {
+            return "Copilot-Prompt anpassen · gilt für alle Wochen".to_string();
+        }
         let (y, k) = ctx.sel.get();
         format!("aus Copilot oder einer Datei · KW {} · {}", k, range_label(y, k))
     });
 
     view! {
-        <Modal class="imp" labelledby="imp-title" on_close=on_close>
+        <Modal class="imp" labelledby="imp-title" on_close=on_close node_ref=dlg>
             <ModalHead id="imp-title" title="Woche importieren" sub=sub on_close=on_close/>
             <div class="dlg-body imp-body" node_ref=body>
-                <div class="imp-cols">
+                <div class="imp-cols" hidden=move || editing.get()>
                     <div class="imp-steps">
                         <section class="imp-step">
                             <h3><span class="imp-num" aria-hidden="true">"1"</span>"Copilot-Prompt"</h3>
@@ -342,6 +531,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                                 // erster Schritt: der Knopf hat beim Oeffnen den Fokus, Enter kopiert
                                 <button class="btn primary big imp-copy" type="button" autofocus=true on:click=copy_prompt
                                     title="Prompt für diese Woche kopieren und in Copilot Chat einfügen">"Copilot-Prompt kopieren"</button>
+                                <button class="btn small" type="button" node_ref=edit_btn on:click=open_editor
+                                    title="Text des Prompts ändern, gilt für alle Wochen und auf allen Geräten">"Prompt anpassen"</button>
                                 <span class="muted small">{move || {
                                     let n = prompt.with(|p| p.chars().count());
                                     if own_tpl.get() { format!("{} Zeichen · eigene Vorlage", n) } else { format!("{} Zeichen", n) }
@@ -358,7 +549,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                                     Some(false) => view! {
                                         <span class="imp-fail"><Icon name="alert-triangle"/>"Kopieren ging nicht. Öffne „Prompt ansehen“ und kopier den Text von Hand."</span>
                                     }.into_any(),
-                                    None => ().into_any(),
+                                    None => tpl_msg.get().map(|m| view! { <span class="imp-ok"><Icon name="check"/>{m}</span> }).into_any(),
                                 }}
                             </p>
                             <p class="small muted">
@@ -420,9 +611,93 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                         }}
                     </div>
                 </div>
+                <Show when=move || editing.get()>
+                    <section class="tpl">
+                        <h3><label for="tpl-text">"Vorlage für den Copilot-Prompt"</label></h3>
+                        <p class="small muted">
+                            "Die Platzhalter in geschweiften Klammern füllt das Cockpit beim Kopieren für die gewählte Woche aus. "
+                            {move || if ctx.demo.get() {
+                                view! { "In der Demo bleibt die Vorlage im Browser." }.into_any()
+                            } else {
+                                view! { "Gespeichert wird im Repository unter " <code>{crate::state::PROMPT_PATH}</code> ", also für alle Geräte." }.into_any()
+                            }}
+                        </p>
+                        <textarea id="tpl-text" class="tpl-text" node_ref=tpl_area rows="16" spellcheck="false" autocomplete="off"
+                            aria-describedby="tpl-hint" readonly=move || busy.get()
+                            prop:value=move || draft.get()
+                            on:input=move |ev| draft.set(event_target_value(&ev))></textarea>
+                        <div id="tpl-hint" class="tpl-hint" role="status">
+                            {move || draft.with(|d| !import::template_file(d).is_empty() && !import::has_format(d)).then(|| view! {
+                                <p class="imp-warn"><Icon name="alert-triangle"/>"{format} fehlt: Beim Kopieren hängt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende, damit der Import die Antwort versteht."</p>
+                            })}
+                            {move || {
+                                let unknown = draft.with(|d| import::unknown_placeholders(d));
+                                (!unknown.is_empty()).then(|| {
+                                    let names: Vec<String> = unknown.iter().map(|n| format!("{{{}}}", n)).collect();
+                                    view! { <p class="imp-warn"><Icon name="alert-triangle"/>{format!("Unbekannt, bleibt als Text stehen: {}", names.join(", "))}</p> }
+                                })
+                            }}
+                        </div>
+                        {move || tpl_err.get().map(|e| view! { <p class="imp-err" role="alert">{e}</p> })}
+                        <h4 class="tpl-keys-h">"Platzhalter"</h4>
+                        <dl class="tpl-keys">
+                            {import::PLACEHOLDERS.iter().map(|(k, d)| view! {
+                                <dt><code>{format!("{{{}}}", k)}</code></dt>
+                                <dd>{*d}</dd>
+                            }).collect_view()}
+                        </dl>
+                        <p class="small muted">"Groß- und Kleinschreibung ist egal. Ein leerer Platzhalter allein in einer Zeile nimmt die Zeile mit, unbekannte Namen bleiben als Text stehen."</p>
+                    </section>
+                </Show>
             </div>
-            <footer class="dlg-foot imp-foot" class:warn=move || confirm_replace.get()>
-                {move || {
+            <footer class="dlg-foot imp-foot" class:warn=move || if editing.get() { ask.get().is_some() } else { confirm_replace.get() }>
+                {move || editing.get().then(|| view! {
+                    {move || match ask.get() {
+                        Some(Ask::Discard(then_close)) => view! {
+                            <p class="imp-sum">"Deine Änderungen an der Vorlage sind noch nicht gespeichert."</p>
+                            <div class="imp-actions">
+                                <button class="btn ghost" type="button" node_ref=ask_back on:click=move |_| { ask.set(None); focus_area(); }>"Weiter bearbeiten"</button>
+                                <button class="btn danger-solid" type="button" on:click=move |_| if then_close { close() } else { close_editor() }>"Verwerfen"</button>
+                            </div>
+                        }.into_any(),
+                        Some(Ask::Reset) => view! {
+                            <p class="imp-sum">{if ctx.demo.get_untracked() {
+                                "Deine eigene Vorlage wird gelöscht, danach gilt wieder der Standard."
+                            } else {
+                                "Deine eigene Vorlage wird gelöscht, danach gilt wieder der Standard. Der bisherige Text bleibt im Verlauf der Datei auf GitHub."
+                            }}</p>
+                            <div class="imp-actions">
+                                <button class="btn ghost" type="button" node_ref=ask_back disabled=move || busy.get() on:click=move |_| { ask.set(None); focus_area(); }>"Zurück"</button>
+                                <button class="btn danger-solid" type="button" disabled=move || busy.get() on:click=move |_| run_save(String::new())>
+                                    {move || if busy.get() { "Stellt wieder her …" } else { "Standard wiederherstellen" }}
+                                </button>
+                            </div>
+                        }.into_any(),
+                        None => view! {
+                            <p class="imp-sum">{move || {
+                                if busy.get() {
+                                    "Speichert …"
+                                } else if draft.with(|d| draft_base.with(|b| d != b)) {
+                                    "Ungespeicherte Änderungen"
+                                } else if own_tpl.get() {
+                                    "Eigene Vorlage"
+                                } else {
+                                    "Standard-Vorlage"
+                                }
+                            }}</p>
+                            <div class="imp-actions">
+                                <button class="btn ghost" type="button" on:click=move |_| cancel_editor()>"Abbrechen"</button>
+                                <Show when=move || own_tpl.get()>
+                                    <button class="btn" type="button" disabled=move || busy.get() on:click=move |_| ask_for(Ask::Reset)
+                                        title="Eigene Vorlage löschen, danach gilt wieder der Standard">"Standard wiederherstellen"</button>
+                                </Show>
+                                <button class="btn primary" type="button" disabled=move || busy.get() on:click=move |_| save_tpl()
+                                    title="Vorlage speichern (Strg+Enter)">{move || if busy.get() { "Speichert …" } else { "Speichern" }}</button>
+                            </div>
+                        }.into_any(),
+                    }}
+                })}
+                {move || (!editing.get()).then(|| {
                     let state = foot_state.get();
                     let info = foot_info(state, parsed, week, confirm_replace.get());
                     view! {
@@ -456,7 +731,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                             }}
                         </div>
                     }
-                }}
+                })}
             </footer>
         </Modal>
     }
@@ -518,6 +793,16 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
             parts.push(hours);
             parts.join(" · ")
         }
+    }
+}
+
+/// Meldung im Editor, wenn Speichern nicht geklappt hat (der Text bleibt stehen)
+fn save_error(e: &GhError, standard: bool) -> String {
+    let what = if standard { "Der Standard ist nicht wiederhergestellt" } else { "Die Vorlage ist nicht gespeichert" };
+    match e {
+        GhError::Network => format!("Keine Verbindung zu GitHub. {}, dein Text bleibt hier stehen. Versuch es gleich noch einmal.", what),
+        GhError::Conflict => format!("{}: Ein anderes Gerät hat die Vorlage gerade geändert. Versuch es noch einmal.", what),
+        _ => format!("{}. {}", what, e.text()),
     }
 }
 

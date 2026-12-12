@@ -881,6 +881,22 @@ dialog.dlg.imp { max-width: 780px; }
   .imp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
   .imp-result { border-top: 0; padding-top: 14px; }
 }
+/* Vorlage fuer den Copilot-Prompt: Editor im Import-Fenster statt der Schritte. Das Feld waechst nicht
+   ueber das Fenster, Code-Schrift ohne Ligaturen (nach der font-Kurzschreibweise gesetzt). */
+.imp-cols[hidden] { display: none; }
+.dlg-body > section.tpl { border-top: 0; padding: 14px 0 4px; }
+/* Touch: auch die kleinen Knoepfe neben „Copilot-Prompt kopieren“ und unter dem Antwortfeld 44 px hoch */
+@media (pointer: coarse) { .imp-row .btn.small { min-height: 44px; } }
+.tpl h3 { margin: 0 0 6px; }
+.tpl code { font-size: .85em; overflow-wrap: anywhere; }
+textarea.tpl-text { display: block; width: 100%; height: 48vh; height: 48dvh; min-height: 12rem; max-height: 34rem; margin: 8px 0 6px; resize: vertical;
+  font: 13px/20px var(--mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; tab-size: 4; }
+textarea.tpl-text[readonly] { opacity: .7; }
+.tpl-hint .imp-warn { margin: 0 0 6px; }
+.tpl-keys-h { margin: 12px 0 6px; font-size: .9rem; }
+.tpl-keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0 0 8px; font-size: .88rem; }
+.tpl-keys dt, .tpl-keys dd { margin: 0; }
+.tpl-keys dd { color: var(--text-2); }
 
 /* Material zu einem Tag (Fotos, Sprachnachrichten, Notizen vom Handy-Bot) */
 .ico { display: inline-flex; line-height: 0; }
@@ -973,6 +989,9 @@ button.mat-thumb:hover { border-color: var(--accent); color: var(--accent); }
   .imp-copy { width: 100%; min-height: 48px; }
   /* Eingaben am Handy 16 px gegen den Zoom von iOS */
   .imp-text { font-size: 16px; line-height: 24px; }
+  textarea.tpl-text { height: 44dvh; font-size: 16px; line-height: 24px; }
+  .tpl-keys { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .tpl-keys dd { margin-bottom: 6px; }
 }
 
 /* Kontrastmodus (Windows): Flaechen und Schatten fallen weg, deshalb Raender an allen Bedienelementen
