@@ -70,7 +70,11 @@ self.addEventListener('fetch', (event) => {
       }
       return res;
     }).catch(() =>
-      caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./dropzone.html') : Response.error()))
+      caches.match(req).then((hit) => hit
+        || (req.mode === 'navigate' ? caches.match('./dropzone.html')
+          // Das Symbol kommt als app.ico?v=<Version>: notfalls das beim Installieren geholte app.ico
+          : url.pathname.endsWith('/app.ico') ? caches.match('./app.ico').then((ico) => ico || Response.error())
+          : Response.error()))
     )
   );
 });
