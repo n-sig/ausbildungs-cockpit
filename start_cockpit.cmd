@@ -51,6 +51,22 @@ if %ERRORLEVEL% EQU 0 (
     )
 )
 
+:: --- 0a. Neues Symbol nach einem Update anzeigen --------------------------
+::  Windows merkt sich Symbole in einem eigenen Speicher. Bringt ein Update
+::  ein neues app.ico, zeigt das Desktop-Icon sonst weiter das alte Bild.
+::  Deshalb: Hat sich app.ico seit dem letzten Start aus diesem Ordner
+::  geaendert (oder ist es der erste Start), den Symbol-Speicher einmal
+::  auffrischen. Der letzte Stand steht je Ordner in einer kleinen Datei
+::  unter LOCALAPPDATA\Ausbildungs-Cockpit - so stoeren sich zwei Kopien
+::  auf einem PC nicht. Erst merken, dann auffrischen: Laesst sich die Datei
+::  nicht schreiben, wird nicht bei jedem Start neu aufgefrischt. ie4uinit
+::  laeuft ohne Warten, Fehler werden still uebergangen - der Start darf
+::  daran nie haengen. Der Pfad kommt per Variable: In einem Ordner mit
+::  eckigen Klammern im Namen startet PowerShell nicht in diesem Ordner.
+::  Nur .NET-Aufrufe statt Cmdlets: das spart das Laden von Modulen.
+set "COCKPIT_ICO=%~dp0app.ico"
+powershell -NoProfile -Command "try { $ErrorActionPreference = 'Stop'; $ico = $env:COCKPIT_ICO; $sha = [Security.Cryptography.SHA256]::Create(); $h = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($ico))).Replace('-', ''); $k = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($ico.ToLowerInvariant()))).Replace('-', '').Substring(0, 16); $dir = [IO.Path]::Combine($env:LOCALAPPDATA, 'Ausbildungs-Cockpit'); $memo = [IO.Path]::Combine($dir, 'app-ico-' + $k + '.txt'); $old = ''; if ([IO.File]::Exists($memo)) { $old = [IO.File]::ReadAllText($memo).Trim() }; if ($old -ne $h) { [void][IO.Directory]::CreateDirectory($dir); [IO.File]::WriteAllText($memo, $h); [void][Diagnostics.Process]::Start('ie4uinit.exe', '-show'); '  [OK] Symbol-Speicher von Windows aufgefrischt.' } } catch {}" 2>nul
+
 :: --- 0b. Desktop-Icon beim ersten Start anlegen ---------------------------
 ::  Nur wenn noch keins existiert - ein bewusst geloeschtes oder angepasstes
 ::  Icon wird nicht angefasst. Es zeigt auf diesen Starter und NICHT auf
