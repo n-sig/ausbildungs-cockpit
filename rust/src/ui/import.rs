@@ -171,6 +171,11 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         let _ = tpl_msg.try_set(None);
         spawn_local(async move {
             ctx.load_prompt_tpl().await;
+            // nicht lesbar: der Editor zeigte sonst einen anderen Text als den im Repository, und
+            // Speichern ersetzte ihn ungesehen. Die Warnung unter dem Knopf sagt, warum.
+            if ctx.prompt_tpl.with_untracked(|t| t.failed) {
+                return;
+            }
             let t = ctx.prompt_tpl.with_untracked(|t| t.text.clone()).unwrap_or_else(|| import::DEFAULT_TEMPLATE.to_string());
             let _ = draft.try_set(t.clone());
             let _ = draft_base.try_set(t);
@@ -209,7 +214,12 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                     if no_format {
                         msg.push_str(" Weil {format} fehlt, hängt das Cockpit den Abschnitt AUSGABE mit dem Antwortformat ans Ende.");
                     }
-                    if replaced {
+                    if replaced && standard {
+                        msg.push_str(" Ein anderes Gerät hatte die Vorlage inzwischen geändert, auch diese Fassung ist gelöscht.");
+                        if !demo {
+                            msg.push_str(" Sie bleibt im Verlauf der Datei auf GitHub.");
+                        }
+                    } else if replaced {
                         msg.push_str(" Im Repository stand inzwischen ein anderer Text, jetzt gilt deiner.");
                         if !demo {
                             msg.push_str(" Der andere bleibt im Verlauf der Datei auf GitHub.");
@@ -539,7 +549,11 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                                 }}</span>
                             </div>
                             <Show when=move || tpl_failed.get()>
-                                <p class="imp-warn"><Icon name="alert-triangle"/>"Deine eigene Vorlage ließ sich nicht laden (keine Verbindung?). Bis dahin nimmt der Prompt den Standard."</p>
+                                <p class="imp-warn"><Icon name="alert-triangle"/>{move || if own_tpl.get() {
+                                    "Die neueste Fassung deiner Vorlage ließ sich nicht laden (keine Verbindung?). Bis dahin gilt die zuletzt geladene, ändern lässt sie sich erst wieder mit Verbindung."
+                                } else {
+                                    "Deine eigene Vorlage ließ sich nicht laden (keine Verbindung?). Bis dahin nimmt der Prompt den Standard, ändern lässt sie sich erst wieder mit Verbindung."
+                                }}</p>
                             </Show>
                             <p class="imp-status" role="status">
                                 {move || match copied.get() {

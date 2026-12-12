@@ -1011,7 +1011,8 @@ impl Ctx {
                 if err == GhError::Network {
                     self.report(&err);
                 }
-                let _ = self.prompt_tpl.try_set(PromptTpl { failed: true, ..PromptTpl::default() });
+                // eine schon geladene Fassung gilt weiter, beim naechsten Mal wird neu gelesen
+                let _ = self.prompt_tpl.try_update(|t| t.failed = true);
             }
         }
     }
@@ -1027,6 +1028,7 @@ impl Ctx {
         // Versuch endet mit Erfolg, Fehler oder Konflikt, nach einem Konflikt wird neu gelesen).
         let (mut sha, mut known) = self.prompt_tpl.with_untracked(|t| (t.sha.clone(), !t.failed));
         let mut replaced = false;
+        let mut last = GhError::Conflict;
         let fail = |e: GhError| {
             if matches!(e, GhError::Network | GhError::Auth) {
                 self.report(&e);
@@ -1077,12 +1079,15 @@ impl Ctx {
                     let _ = self.prompt_tpl.try_set(PromptTpl { text, sha: new_sha, failed: false });
                     return Ok(replaced);
                 }
-                // anderes Geraet war schneller: neu lesen, dann noch einmal
-                Err(GhError::Conflict) => known = false,
+                // anderes Geraet war schneller (geaendert oder geloescht): neu lesen, dann noch einmal
+                Err(e @ (GhError::Conflict | GhError::NotFound)) => {
+                    known = false;
+                    last = e;
+                }
                 Err(e) => return Err(fail(e)),
             }
         }
-        Err(GhError::Conflict)
+        Err(last)
     }
 
     // -----------------------------------------------------------------------
