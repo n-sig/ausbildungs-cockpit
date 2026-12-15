@@ -2280,14 +2280,10 @@ fn parse_body(body: &str) -> Result<Parsed, String> {
     // sie leitet ein Beispiel ein ("… so:") oder die Quellen-Zeile sagt, dass Copilot nichts lesen konnte.
     let head_at = lines.iter().position(|l| (weekday_head(l).is_some() && l.contains('|')) || topic_line(l));
     let pre = &lines[..head_at.unwrap_or(lines.len())];
-    let nothing_read = pre.iter().any(|l| {
-        let c = clean(strip_bullet(l).unwrap_or(l)).to_lowercase();
-        if c.starts_with("quelle") {
-            read_nothing(&c)
-        } else {
-            says_no_access(&c)
-        }
-    });
+    // "Quellen: kein Zugriff …", oder ohne Quellen-Zeile, die etwas Gelesenes nennt: "Ich sehe deinen Kalender nicht."
+    let keys: Vec<String> = pre.iter().map(|l| clean(strip_bullet(l).unwrap_or(l)).to_lowercase()).collect();
+    let sources: Vec<&String> = keys.iter().filter(|c| c.starts_with("quelle")).collect();
+    let nothing_read = sources.iter().any(|c| read_nothing(c)) || (!sources.iter().any(|c| !read_nothing(c)) && keys.iter().any(|c| !c.starts_with("quelle") && says_no_access(c)));
     let (mut in_q, mut gap) = (false, false);
     // konnte Copilot nichts lesen, ist die Zeile im Format ein Beispiel: dann zaehlt auch eine Bitte danach
     let scope = if nothing_read { &lines[..] } else { pre };
@@ -3997,6 +3993,8 @@ ENDE
             format!("Quellen: Kalender gelesen\nBelege: Termin 9:00\nOffene Fragen:\nKannst du mir Stichpunkte zum Nachmittag geben?\n\n{}", day),
             format!("Quellen: Kalender gelesen\nBelege: Termin 9:00\nOffene Fragen: Für den Nachmittag fand ich nichts.\nKannst du mir dazu Stichpunkte geben, z. B. zum Termin um 14 Uhr?\n\n{}", day),
             format!("{}Schreib mir bitte aus diesen Stichpunkten den Tag: Drucker 2 h, Konten 1,5 h\n\n{}", teams(&p_di), day),
+            // "kein Zugriff" auf eine Quelle, waehrend die Pruefliste andere als gelesen nennt
+            format!("{}Auf Planner habe ich keinen Zugriff.\n\n{}\n\nSchick mir Stichpunkte zum Nachmittag, dann ergänze ich ihn.", check, day),
         ] {
             assert_eq!(n_di(&t), 3, "{}", t);
         }
