@@ -120,7 +120,7 @@ fn relevant_all(text: &str) -> Relevant {
     // ganzer Chat kopiert: den Prompt samt Beispiel weglassen, wenn danach eine Antwort kommt
     if let Some(i) = t.rfind(PROMPT_TAIL) {
         // ... oder Copilots Rueckfrage (Plan B): dann zaehlt sie, nicht das Beispiel im Prompt
-        if t[i..].to_ascii_uppercase().contains(MARKER) || asks_back(&t[i..]) {
+        if answer_after(&t[i..]) {
             t = t[i..].to_string();
         }
     }
@@ -211,6 +211,27 @@ fn relevant_all(text: &str) -> Relevant {
     }
     Relevant { body, copies, used }
 }
+
+/// Steht hinter dem Prompt-Schluss eine Antwort? Kennzeile, Rueckfrage, eine Tageszeile im Format
+/// ("Dienstag 15.12.2026 | Betrieb", auch ohne Kennzeile) oder ein Thema-Kopf. Eigene Stichpunkte
+/// ("Montag: Server gepatcht") zaehlen nicht.
+fn answer_after(t: &str) -> bool {
+    t.to_ascii_uppercase().contains(MARKER) || asks_back(t) || t.lines().any(|l| (weekday_head(l).is_some() && l.contains('|')) || is_topic_head(l))
+}
+
+/// Nur der Prompt eingefuegt (samt eigener Stichpunkte), keine Antwort: Vor dem Schluss steht das
+/// Formatbeispiel, danach weder Antwort noch Tageszeile. Erkennt auch das Beispiel eines Tages-Prompts
+/// ohne Eintraege (Schultag, Sollzeit 0), das sonst wie eine Antwort aussieht.
+fn prompt_only(text: &str) -> bool {
+    let t = text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " ");
+    let Some(i) = t.rfind(PROMPT_TAIL) else { return false };
+    t[..i].contains(FORMAT_HINT) && !answer_after(&t[i..]) && !t[i..].lines().any(|l| weekday_head(l).is_some())
+}
+
+/// Satz im Prompt direkt vor dem Formatbeispiel
+const FORMAT_HINT: &str = "Das Beispiel zeigt nur das Format";
+
+const EXAMPLE_ERR: &str = "Das ist das Beispiel aus dem Prompt. Füge die Antwort von Copilot ein, am einfachsten über den Kopieren-Knopf an ihrem Codeblock.";
 
 /// Ende des letzten Beispiels aus dem Prompt (hinter "ENDE" und dem schliessenden ```), mit oder ohne
 /// Codeblock. Beispiel heisst: Platzhalter-Titel und unter der Kennzeile davor nur Platzhalter-Eintraege.
@@ -1369,6 +1390,16 @@ fn is_topic_head(line: &str) -> bool {
             .any(|k| lc.starts_with(*k) && lc[k.len()..].trim_start().starts_with([':', '(', '-', '–']) || lc == *k)
 }
 
+/// Markdown-Ueberschrift ("### Ausgangslage") ohne die Rauten; "#1 Prioritaet" bleibt
+fn strip_heading(t: &str) -> &str {
+    let r = t.trim_start_matches('#');
+    if r.len() < t.len() && (r.starts_with(' ') || r.is_empty()) {
+        r.trim_start()
+    } else {
+        t
+    }
+}
+
 /// Die Zeilen bis zum naechsten Tag, zum Thema oder zu ENDE
 fn day_rest<'a>(below: &[&'a str]) -> Vec<&'a str> {
     below.iter().copied().take_while(|l| weekday_head(l).is_none() && !is_topic_head(l) && clean(l).trim_end_matches(['.', ':', '!']) != "ENDE").collect()
@@ -1568,6 +1599,9 @@ fn block_has_bullets(below: &[&str]) -> bool {
 
 /// Text lesen. Err = darin ist keine Woche zu erkennen.
 pub fn parse(text: &str) -> Result<Parsed, String> {
+    if prompt_only(text) {
+        return Err(EXAMPLE_ERR.into());
+    }
     let r = relevant_all(text);
     let mut p = parse_body(&r.body)?;
     if r.copies.len() > 1 {
@@ -1959,7 +1993,7 @@ fn parse_body(body: &str) -> Result<Parsed, String> {
                         topic_days.push(i);
                     }
                 }
-                topic.push(strip_inline_refs(&strip_emphasis(&t.trim_start_matches('>').trim_start_matches(' ').replace("**", ""))));
+                topic.push(strip_inline_refs(&strip_emphasis(&strip_heading(t.trim_start_matches('>').trim_start_matches(' ')).replace("**", ""))));
                 continue;
             }
         }
@@ -2066,17 +2100,28 @@ fn parse_body(body: &str) -> Result<Parsed, String> {
     let asks = asks_back(&body)
         || (lb.contains("stichpunkt") && ["schick mir", "schreib mir", "gib mir", "nenn mir", "teil mir", "sobald ich", "sobald du"].iter().any(|k| lb.contains(k)));
     let days_with_hours = p.days.iter().flatten().filter(|d| d.entries.iter().any(|e| e.1 > 0.0)).count();
-    if !has_marker && asks && days_with_hours <= 1 {
-        return Err("Copilot hat noch keine Woche geschrieben, sondern bittet um Stichpunkte. Antworte Copilot im selben Chat mit deinen Stichpunkten je Tag und füge dann seine neue Antwort hier ein.".into());
+    // Antwort auf den Prompt fuer einen Tag: ein Tag mit Stunden unter einer Tageszeile mit Datum und
+    // Tagesart ("Dienstag 15.12.2026 | Betrieb"). Copilots Beispielzeile in der Bitte sieht anders aus.
+    let formal_day = lines.iter().any(|l| weekday_head(l).is_some() && l.contains('|') && l.matches('.').count() >= 2);
+    if !has_marker && asks && (days_with_hours == 0 || (days_with_hours == 1 && !formal_day)) {
+        return Err("Copilot hat noch nichts fürs Cockpit geschrieben, sondern bittet um Stichpunkte oder ein paar Sätze. Antworte ihm im selben Chat mit dem, worum er bittet, und füge dann seine neue Antwort hier ein.".into());
+    }
+    // "THEMA:" ohne Text und keine Tage: Antwort auf den Prompt fuers Thema, Copilot fand keinen Vorgang
+    if p.day_count() == 0 && p.topic_title.is_none() && p.topic_text.is_none() && last_head_empty {
+        return Err("Copilot hat keinen passenden Arbeitsvorgang fürs Thema der Woche gefunden (leeres „THEMA:“). Nenn ihm im selben Chat einen Vorgang oder schreib das Thema selbst.".into());
     }
     if p.day_count() == 0 && p.topic_title.is_none() && p.topic_text.is_none() {
         return Err("Darin ist keine Woche zu erkennen. Füge die ganze Antwort von Copilot ein, mit den Zeilen „Montag …“ bis „Freitag …“.".into());
     }
     let all: Vec<&String> = p.days.iter().flatten().flat_map(|d| d.entries.iter().map(|e| &e.0)).collect();
     if (!all.is_empty() && all.iter().all(|t| *t == EXAMPLE_ENTRY)) || (all.is_empty() && p.topic_title.as_deref() == Some(EXAMPLE_TITLE)) {
-        return Err("Das ist das Beispiel aus dem Prompt. Füge die Antwort von Copilot ein, am einfachsten über den Kopieren-Knopf an ihrem Codeblock.".into());
+        return Err(EXAMPLE_ERR.into());
     }
-    let check = all.iter().filter(|t| t.to_lowercase().contains("[prüfen]") || t.to_lowercase().contains("[pruefen]")).count();
+    let marked = |t: &str| t.to_lowercase().contains("[prüfen]") || t.to_lowercase().contains("[pruefen]");
+    let check = all.iter().filter(|t| marked(t)).count();
+    if p.topic_title.as_deref().is_some_and(marked) || p.topic_text.as_deref().is_some_and(marked) {
+        p.notes.push("Im Thema der Woche hat Copilot etwas mit [prüfen] markiert. Prüf es und lösch danach die Markierung.".into());
+    }
     if check > 0 {
         p.notes.push(format!(
             "{} hat Copilot mit [prüfen] markiert. Prüf {} und lösch danach die Markierung.",
@@ -2214,16 +2259,18 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
             }
         }
     }
-    // Thema der Woche: Ergaenzen fuellt nur Leeres, Ersetzen ueberschreibt (die Vorschau fragt vorher)
+    // Thema der Woche: Ergaenzen fuellt nur Leeres, und nur, wenn das Vorhandene dazu passt (sonst stuende
+    // ein fremder Text unter dem eigenen Titel). Ersetzen ueberschreibt (die Vorschau fragt vorher).
+    let keep_topic = mode == Mode::Ergaenzen && topic_replaced(week, p);
     if let Some(t) = &p.topic_title {
-        if mode == Mode::Ersetzen || w.topic_title.trim().is_empty() {
+        if mode == Mode::Ersetzen || (!keep_topic && w.topic_title.trim().is_empty()) {
             w.topic_title = t.clone();
         }
     }
     // Anlagen bleiben in beiden Faellen: ersetzt bzw. gefuellt wird nur der Fliesstext
     if let Some(t) = &p.topic_text {
         let (body, atts) = crate::attach::split(&w.topic_text);
-        if mode == Mode::Ersetzen || body.trim().is_empty() {
+        if mode == Mode::Ersetzen || (!keep_topic && body.trim().is_empty()) {
             let (nb, na) = imported_atts(t);
             w.topic_text = crate::attach::join(&nb, &crate::attach::union(atts, na));
         }
@@ -2702,7 +2749,7 @@ Offene Fragen: …
 
 {format}
 
-Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: nur dieser eine Tag, kein THEMA, keine Zeile doppelt (Termin und Recap derselben Besprechung sind ein Eintrag), nicht über der Sollzeit, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
+Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: erste Zeile im Codeblock „COCKPIT-WOCHE KW {kw}/{jahr}“ (auch für einen einzelnen Tag), nur dieser eine Tag, kein THEMA, keine Zeile doppelt (Termin und Recap derselben Besprechung sind ein Eintrag), nicht über der Sollzeit, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
 
 QUELLEN
 Durchsuch für diesen Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
@@ -2734,7 +2781,7 @@ THEMA
     "
 - Nenne ich unten bei meinen Stichpunkten einen Vorgang, beschreib genau den.
 - Sonst nimm den Vorgang, zu dem du die meisten Belege findest (Termine, Mails, Chats, Dateien), am liebsten einen, der über mehrere Tage läuft.
-- Nur, was die Belege oder meine Stichpunkte hergeben. Erfinde nichts. Bist du bei einer Aussage unsicher, häng „[prüfen]“ an.
+- Nur, was die Belege oder meine Stichpunkte hergeben. Erfinde nichts. Bist du bei einer Aussage unsicher, nenn sie in der Prüfliste unter „Offene Fragen“.
 - Nur das Thema: keine Tageszeilen, keine Stunden.
 ",
     datenschutz!(),
@@ -2752,7 +2799,7 @@ Offene Fragen: …
 
 {format}
 
-Prüf vor der Ausgabe: keine Tageszeilen, keine Stunden, keine Zeile beginnt mit einem Wochentag, höchstens 1200 Zeichen unter „THEMA:“, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
+Prüf vor der Ausgabe: erste Zeile im Codeblock „COCKPIT-WOCHE KW {kw}/{jahr}“ (auch nur fürs Thema), keine Tageszeilen, keine Stunden, keine Zeile beginnt mit einem Wochentag, höchstens 1200 Zeichen unter „THEMA:“, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
 
 QUELLEN
 Durchsuch jeden Tag von Montag bis Freitag und an jedem Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
@@ -2798,7 +2845,7 @@ fn day_values(i: &PromptInfo, d: usize) -> Vec<(&'static str, String)> {
         fest.push(format!("Steht schon fest: {} {}.", DAY_NAMES[d], k.label()));
     }
     if i.filled[d] {
-        fest.push("Für diesen Tag habe ich schon Einträge. Schreib trotzdem alles, was du findest, ich gleiche es beim Übernehmen ab.".to_string());
+        fest.push("Für diesen Tag habe ich schon Einträge. Schreib trotzdem alles, was du findest. Beim Übernehmen entscheide ich, ob ich ergänze oder den Tag ersetze.".to_string());
     }
     let mut vals: Vec<(&'static str, String)> = placeholder_values(i).into_iter().filter(|(k, _)| matches!(*k, "kw" | "jahr" | "beruf" | "ausbildungsjahr")).collect();
     vals.push(("tag", DAY_NAMES[d].to_string()));
@@ -3164,7 +3211,7 @@ Offene Fragen:
         assert_eq!(e.days[0].kind, DayKind::Betrieb);
         assert_eq!(e.days[2].kind, DayKind::Urlaub);
         assert_eq!(e.days[3].entries.len(), 1);
-        assert_eq!(e.topic_title, "Arbeitsplätze für neue Mitarbeitende eingerichtet");
+        assert_eq!(e.topic_title, "", "Ergänzen setzt keinen fremden Titel über den eigenen Text");
         assert_eq!(e.topic_text, "Schon da", "Ergänzen lässt ein vorhandenes Thema stehen");
         assert!(topic_replaced(&w, &p), "Ersetzen fragt vorher");
         assert!(!topic_replaced(&Week::empty(2026, 49, &T), &p));
@@ -3471,6 +3518,67 @@ ENDE
         // eigene Vorlage gilt nur fuer die Woche
         assert_eq!(scope_prompt(&i, Scope::Tag(0), Some(own)), scope_prompt(&i, Scope::Tag(0), None));
         assert_eq!(scope_prompt(&i, Scope::Thema, Some(own)), scope_prompt(&i, Scope::Thema, None));
+    }
+
+    #[test]
+    fn tages_und_themen_antworten_nach_der_pruefung() {
+        let t = [7.75, 7.75, 7.75, 7.75, 6.0];
+        let info = |known: [Option<DayKind>; 5]| PromptInfo { year: 2026, kw: 51, profession: "", training_year: 1, targets: t, known, filled: [false; 5] };
+        // nur den Prompt eingefuegt, auch an festen Tagen und bei Sollzeit 0: das Beispiel
+        for k in [DayKind::Schule, DayKind::Urlaub, DayKind::Krank, DayKind::Feiertag] {
+            let mut kn = [None; 5];
+            kn[2] = Some(k);
+            let pr = scope_prompt(&info(kn), Scope::Tag(2), None);
+            assert!(parse(&pr).unwrap_err().contains("Beispiel aus dem Prompt"), "{:?}", k);
+            // mit eigenen Stichpunkten ohne Wochentag ebenso
+            assert!(parse(&format!("{}Drucker im Lager inventarisiert", pr)).unwrap_err().contains("Beispiel aus dem Prompt"), "{:?}", k);
+        }
+        let zero = PromptInfo { targets: [0.0; 5], ..info([None; 5]) };
+        assert!(parse(&scope_prompt(&zero, Scope::Tag(1), None)).unwrap_err().contains("Beispiel aus dem Prompt"));
+        // ganzer Chat, Antwort ohne Kennzeile oder mit "COCKPIT-TAG": die Antwort zaehlt, nicht das Beispiel
+        let pr = scope_prompt(&info([None; 5]), Scope::Tag(1), None);
+        for head in ["", "COCKPIT-TAG KW 51/2026\n\n"] {
+            let chat = format!("{}\n\nQuellen: Kalender\n\n```text\n{}Dienstag 15.12.2026 | Betrieb\n- 2 h | Drucker im Lager inventarisiert\nENDE\n```", pr, head);
+            let p = parse(&chat).unwrap();
+            assert_eq!(p.day_count(), 1, "{}", head);
+            assert_eq!(p.days[1].as_ref().unwrap().entries, vec![("Drucker im Lager inventarisiert".to_string(), 2.0)]);
+        }
+        // Thema ohne Kennzeile im ganzen Chat
+        let tp = scope_prompt(&info([None; 5]), Scope::Thema, None);
+        let p = parse(&format!("{}\n\n```text\nTHEMA: Notebook-Rollout\nAusgangslage: Alte Geräte.\nENDE\n```", tp)).unwrap();
+        assert_eq!(p.topic_title.as_deref(), Some("Notebook-Rollout"));
+        // Tagesantwort ohne Kennzeile und Codeblock, Pruefliste bittet um Stichpunkte: trotzdem eine Antwort
+        let a = "Quellen: Kalender gelesen\nOffene Fragen: Sobald du mir Stichpunkte zum Nachmittag gibst, ergänze ich sie.\n\nDienstag 15.12.2026 | Betrieb\n- 2 h | Drucker im Lager inventarisiert\n- 1,5 h | Benutzerkonten angelegt\nENDE";
+        assert_eq!(parse(a).unwrap().day_count(), 1);
+        // Copilots Bitte mit nur einer Beispielzeile bleibt eine Bitte, die Meldung passt zu Tag und Thema
+        let e = parse("Ich sehe deine Daten nicht. Schick mir Stichpunkte, z. B.\nDienstag: 3 h Notebooks").unwrap_err();
+        assert!(e.contains("bittet um Stichpunkte") && !e.contains("je Tag"), "{}", e);
+        // leeres THEMA: eigene Meldung
+        for t in ["COCKPIT-WOCHE KW 51/2026\nTHEMA:\nENDE", "COCKPIT-WOCHE KW 51/2026\n\nTHEMA: OFFEN\nENDE"] {
+            assert!(parse(t).unwrap_err().contains("keinen passenden Arbeitsvorgang"), "{}", t);
+        }
+        // [prüfen] im Thema bekommt einen Hinweis, "###" faellt weg
+        let p = parse("COCKPIT-WOCHE KW 51/2026\nTHEMA: Rollout\n### Ausgangslage\nAlte Geräte [prüfen].\nENDE").unwrap();
+        assert!(p.notes.iter().any(|n| n.starts_with("Im Thema der Woche hat Copilot")), "{:?}", p.notes);
+        assert!(p.topic_text.as_deref().unwrap().starts_with("Ausgangslage\n"), "{:?}", p.topic_text);
+        assert!(!TOPIC_TEMPLATE.contains("„[prüfen]“"));
+        // Ergaenzen: Thema als Einheit
+        let q = parse(TOPIC_ANSWER).unwrap();
+        let mut w = Week::empty(2026, 49, &T);
+        w.topic_title = "Backup-Konzept".into();
+        let e = apply(&w, &q, Mode::Ergaenzen, ids());
+        assert_eq!((e.topic_title.as_str(), e.topic_text.as_str()), ("Backup-Konzept", ""), "kein fremder Text unter dem eigenen Titel");
+        assert!(changes_nothing(&w, &e) && topic_replaced(&w, &q));
+        w.topic_title = q.topic_title.clone().unwrap();
+        let e = apply(&w, &q, Mode::Ergaenzen, ids());
+        assert_eq!(e.topic_text, q.topic_text.clone().unwrap(), "gleicher Titel: der Text wird gefuellt");
+        // Prompts nennen die Kennzeile und sagen ehrlich, was beim Uebernehmen passiert
+        let mut filled = info([None; 5]);
+        filled.filled[1] = true;
+        let pr = scope_prompt(&filled, Scope::Tag(1), None);
+        assert!(pr.contains("erste Zeile im Codeblock „COCKPIT-WOCHE KW 51/2026“"));
+        assert!(pr.contains("ob ich ergänze oder den Tag ersetze"));
+        assert!(scope_prompt(&info([None; 5]), Scope::Thema, None).contains("„COCKPIT-WOCHE KW 51/2026“"));
     }
 
     /// Minimales ZIP wie von Word: [(Name, Daten, komprimieren)]
