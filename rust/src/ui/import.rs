@@ -698,7 +698,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                             <p class="small muted">
                                 {move || { let (y, k) = ctx.sel.get(); format!("Der Prompt gilt für KW {} ({}). ", k, range_label(y, k)) }}
                                 "Copilot sucht damit in Outlook (Mails, Kalender), Teams (Chats, Kanäle, Besprechungen), OneDrive, SharePoint und Planner, was du in der Woche gemacht hast, und schreibt die Woche im Format fürs Cockpit. Füge ihn in Copilot Chat ein (App, Browser oder links in Teams), nicht in den Copilot eines einzelnen Chats. "
-                                "Darunter kopierst du einen Prompt nur für einen einzelnen Tag oder nur fürs Thema der Woche. Übernommen wird, was in der Antwort steht; Tage und Thema, die darin fehlen, bleiben, wie sie sind."
+                                "Mit „Oder nur einen Teil kopieren“ kopierst du einen Prompt nur für einen einzelnen Tag oder nur fürs Thema der Woche. Übernommen wird, was in der Antwort steht; Tage und Thema, die darin fehlen, bleiben, wie sie sind."
                             </p>
                             <details class="imp-more">
                                 <summary>{move || match scope.get() {
