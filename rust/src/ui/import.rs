@@ -447,7 +447,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         });
     };
     let go_to = move |(y, k): (i32, u32)| ctx.select_week(y, k);
-    // Hauptaktion (Strg+Enter): nie das Ersetzen
+    // Hauptaktion (Strg+Enter): leere Woche uebernehmen, sonst "Ergänzen". Ersetzen nur ueber die Rueckfrage
+    // ("Thema ersetzen …", "Ersetzen …" bei reinen Tagesarten), die sofort anwendet, wenn nichts wegfaellt.
     let primary = move || match foot_state.get_untracked() {
         Foot::Take => apply(Mode::Ersetzen),
         Foot::Merge if confirm_replace.get_untracked().is_none() && keeps_topic.get_untracked() => ask_replace(Mode::Thema),
@@ -957,11 +958,13 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
                 (n, false) => entries(n),
             };
             let only_kinds = |n: usize| n == 0 && !topic && !kinds.is_empty();
+            // Eintraege und Tagesarten: "Übernimmt 3 Einträge, trägt Donnerstag als Urlaub ein"
+            let with_kinds = |s: String| if kinds.is_empty() { s } else { format!("{}, trägt {} ein", s, kinds) };
             if state == Foot::Take {
                 if only_kinds(count(&after)) {
                     return format!("Trägt {} ein · {}", kinds, hours);
                 }
-                return format!("Übernimmt {} · {}", what(count(&after)), hours);
+                return format!("{} · {}", with_kinds(format!("Übernimmt {}", what(count(&after)))), hours);
             }
             let added = count(&after).saturating_sub(count(&w));
             let skipped = p.entry_count().saturating_sub(added);
@@ -988,11 +991,14 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
                     return "Die Antwort bringt ein anderes Thema der Woche, sonst nichts Neues. „Thema ersetzen …“ tauscht nur das Thema aus, die Tage bleiben.".into();
                 }
                 if !full_kinds.is_empty() {
-                    return format!("Die Antwort trägt {} ein. Weil dort schon etwas steht, geht das nur mit „Ersetzen …“{}.", full_kinds, lost_txt);
+                    // Schule oder Betrieb an einem Tag mit Eintraegen: die Eintraege bleiben
+                    let stay: Vec<usize> = (0..5).filter(|&i| full.days[i].kind != w.days[i].kind && !full.days[i].kind.is_absence() && !full.days[i].entries.is_empty()).collect();
+                    let stay_txt = if stay.is_empty() { String::new() } else { format!(" Die Einträge am {} bleiben stehen.", days(&stay)) };
+                    return format!("Die Antwort trägt {} ein. Weil dort schon etwas steht, geht das nur mit „Ersetzen …“{}.{}", full_kinds, lost_txt, stay_txt);
                 }
                 return "Nichts Neues: Alles steht schon in der Woche.".into();
             }
-            let mut parts = vec![if only_kinds(added) { format!("Trägt {} ein", kinds) } else { format!("Ergänzt {}", what(added)) }];
+            let mut parts = vec![if only_kinds(added) { format!("Trägt {} ein", kinds) } else { with_kinds(format!("Ergänzt {}", what(added))) }];
             if skipped > 0 {
                 parts.push(format!("{} schon eingetragen", skipped));
             }
@@ -1047,6 +1053,8 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
     let full = week.as_ref().filter(|w| !other && !w.is_blank()).map(|w| import::apply(w, &p, Mode::Ersetzen, String::new));
     let keeps_full = keeps_topic && week.as_ref().zip(full.as_ref()).is_some_and(|(w, f)| !import::same_days(&import::apply(w, &p, Mode::Thema, String::new), f));
     let new_topic = p.topic_title.is_some() || p.topic_text.is_some();
+    // nur Tagesarten an Tagen, an denen schon etwas steht: das traegt nur "Ersetzen …" ein
+    let only = week.as_ref().filter(|w| !other && !w.is_blank()).is_some_and(|w| only_kinds_for_filled(w, &p));
     let days = (0..5)
         .map(|i| {
             let date = de_short(day_date(target.0, target.1, i));
@@ -1089,6 +1097,7 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                     let kept = cur.filter(|_| keeps_topic || (filled && merged.is_some())).map(|w| w.days[i].kind).filter(|k| d.kind.is_some_and(|n| n != *k));
                     let full_kind = full.as_ref().map(|f| f.days[i].kind).filter(|k| kept.is_some_and(|c| c != *k));
                     let kept_txt = kept.map(|k| match full_kind {
+                        Some(n) if only => format!("Bisher {}, „Ersetzen …“ trägt {} ein", k.label(), n.label()),
                         Some(n) => format!("Tagesart bleibt {} (mit „Ersetzen …“: {})", k.label(), n.label()),
                         None => format!("Tagesart bleibt {}", k.label()),
                     });
@@ -1217,7 +1226,7 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                     "„Thema ersetzen …“ tauscht nur dein Thema der Woche gegen das aus der Antwort aus, die Tage bleiben. „Ersetzen …“ übernimmt auch die Tage aus der Antwort. Beide fragen vorher.".to_string()
                 } else if keeps_topic {
                     "„Thema ersetzen …“ tauscht nur dein Thema der Woche gegen das aus der Antwort aus, die Tage bleiben. Es fragt vorher.".to_string()
-                } else if week.as_ref().is_some_and(|w| only_kinds_for_filled(w, &p)) {
+                } else if only {
                     "Die Tagesarten aus der Antwort trägt nur „Ersetzen …“ ein, weil an diesen Tagen schon etwas steht. Es fragt vorher, wenn dabei Einträge wegfallen.".to_string()
                 } else if p.day_count() == 0 && !own_topic {
                     "„Ergänzen“ trägt das Thema der Woche ein, die Tage bleiben, wie sie sind.".to_string()
