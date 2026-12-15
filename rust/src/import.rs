@@ -134,14 +134,15 @@ fn relevant_all(text: &str) -> Relevant {
             Some(c) if answer_after(&tail[c.start..]) => {
                 cut_notes.extend(c.notes);
                 before_t = tail[..c.start].split_once('\n').map(|x| x.1).unwrap_or("").to_string();
-                if let Some(e) = c.later {
+                let later = c.later.filter(|&e| e > c.start);
+                if let Some(e) = later {
                     cut_notes.push(if asks_back(&tail[e..]) {
                         "Darunter fragt Copilot noch etwas zurück („RÜCKFRAGE“). Übernommen ist die vollständige Antwort darüber.".to_string()
                     } else {
                         "Darunter steht noch eine abgebrochene Antwort ohne „ENDE“. Übernommen ist die vollständige darüber.".to_string()
                     });
                 }
-                t = tail[c.start..c.later.unwrap_or(tail.len())].to_string();
+                t = tail[c.start..later.unwrap_or(tail.len())].to_string();
             }
             // ... oder Copilots Rueckfrage (Plan B): dann zaehlt sie, nicht das Beispiel im Prompt
             _ if tail.to_ascii_uppercase().contains(MARKER) || asks_back(tail) => t = tail.to_string(),
@@ -463,11 +464,12 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
             }
         }
     }
-    // darunter mehrere Antworten (ENDE mehrmals), die letzte ohne Kennzeile: ab ihrem Anfang
+    // darunter mehrere Antworten (ENDE mehrmals), die letzte ohne Kennzeile: ab ihrem Anfang. Nur bis zur
+    // abgebrochenen Antwort darunter (`later`), sonst laege der Anfang hinter ihr.
     let ends: Vec<usize> = (a..n).filter(|&j| end_line(&clean(lines[j]))).collect();
     if let [.., prev, _] = ends[..] {
         if !lines[prev + 1..].iter().any(|x| marker_start(x)) {
-            if let Some(s) = (prev + 1..n).find(|&j| answer_head(j) || (fence(lines[j]) && !in_block[j] && block_answer(j))) {
+            if let Some(s) = (prev + 1..later.unwrap_or(n)).find(|&j| answer_head(j) || (fence(lines[j]) && !in_block[j] && block_answer(j))) {
                 a = if fence(lines[s]) { s } else { intro(s) };
             }
         }
@@ -512,6 +514,10 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
             }
         }
     }
+    // ein Schnitt ueber dem Anfang zaehlt nicht mehr
+    if later.is_some_and(|l| l <= a) {
+        later = None;
+    }
     // spaetere Rueckfrage oder abgebrochene Antwort unter der fertigen Antwort (ohne Pruefliste): gehoert nicht dazu
     if let Some(e) = (a..n).find(|&j| !in_block[j] && end_line(&clean(lines[j]))) {
         // Zitat im Chat ("> Dienstag 15.12.2026 | Betrieb") ist keine neue Antwort
@@ -521,7 +527,7 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
             }
         }
     }
-    Some(Cut { start: pos[a], later: later.map(|l| pos[l]), notes })
+    Some(Cut { start: pos[a], later: later.filter(|&l| l > a).map(|l| pos[l]), notes })
 }
 
 /// Steht hinter dem ersten "|" eine Tagesart? ("Dienstag 15.12.2026 | Schule [prüfen]")
@@ -5805,6 +5811,30 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         assert!(n_di(&p) == 3 && note(&p, "zweimal"), "{:?}", p.notes);
         let p = ok(&format!("{}Drucker\n\nDienstag 15.12.2026 | Betrieb\n- 0,5 h | Teamrunde\n\nDienstag 15.12.2026 | Betrieb (Nachmittag)\n- 2 h | Drucker\n- 2 h | Konten\nENDE", teams(&p_di)));
         assert_eq!(n_di(&p), 3, "{:?}", p.notes);
+    }
+
+    #[test]
+    fn ganzer_chat_ende_hinter_dem_block_und_abgebrochene_nachfrage() {
+        // "ENDE" auch hinter dem Codeblock, dann eine Bitte und eine abgebrochene neue Antwort mit Pruefliste:
+        // der Anfang darf nicht hinter die abgebrochene Antwort rutschen (frueher: Absturz beim Schneiden)
+        let info = PromptInfo { year: 2026, kw: 51, profession: "", training_year: 1, targets: [7.75, 7.75, 7.75, 7.75, 6.0], known: [None; 5], filled: [false; 5] };
+        let cut = |p: &str| p.trim_end_matches("- ").to_string();
+        let a1 = "Quellen: Kalender, Outlook und Teams gelesen, Planner nicht lesbar\nBelege: Termin 9:00–9:30, drei gesendete Mails\nOffene Fragen: keine\n\n```text\nCOCKPIT-WOCHE KW 51/2026\n\nDienstag 15.12.2026 | Betrieb\n- 0,5 h | Teamrunde: Wochenplanung\n- 2 h | Drucker im Lager inventarisiert\n- 2 h | Benutzerkonten im Active Directory angelegt\nENDE\n```\nENDE\n\n";
+        let a1_ohne = "Quellen: Kalender und Outlook gelesen\nBelege: Termin 9:00\nOffene Fragen: keine\n\n```text\nDienstag 15.12.2026 | Betrieb\n- 0,5 h | Teamrunde: Wochenplanung\n- 2 h | Drucker im Lager inventarisiert\n- 2 h | Benutzerkonten im Active Directory angelegt\nENDE\n```\nENDE\n\n";
+        let a3 = "Quellen: Kalender gelesen\nBelege: Termin 9:00\nOffene Fragen: keine\n\n```text\nMittwoch 16.12.2026 | Betrieb\n- 2 h | Tickets im Service Desk bearbeitet\n";
+        for p in [scope_prompt(&info, Scope::Tag(1), None), scope_prompt(&info, Scope::Woche, None)] {
+            for first in [a1, a1_ohne] {
+                for bitte in ["Mach bitte noch den Mittwoch.", "> - 0,5 h | Teamrunde: Wochenplanung\n> ENDE\n\nMach bitte noch den Mittwoch.", "Die Teamrunde habe ich auf 1 h gesetzt.\nENDE"] {
+                    for tail in [a3.to_string(), format!("{}```\n", a3), a3.replace("```text\n", "")] {
+                        let t = format!("{}\n{}{}\n\n{}", cut(&p), first, bitte, tail);
+                        let r = parse(&t).unwrap_or_else(|e| panic!("{}\n---\n{}", e, t));
+                        assert_eq!(r.days[1].as_ref().map(|d| d.entries.len()), Some(3), "{}", t);
+                        assert!(r.days[2].is_none(), "{}", t);
+                        assert!(r.notes.iter().any(|n| n.contains("abgebrochene Antwort")), "{}: {:?}", t, r.notes);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
