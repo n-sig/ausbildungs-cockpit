@@ -825,6 +825,8 @@ dialog.dlg.imp { max-width: 780px; }
   background: var(--accent-soft); color: var(--accent); font-size: .8rem; font-weight: 700; }
 .imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .imp-row + p, .imp-row + .imp-status { margin-top: 8px; }
+.imp-parts { gap: 6px; margin-top: 10px; }
+.imp-parts .chip { min-height: 32px; }
 .imp-status { font-size: .88rem; font-weight: 600; }
 .imp-status:empty { margin: 0; }
 .imp-ok, .imp-fail { display: inline-flex; gap: 6px; align-items: flex-start; }

@@ -9,7 +9,7 @@
 //! gehen nur nach Rueckfrage verloren.
 
 use crate::gh::GhError;
-use crate::import::{self, Mode, Parsed, PromptInfo};
+use crate::import::{self, Mode, Parsed, PromptInfo, Scope};
 use crate::state::*;
 use crate::ui::icons::Icon;
 use crate::ui::modal::{Modal, ModalHead};
@@ -112,6 +112,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     });
     let week = Memo::new(move |_| ctx.weeks.with(|m| m.get(&key.get()).filter(|s| s.loaded || s.dirty).map(|s| s.week.clone())));
 
+    // Umfang des Prompts: ganze Woche, ein Tag oder nur das Thema. Beim Oeffnen immer die Woche.
+    let scope = RwSignal::new(Scope::Woche);
     let prompt = Memo::new(move |_| {
         let (y, k) = ctx.sel.get();
         let (prof, start, targets) = ctx.shared.with(|s| (s.profession.clone(), s.start_date(), s.targets));
@@ -123,7 +125,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             .unwrap_or([None; 5]);
         let filled = w.as_ref().map(|w| std::array::from_fn(|i| !w.days[i].entries.is_empty())).unwrap_or([false; 5]);
         let info = PromptInfo { year: y, kw: k, profession: &prof, training_year: training_year(start, y, k), targets, known, filled };
-        ctx.prompt_tpl.with(|t| import::copilot_prompt(&info, t.text.as_deref()))
+        let s = scope.get();
+        ctx.prompt_tpl.with(|t| import::scope_prompt(&info, s, t.text.as_deref()))
     });
     // eigene Vorlage aus dem Repository (nur, wenn sich die Datei seit dem letzten Lesen geaendert hat)
     spawn_local(async move { ctx.load_prompt_tpl().await });
@@ -159,17 +162,19 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     });
 
     // Prompt kopieren: Rueckmeldung im Fenster, auch wenn der Browser das Kopieren ablehnt
-    let copied = RwSignal::new(None::<bool>);
-    let copy_prompt = move |_| {
+    let copied = RwSignal::new(None::<(Scope, bool)>);
+    let copy_scope = move |s: Scope| {
+        scope.set(s);
         spawn_local(async move {
             // gerade erst geoeffnet oder auf einem anderen Geraet geaendert: Vorlage zuerst holen
             ctx.load_prompt_tpl().await;
             let Some(p) = prompt.try_get_untracked() else { return };
             let ok = copy_text_checked(&p).await;
             let _ = tpl_msg.try_set(None);
-            let _ = copied.try_set(Some(ok));
+            let _ = copied.try_set(Some((s, ok)));
         });
     };
+    let copy_prompt = move |_| copy_scope(Scope::Woche);
 
     // Editor oeffnen: mit dem neuesten Stand aus dem Repository (oder dem Standard)
     let open_editor = move |_| {
@@ -562,8 +567,20 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                                     title="Text des Prompts ändern, gilt für alle Wochen und auf allen Geräten">"Prompt anpassen"</button>
                                 <span class="muted small">{move || {
                                     let n = prompt.with(|p| p.chars().count());
-                                    if own_tpl.get() { format!("{} Zeichen · eigene Vorlage", n) } else { format!("{} Zeichen", n) }
+                                    if own_tpl.get() && scope.get() == Scope::Woche { format!("{} Zeichen · eigene Vorlage", n) } else { format!("{} Zeichen", n) }
                                 }}</span>
+                            </div>
+                            // gezielt nachfragen: ein Tag oder nur das Thema; ein Klick kopiert sofort
+                            <div class="imp-row imp-parts" role="group" aria-label="Prompt nur für einen Teil der Woche">
+                                <span class="muted small">"Nur ein Teil:"</span>
+                                {(0..5usize).map(|d| view! {
+                                    <button class="chip" class:active=move || scope.get() == Scope::Tag(d) type="button"
+                                        on:click=move |_| copy_scope(Scope::Tag(d)) title=move || part_title(d, ctx.sel.get(), week.get())>
+                                        {move || { let (y, k) = ctx.sel.get(); format!("{} {}", &DAY_NAMES[d][..2], day_date(y, k, d).format("%d.%m.")) }}
+                                    </button>
+                                }).collect_view()}
+                                <button class="chip" class:active=move || scope.get() == Scope::Thema type="button"
+                                    on:click=move |_| copy_scope(Scope::Thema) title="Prompt nur für das Thema der Woche kopieren">"Thema der Woche"</button>
                             </div>
                             <Show when=move || tpl_failed.get()>
                                 <p class="imp-warn"><Icon name="alert-triangle"/>{move || if own_tpl.get() {
@@ -574,10 +591,10 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                             </Show>
                             <p class="imp-status" role="status">
                                 {move || match copied.get() {
-                                    Some(true) => view! {
-                                        <span class="imp-ok"><Icon name="check"/>"Kopiert. Füg ihn in Copilot Chat ein (App, Browser oder links in Teams), am besten in einem neuen Chat."</span>
+                                    Some((s, true)) => view! {
+                                        <span class="imp-ok"><Icon name="check"/>{copied_msg(s, ctx.sel.get())}</span>
                                     }.into_any(),
-                                    Some(false) => view! {
+                                    Some((_, false)) => view! {
                                         <span class="imp-fail"><Icon name="alert-triangle"/>"Kopieren ging nicht. Öffne „Prompt ansehen“ und kopier den Text von Hand."</span>
                                     }.into_any(),
                                     None => tpl_msg.get().map(|m| view! { <span class="imp-ok"><Icon name="check"/>{m}</span> }).into_any(),
@@ -585,10 +602,15 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                             </p>
                             <p class="small muted">
                                 {move || { let (y, k) = ctx.sel.get(); format!("Der Prompt gilt für KW {} ({}). ", k, range_label(y, k)) }}
-                                "Copilot sucht damit in Outlook (Mails, Kalender), Teams (Chats, Kanäle, Besprechungen), OneDrive, SharePoint und Planner, was du in der Woche gemacht hast, und schreibt die Woche im Format fürs Cockpit. Füg ihn in Copilot Chat ein (App, Browser oder links in Teams), nicht in den Copilot eines einzelnen Chats."
+                                "Copilot sucht damit in Outlook (Mails, Kalender), Teams (Chats, Kanäle, Besprechungen), OneDrive, SharePoint und Planner, was du in der Woche gemacht hast, und schreibt die Woche im Format fürs Cockpit. Füg ihn in Copilot Chat ein (App, Browser oder links in Teams), nicht in den Copilot eines einzelnen Chats. "
+                                "Mit „Nur ein Teil“ holst du gezielt einen einzelnen Tag oder nur das Thema der Woche, übernommen wird dann nur dieser Teil."
                             </p>
                             <details class="imp-more">
-                                <summary>"Prompt ansehen"</summary>
+                                <summary>{move || match scope.get() {
+                                    Scope::Woche => "Prompt ansehen".to_string(),
+                                    Scope::Tag(d) => format!("Prompt ansehen ({})", DAY_NAMES[d.min(4)]),
+                                    Scope::Thema => "Prompt ansehen (Thema der Woche)".to_string(),
+                                }}</summary>
                                 <pre class="imp-prompt">{move || prompt.get()}</pre>
                             </details>
                             <details class="imp-more">
@@ -652,6 +674,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                             } else {
                                 view! { "Gespeichert wird im Repository unter " <code>{crate::state::PROMPT_PATH}</code> ", also für alle Geräte." }.into_any()
                             }}
+                            " Die Vorlage gilt für den Prompt der ganzen Woche. Die Prompts für einen einzelnen Tag und fürs Thema der Woche („Nur ein Teil“) haben feste Regeln."
                         </p>
                         <textarea id="tpl-text" class="tpl-text" node_ref=tpl_area rows="16" spellcheck="false" autocomplete="off"
                             aria-describedby="tpl-hint" readonly=move || busy.get()
@@ -991,4 +1014,33 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
             <p class="imp-sign small">"Übernommen wird als Entwurf. Lies jeden Eintrag noch einmal und pass ihn an: Mit deiner Unterschrift bestätigst du, dass alles stimmt."</p>
         </section>
     }
+}
+
+/// Rueckmeldung nach dem Kopieren, je nach Umfang
+fn copied_msg(s: Scope, (y, k): (i32, u32)) -> String {
+    match s {
+        Scope::Woche => "Kopiert. Füg ihn in Copilot Chat ein (App, Browser oder links in Teams), am besten in einem neuen Chat.".to_string(),
+        Scope::Tag(d) => {
+            let d = d.min(4);
+            format!(
+                "Prompt für {}, {} kopiert. Füg ihn in Copilot Chat ein, am besten in einem neuen Chat. Übernommen wird nur dieser Tag.",
+                DAY_NAMES[d],
+                day_date(y, k, d).format("%d.%m.")
+            )
+        }
+        Scope::Thema => "Prompt fürs Thema der Woche kopiert. Füg ihn in Copilot Chat ein, am besten in einem neuen Chat. Übernommen wird nur das Thema.".to_string(),
+    }
+}
+
+/// Tooltip eines Tagesknopfs: Datum, dazu feste Tagesart oder schon vorhandene Eintraege
+fn part_title(d: usize, (y, k): (i32, u32), week: Option<Week>) -> String {
+    let mut t = format!("Prompt nur für {}, {} kopieren", DAY_NAMES[d], de_date(day_date(y, k, d)));
+    if let Some(day) = week.as_ref().map(|w| &w.days[d]) {
+        if day.kind != DayKind::Betrieb {
+            t.push_str(&format!(" · steht als {} im Berichtsheft", day.kind.label()));
+        } else if !day.entries.is_empty() {
+            t.push_str(" · hat schon Einträge, beim Übernehmen kannst du ergänzen");
+        }
+    }
+    t
 }

@@ -2520,21 +2520,96 @@ pub const PLACEHOLDERS: [(&str, &str); 9] = [
     ("format", "Antwortformat mit Beispiel als Codeblock, danach richtet sich der Import"),
 ];
 
+/// ZUGRIFF bis "… und bittest mich um " (alle Prompts, danach folgt, worum Copilot bittet)
+macro_rules! zugriff_anfang {
+    () => {
+        "Prüf zuerst, welche Quellen aus der Liste unten du lesen kannst. Arbeite mit allem, was du lesen kannst, und mit meinen Stichpunkten. Fehlt eine Quelle, arbeite mit dem Rest und nenne die Lücke in der Prüfliste. Siehst du gar keine Arbeitsdaten und stehen unten keine Stichpunkte, schreib in die erste Zeile nur das Wort RÜCKFRAGE. Darunter sagst du in einem Satz, was du nicht lesen kannst, und bittest mich um "
+    };
+}
+/// EINTRÄGE ab "Sachliche Stichpunkte" ohne Datenschutz und Sprache (Woche und Tag)
+macro_rules! eintraege_regeln {
+    () => {
+        "- Sachliche Stichpunkte mit Fachbegriffen: was, womit, mit welchem Ergebnis. Also „Notebook mit Intune bereitgestellt und übergeben“, nicht „IT-Support“. Höchstens etwa 120 Zeichen je Eintrag.
+- Kurze Absprachen gehören zur Tätigkeit. Regeltermine (z. B. Teamrunde) kurz, Inhalt nur aus Notizen oder Transkript.
+- Unterweisungen und Schulungen als eigener Eintrag, beginnend mit „Unterweisung:“ oder „Schulung:“.
+- Bist du unsicher (z. B. nur ein Termin ohne Notizen), häng „[prüfen]“ an den Eintrag.
+"
+    };
+}
+/// Keine Namen, Adressen, Pfade … (alle Prompts)
+macro_rules! datenschutz {
+    () => {
+        "- Keine Namen von Personen, Kunden oder Firmen (schreib „für die Buchhaltung“), keine E-Mail- oder IP-Adressen, Rechnernamen, Ticketnummern, Telefonnummern, Links, Datei- oder Freigabepfade, Passwörter oder Lizenzschlüssel, nichts Vertrauliches. Zitiere keine Mails oder Chats wörtlich.
+"
+    };
+}
+/// Sprache der Antwort (alle Prompts)
+macro_rules! deutsch {
+    () => {
+        "- Schreib auf Deutsch, auch wenn Belege englisch sind."
+    };
+}
+/// Abschnitt STUNDEN UND TAGESART (Woche und Tag)
+macro_rules! stunden_tagesart {
+    () => {
+        "STUNDEN UND TAGESART
+- Stunden immer als eine Zahl in Viertelstunden mit h, z. B. „1,5 h“, ohne „ca.“, „~“, Minuten oder Spannen wie „1–2 h“. Termine mit ihrer Dauer, Überschneidungen nur einmal. Bei Mails, Chats und Dateien schätz vorsichtig, die Zeitspanne der Nachrichten ist nur eine Obergrenze. Grob geschätzt: deine beste Schätzung und „[prüfen]“.
+- Ein Tag hat höchstens seine Sollzeit. Reichen die Belege nicht, bleibt die Summe kleiner, den Rest trage ich selbst ein. Füll nichts auf.
+- Was oben feststeht, gilt. Sonst erkennst du Schule, Urlaub, Krank oder Feiertag an ganztägigen Kalendereinträgen oder einer Abwesenheitsnotiz. Schreib dann „[prüfen]“ hinter die Tagesart.
+- An Schul-, Urlaubs-, Krank- und Feiertagen steht unter der Tageszeile nichts, auch keine Zeile mit 0 h oder mit der Sollzeit. Die Schulthemen trage ich selbst ein."
+    };
+}
+/// Was das Thema der Woche ist und wie es aussieht (Woche und Thema)
+macro_rules! thema_regel {
+    () => {
+        "Ein Arbeitsvorgang der Woche mit möglichst viel eigenem Anteil, den die Belege gut abdecken. Den Titel schreibst du in dieselbe Zeile wie „THEMA:“, darunter bis 1200 Zeichen in den Absätzen Ausgangslage, Durchführung, Ergebnis. Keine Zeile beginnt mit einem Wochentag. Was ich dabei gelernt habe, schreibe ich selbst. Gibt es keinen solchen Vorgang, schreib nur „THEMA:“ ohne Text darunter."
+    };
+}
+/// Satz vor dem Beispiel im Abschnitt AUSGABE (alle Prompts)
+macro_rules! codeblock_satz {
+    () => {
+        "Danach genau ein Codeblock in diesem Format, ohne Fettschrift, Sternchen, Links und Quellenverweise (wie [1], hochgestellte Zahlen oder „Quelle:“). Das Beispiel zeigt nur das Format, übernimm keine Inhalte daraus:"
+    };
+}
+/// Nummerierte Liste der Quellen (alle Prompts)
+macro_rules! quellen_liste {
+    () => {
+        "1. Kalender: Termine, die ich organisiert oder angenommen habe, mit Dauer. Abgesagte, abgelehnte und private weglassen. Eine Einladung allein beweist nicht, dass ich dabei war.
+2. Teams-Besprechungen: Transkripte, Zusammenfassungen (Recap), Notizen, Besprechungschats.
+3. Outlook: Gesendete Elemente (geschrieben, beantwortet, weitergeleitet) und Mails, die ich bearbeitet habe. Newsletter und automatische Mails nur, wenn sie meine Arbeit belegen.
+4. Teams-Chats und Kanalbeiträge, in denen ich geschrieben habe.
+5. Dateien in OneDrive, SharePoint und Teams (Word, Excel, PowerPoint, OneNote, PDF), die ich erstellt oder bearbeitet habe.
+6. Aufgaben in Planner und To Do, die ich erledigt oder bearbeitet habe.
+7. Alles Weitere, was du erreichst (z. B. Loop, Ticketsystem, Wiki)."
+    };
+}
+/// Schlussabschnitt: der Import erkennt daran, wo im kopierten Chat der Prompt endet (PROMPT_TAIL)
+macro_rules! stichpunkte_kopf {
+    () => {
+        "MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
+- "
+    };
+}
+
 /// Abschnitt AUSGABE mit dem Antwortformat. So steht er in der Standard-Vorlage, und so haengt
 /// das Cockpit ihn an eine eigene Vorlage ohne {format} an: Ohne ihn versteht der Import die
 /// Antwort nicht.
 macro_rules! ausgabe {
     () => {
-        "AUSGABE
+        concat!(
+            "AUSGABE
 Zuerst, außerhalb des Codeblocks, eine Prüfliste mit höchstens 12 Zeilen (Quellenverweise erlaubt):
 Quellen: gelesen …, nicht oder nur teilweise lesbar …
 Belege Mo: … bis Belege Fr: … (Art und Uhrzeit, ohne Namen)
 Offene Fragen: …
-Danach genau ein Codeblock in diesem Format, ohne Fettschrift, Sternchen, Links und Quellenverweise (wie [1], hochgestellte Zahlen oder „Quelle:“). Das Beispiel zeigt nur das Format, übernimm keine Inhalte daraus:
+",
+            codeblock_satz!(),
+            "
 
 {format}
 
 Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: alle übrigen Tage da, keine Zeile doppelt (Termin und Recap derselben Besprechung sind ein Eintrag), kein Tag über der Sollzeit, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste."
+        )
     };
 }
 pub const FORMAT_SECTION: &str = ausgabe!();
@@ -2552,44 +2627,210 @@ Auszubildende/r {beruf}, {ausbildungsjahr}. Ausbildungsjahr. Sollzeit: {sollzeit
 {fest}
 
 ZUGRIFF
-Prüf zuerst, welche Quellen aus der Liste unten du lesen kannst. Arbeite mit allem, was du lesen kannst, und mit meinen Stichpunkten. Fehlt eine Quelle, arbeite mit dem Rest und nenne die Lücke in der Prüfliste. Siehst du gar keine Arbeitsdaten und stehen unten keine Stichpunkte, schreib in die erste Zeile nur das Wort RÜCKFRAGE. Darunter sagst du in einem Satz, was du nicht lesen kannst, und bittest mich um Stichpunkte je Tag (was, womit, wie lange), ohne Beispielzeilen mit Wochentag oder Stunden und ohne Codeblock. Aus meiner Antwort schreibst du dann die Woche nach diesen Regeln.
+",
+    zugriff_anfang!(),
+    "Stichpunkte je Tag (was, womit, wie lange), ohne Beispielzeilen mit Wochentag oder Stunden und ohne Codeblock. Aus meiner Antwort schreibst du dann die Woche nach diesen Regeln.
 
 EINTRÄGE
 - Nur, was die Belege oder meine Stichpunkte hergeben. Erfinde nichts. Findest du zu einem Tag nichts, schreib dort nur „- ? h | OFFEN“.
 - Was zur selben Tätigkeit gehört (Termin, Mails, Chat, Datei), wird ein Eintrag. Läuft etwas über mehrere Tage, schreib je Tag nur den Teil dieses Tages.
-- Sachliche Stichpunkte mit Fachbegriffen: was, womit, mit welchem Ergebnis. Also „Notebook mit Intune bereitgestellt und übergeben“, nicht „IT-Support“. Höchstens etwa 120 Zeichen je Eintrag.
-- Kurze Absprachen gehören zur Tätigkeit. Regeltermine (z. B. Teamrunde) kurz, Inhalt nur aus Notizen oder Transkript.
-- Unterweisungen und Schulungen als eigener Eintrag, beginnend mit „Unterweisung:“ oder „Schulung:“.
-- Bist du unsicher (z. B. nur ein Termin ohne Notizen), häng „[prüfen]“ an den Eintrag.
-- Keine Namen von Personen, Kunden oder Firmen (schreib „für die Buchhaltung“), keine E-Mail- oder IP-Adressen, Rechnernamen, Ticketnummern, Telefonnummern, Links, Datei- oder Freigabepfade, Passwörter oder Lizenzschlüssel, nichts Vertrauliches. Zitiere keine Mails oder Chats wörtlich.
-- Schreib auf Deutsch, auch wenn Belege englisch sind.
-
-STUNDEN UND TAGESART
-- Stunden immer als eine Zahl in Viertelstunden mit h, z. B. „1,5 h“, ohne „ca.“, „~“, Minuten oder Spannen wie „1–2 h“. Termine mit ihrer Dauer, Überschneidungen nur einmal. Bei Mails, Chats und Dateien schätz vorsichtig, die Zeitspanne der Nachrichten ist nur eine Obergrenze. Grob geschätzt: deine beste Schätzung und „[prüfen]“.
-- Ein Tag hat höchstens seine Sollzeit. Reichen die Belege nicht, bleibt die Summe kleiner, den Rest trage ich selbst ein. Füll nichts auf.
-- Was oben feststeht, gilt. Sonst erkennst du Schule, Urlaub, Krank oder Feiertag an ganztägigen Kalendereinträgen oder einer Abwesenheitsnotiz. Schreib dann „[prüfen]“ hinter die Tagesart.
-- An Schul-, Urlaubs-, Krank- und Feiertagen steht unter der Tageszeile nichts, auch keine Zeile mit 0 h oder mit der Sollzeit. Die Schulthemen trage ich selbst ein.
-
-THEMA
-Ein Arbeitsvorgang der Woche mit möglichst viel eigenem Anteil, den die Belege gut abdecken. Den Titel schreibst du in dieselbe Zeile wie „THEMA:“, darunter bis 1200 Zeichen in den Absätzen Ausgangslage, Durchführung, Ergebnis. Keine Zeile beginnt mit einem Wochentag. Was ich dabei gelernt habe, schreibe ich selbst. Gibt es keinen solchen Vorgang, schreib nur „THEMA:“ ohne Text darunter.
-
 ",
+    eintraege_regeln!(),
+    datenschutz!(),
+    deutsch!(),
+    "\n\n",
+    stunden_tagesart!(),
+    "\n\nTHEMA\n",
+    thema_regel!(),
+    "\n\n",
     ausgabe!(),
+    "\n\n",
+    "QUELLEN
+Geh Tag für Tag vor, Montag bis Freitag, und durchsuch an jedem Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
+",
+    quellen_liste!(),
+    "\n\n",
+    stichpunkte_kopf!()
+);
+
+/// Umfang des Prompts: die ganze Woche, ein einzelner Tag (0 = Montag) oder nur das Thema der Woche.
+/// Die Antwort hat immer dasselbe Format; uebernommen wird, was darin steht (`apply` aendert nur die
+/// Tage aus der Antwort, das Thema nur, wenn eines darin steht).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    Woche,
+    Tag(usize),
+    Thema,
+}
+
+/// Prompt fuer einen einzelnen Tag. Feste Regeln wie in der Standard-Vorlage (gemeinsame Bausteine);
+/// eine eigene Vorlage gilt nur fuer den Wochen-Prompt.
+pub const DAY_TEMPLATE: &str = concat!(
+    "Du hilfst mir, meinen Ausbildungsnachweis (Berichtsheft) zu schreiben. Ziel: meine Arbeit an einem einzelnen Tag möglichst vollständig aus meinen Microsoft-365-Daten zusammentragen und so ausgeben, dass ich sie direkt in mein Berichtsheft übernehmen kann. Arbeite gründlich, auch wenn es länger dauert.
+
+ZEITRAUM
+Nur {tag}, {datum} (KW {kw}/{jahr}), Zeitzone Europe/Berlin. Rechne mit diesem Datum, nicht mit „gestern“ oder „heute“. Andere Tage lässt du weg.
+
+ÜBER MICH
+Auszubildende/r {beruf}, {ausbildungsjahr}. Ausbildungsjahr. Sollzeit an diesem Tag: {tagsoll}.
+{tagfest}
+
+ZUGRIFF
+",
+    zugriff_anfang!(),
+    "Stichpunkte für diesen Tag (was, womit, wie lange), ohne Beispielzeilen mit Wochentag oder Stunden und ohne Codeblock. Aus meiner Antwort schreibst du dann den Tag nach diesen Regeln.
+
+EINTRÄGE
+- Nur, was die Belege oder meine Stichpunkte hergeben. Erfinde nichts. Findest du nichts, schreib unter die Tageszeile nur „- ? h | OFFEN“.
+- Was zur selben Tätigkeit gehört (Termin, Mails, Chat, Datei), wird ein Eintrag. Läuft etwas über mehrere Tage, schreib nur den Teil dieses Tages.
+",
+    eintraege_regeln!(),
+    datenschutz!(),
+    deutsch!(),
+    "\n\n",
+    stunden_tagesart!(),
     "
 
-QUELLEN
-Geh Tag für Tag vor, Montag bis Freitag, und durchsuch an jedem Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
-1. Kalender: Termine, die ich organisiert oder angenommen habe, mit Dauer. Abgesagte, abgelehnte und private weglassen. Eine Einladung allein beweist nicht, dass ich dabei war.
-2. Teams-Besprechungen: Transkripte, Zusammenfassungen (Recap), Notizen, Besprechungschats.
-3. Outlook: Gesendete Elemente (geschrieben, beantwortet, weitergeleitet) und Mails, die ich bearbeitet habe. Newsletter und automatische Mails nur, wenn sie meine Arbeit belegen.
-4. Teams-Chats und Kanalbeiträge, in denen ich geschrieben habe.
-5. Dateien in OneDrive, SharePoint und Teams (Word, Excel, PowerPoint, OneNote, PDF), die ich erstellt oder bearbeitet habe.
-6. Aufgaben in Planner und To Do, die ich erledigt oder bearbeitet habe.
-7. Alles Weitere, was du erreichst (z. B. Loop, Ticketsystem, Wiki).
+AUSGABE
+Zuerst, außerhalb des Codeblocks, eine Prüfliste mit höchstens 8 Zeilen (Quellenverweise erlaubt):
+Quellen: gelesen …, nicht oder nur teilweise lesbar …
+Belege: … (Art und Uhrzeit, ohne Namen)
+Offene Fragen: …
+",
+    codeblock_satz!(),
+    "
 
-MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
-- "
+{format}
+
+Tagesart ist Betrieb, Schule, Urlaub, Krank oder Feiertag. Prüf vor der Ausgabe: nur dieser eine Tag, kein THEMA, keine Zeile doppelt (Termin und Recap derselben Besprechung sind ein Eintrag), nicht über der Sollzeit, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
+
+QUELLEN
+Durchsuch für diesen Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
+",
+    quellen_liste!(),
+    "\n\n",
+    stichpunkte_kopf!()
 );
+
+/// Prompt nur fuer das Thema der Woche (ein Arbeitsvorgang, keine Tage, keine Stunden)
+pub const TOPIC_TEMPLATE: &str = concat!(
+    "Du hilfst mir, meinen Ausbildungsnachweis (Berichtsheft) zu schreiben. Ziel: aus meinen Microsoft-365-Daten einen Arbeitsvorgang dieser Woche als Thema der Woche beschreiben, so dass ich ihn direkt in mein Berichtsheft übernehmen kann. Arbeite gründlich, auch wenn es länger dauert.
+
+ZEITRAUM
+KW {kw}/{jahr}: Montag {montag} bis Freitag {freitag}, Zeitzone Europe/Berlin. Nur diese fünf Tage. Rechne mit diesen Daten, nicht mit „letzte Woche“.
+
+ÜBER MICH
+Auszubildende/r {beruf}, {ausbildungsjahr}. Ausbildungsjahr.
+{fest}
+
+ZUGRIFF
+",
+    zugriff_anfang!(),
+    "ein paar Sätze zu einem Arbeitsvorgang der Woche (was, womit, mit welchem Ergebnis), ohne Codeblock. Aus meiner Antwort schreibst du dann das Thema nach diesen Regeln.
+
+THEMA
+",
+    thema_regel!(),
+    "
+- Nenne ich unten bei meinen Stichpunkten einen Vorgang, beschreib genau den.
+- Sonst nimm den Vorgang, zu dem du die meisten Belege findest (Termine, Mails, Chats, Dateien), am liebsten einen, der über mehrere Tage läuft.
+- Nur, was die Belege oder meine Stichpunkte hergeben. Erfinde nichts. Bist du bei einer Aussage unsicher, häng „[prüfen]“ an.
+- Nur das Thema: keine Tageszeilen, keine Stunden.
+",
+    datenschutz!(),
+    deutsch!(),
+    "
+
+AUSGABE
+Zuerst, außerhalb des Codeblocks, eine Prüfliste mit höchstens 8 Zeilen (Quellenverweise erlaubt):
+Quellen: gelesen …, nicht oder nur teilweise lesbar …
+Vorgang: welcher und warum (ein Satz, ohne Namen)
+Offene Fragen: …
+",
+    codeblock_satz!(),
+    "
+
+{format}
+
+Prüf vor der Ausgabe: keine Tageszeilen, keine Stunden, keine Zeile beginnt mit einem Wochentag, höchstens 1200 Zeichen unter „THEMA:“, keine Namen, letzte Zeile ENDE. Nach dem Codeblock nichts mehr, Fragen gehören in die Prüfliste.
+
+QUELLEN
+Durchsuch jeden Tag von Montag bis Freitag und an jedem Tag jede Quelle einzeln. Zeigt eine Suche nicht alle Treffer, such enger, statt Treffer wegzulassen.
+",
+    quellen_liste!(),
+    "\n\n",
+    stichpunkte_kopf!()
+);
+
+/// Stunden auf Viertelstunden runden
+fn quarter(h: f64) -> f64 {
+    (h / 0.25).round() * 0.25
+}
+
+/// Beispiel fuer einen einzelnen Tag: Kennzeile, die Tageszeile und (an einem Betriebstag) Eintraege
+/// unter der Sollzeit, damit Copilot nichts auffuellt
+fn format_day_block(i: &PromptInfo, d: usize) -> String {
+    let kind = i.known[d].unwrap_or(DayKind::Betrieb);
+    let mut example = format!("{} {} | {}\n", DAY_NAMES[d], de_date(day_date(i.year, i.kw, d)), kind.label());
+    let t = i.targets[d];
+    if kind == DayKind::Betrieb && t > 0.0 {
+        let (a, b) = (quarter(t * 0.4), quarter(t * 0.2));
+        if a > 0.0 && b > 0.0 && a + b < t {
+            example.push_str(&format!("- {} h | {}\n- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY, fmt_h(b), EXAMPLE_ENTRY));
+        } else if a > 0.0 && a < t {
+            example.push_str(&format!("- {} h | {}\n", fmt_h(a), EXAMPLE_ENTRY));
+        } else {
+            example.push_str(&format!("- {} h | {}\n", fmt_h(t), EXAMPLE_ENTRY));
+        }
+    }
+    format!("```text\n{} KW {}/{}\n\n{}ENDE\n```", MARKER, i.kw, i.year, example)
+}
+
+/// Beispiel nur mit dem Thema der Woche
+fn format_topic_block(i: &PromptInfo) -> String {
+    format!("```text\n{} KW {}/{}\n\nTHEMA: {}\nAusgangslage: …\n\nDurchführung: …\n\nErgebnis: …\nENDE\n```", MARKER, i.kw, i.year, EXAMPLE_TITLE)
+}
+
+/// Werte fuer den Tages-Prompt
+fn day_values(i: &PromptInfo, d: usize) -> Vec<(&'static str, String)> {
+    let mut fest = vec![];
+    if let Some(k) = i.known[d].filter(|k| *k != DayKind::Betrieb) {
+        fest.push(format!("Steht schon fest: {} {}.", DAY_NAMES[d], k.label()));
+    }
+    if i.filled[d] {
+        fest.push("Für diesen Tag habe ich schon Einträge. Schreib trotzdem alles, was du findest, ich gleiche es beim Übernehmen ab.".to_string());
+    }
+    let mut vals: Vec<(&'static str, String)> = placeholder_values(i).into_iter().filter(|(k, _)| matches!(*k, "kw" | "jahr" | "beruf" | "ausbildungsjahr")).collect();
+    vals.push(("tag", DAY_NAMES[d].to_string()));
+    vals.push(("datum", de_date(day_date(i.year, i.kw, d))));
+    vals.push(("tagsoll", format!("{} h", fmt_h(i.targets[d]))));
+    vals.push(("tagfest", fest.join("\n")));
+    vals.push(("format", format_day_block(i, d)));
+    vals
+}
+
+/// Werte fuer den Themen-Prompt: wie die Woche, aber ohne Sollzeit und ohne "schon eingetragen"
+fn topic_values(i: &PromptInfo) -> Vec<(&'static str, String)> {
+    let known: Vec<String> = (0..5)
+        .filter_map(|d| i.known[d].filter(|k| *k != DayKind::Betrieb).map(|k| format!("{} {}", DAY_NAMES[d], k.label())))
+        .collect();
+    let fest = if known.is_empty() { String::new() } else { format!("Steht schon fest: {}.", known.join(", ")) };
+    let mut vals: Vec<(&'static str, String)> =
+        placeholder_values(i).into_iter().filter(|(k, _)| matches!(*k, "kw" | "jahr" | "montag" | "freitag" | "beruf" | "ausbildungsjahr")).collect();
+    vals.push(("fest", fest));
+    vals.push(("format", format_topic_block(i)));
+    vals
+}
+
+/// Der Prompt fuer den gewaehlten Umfang. Die eigene Vorlage gilt fuer die Woche; Tag und Thema
+/// haben feste Fassungen mit denselben Regeln wie der Standard.
+pub fn scope_prompt(i: &PromptInfo, scope: Scope, vorlage: Option<&str>) -> String {
+    match scope {
+        Scope::Woche => copilot_prompt(i, vorlage),
+        Scope::Tag(d) => fill_template(DAY_TEMPLATE, &day_values(i, d.min(4))),
+        Scope::Thema => fill_template(TOPIC_TEMPLATE, &topic_values(i)),
+    }
+}
 
 /// Codeblock mit dem Beispiel: genau das Format, das `parse` erwartet
 fn format_block(i: &PromptInfo) -> String {
@@ -3067,6 +3308,169 @@ Offene Fragen:
         assert!(q.notes.iter().any(|n| n.contains("abgeschnitten")), "{:?}", q.notes);
         assert!(q.notes.iter().any(|n| n.starts_with("Einen Eintrag hat Copilot mit [prüfen]")), "{:?}", q.notes);
         assert_eq!(q.days[0].as_ref().unwrap().entries[0].0, "Teambesprechung [prüfen]");
+    }
+
+    fn pinfo(known: [Option<DayKind>; 5], filled: [bool; 5]) -> PromptInfo<'static> {
+        PromptInfo { year: 2026, kw: 49, profession: "", training_year: 1, targets: T, known, filled }
+    }
+
+    const DAY_ANSWER: &str = "Quellen: Kalender und Outlook gelesen, Teams nicht lesbar
+Belege: Termin 9:00, zwei gesendete Mails am Nachmittag
+Offene Fragen: keine
+
+```text
+COCKPIT-WOCHE KW 49/2026
+
+Dienstag 01.12.2026 | Betrieb
+- 2 h | Drucker im Lager inventarisiert
+- 1,5 h | Benutzerkonten für neue Mitarbeitende angelegt
+ENDE
+```";
+
+    const TOPIC_ANSWER: &str = "Quellen: Kalender, Outlook und Teams gelesen
+Vorgang: Rollout, weil er über drei Tage lief und gut belegt ist
+Offene Fragen: keine
+
+```text
+COCKPIT-WOCHE KW 49/2026
+
+THEMA: Notebook-Rollout für die Buchhaltung
+Ausgangslage: Fünf alte Geräte mussten ersetzt werden.
+
+Durchführung: Image vorbereitet, Geräte bereitgestellt und übergeben.
+
+Ergebnis: Alle Arbeitsplätze laufen mit den neuen Notebooks.
+ENDE
+```";
+
+    #[test]
+    fn tages_prompt_holt_nur_diesen_tag() {
+        let pr = scope_prompt(&pinfo([None; 5], [false; 5]), Scope::Tag(1), None);
+        assert!(pr.contains("Nur Dienstag, 01.12.2026 (KW 49/2026), Zeitzone Europe/Berlin."), "{}", pr);
+        assert!(pr.contains("Sollzeit an diesem Tag: 7,75 h."), "{}", pr);
+        // Beispiel: nur dieser Tag, zwei Eintraege unter Soll, kein Thema
+        assert!(pr.contains("COCKPIT-WOCHE KW 49/2026\n\nDienstag 01.12.2026 | Betrieb\n- 3 h | Tätigkeit\n- 1,5 h | Tätigkeit\nENDE\n```"), "{}", pr);
+        assert!(!pr.contains("THEMA:"), "{}", pr);
+        for other in ["Montag", "Mittwoch", "Donnerstag", "Freitag"] {
+            assert!(!pr.contains(other), "{} im Tages-Prompt: {}", other, pr);
+        }
+        // gleiche Regeln wie die Woche, gleicher Schluss (daran erkennt der Import den Prompt im Chat)
+        assert!(pr.contains("Keine Namen von Personen") && pr.contains("auf Deutsch") && pr.contains("1. Kalender:"));
+        assert!(pr.ends_with("MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)\n- "), "{:?}", &pr[pr.len() - 80..]);
+        assert!(!pr.contains('{'), "Platzhalter nicht ersetzt: {}", pr);
+        assert!(!asks_back(&pr));
+        assert!(pr.chars().count() < 6000, "{} Zeichen", pr.chars().count());
+        // nur den Prompt eingefuegt: Hinweis
+        assert!(parse(&pr).unwrap_err().contains("Beispiel aus dem Prompt"));
+        // Antwort allein und ganzer Chat: nur Dienstag, kein Thema
+        for text in [DAY_ANSWER.to_string(), format!("{}\n\n{}", pr, DAY_ANSWER)] {
+            let p = parse(&text).unwrap();
+            assert_eq!(p.week, Some((2026, 49)));
+            assert_eq!(p.day_count(), 1, "{:?}", p.days);
+            assert_eq!(p.days[1].as_ref().unwrap().entries.len(), 2);
+            assert!(p.topic_title.is_none() && p.topic_text.is_none());
+            assert!(!p.notes.iter().any(|n| n.contains("abgeschnitten")), "{:?}", p.notes);
+        }
+        // ganzer Chat ohne Codebloecke
+        let bare = |t: &str| t.replace("```text\n", "").replace("```\n", "").replace("```", "");
+        let p = parse(&format!("{}\n\n{}", bare(&pr), bare(DAY_ANSWER))).unwrap();
+        assert_eq!((p.day_count(), p.days[1].as_ref().map(|d| d.entries.len())), (1, Some(2)));
+
+        // Uebernehmen aendert nur Dienstag, Thema und andere Tage bleiben
+        let p = parse(DAY_ANSWER).unwrap();
+        let mut w = Week::empty(2026, 49, &T);
+        w.days[0].entries.push(Entry { id: "a".into(), text: "Montag bleibt".into(), hours: 7.75 });
+        w.days[1].entries.push(Entry { id: "b".into(), text: "Drucker im Lager inventarisiert".into(), hours: 2.0 });
+        w.topic_title = "Thema bleibt".into();
+        let e = apply(&w, &p, Mode::Ergaenzen, ids());
+        assert_eq!(e.days[0], w.days[0]);
+        assert_eq!(e.days[1].entries.len(), 2, "gleicher Text nicht doppelt");
+        assert_eq!(e.topic_title, "Thema bleibt");
+        let r = apply(&w, &p, Mode::Ersetzen, ids());
+        assert_eq!(r.days[0], w.days[0]);
+        assert_eq!(r.days[1].entries.len(), 2);
+        assert_eq!(r.topic_title, "Thema bleibt");
+        assert_eq!(replaced_days(&w, &p), vec![1]);
+        assert!(!topic_replaced(&w, &p));
+    }
+
+    #[test]
+    fn tages_prompt_kennt_feste_und_eingetragene_tage() {
+        let known = [None, Some(DayKind::Schule), None, None, None];
+        let ps = scope_prompt(&pinfo(known, [false; 5]), Scope::Tag(1), None);
+        assert!(ps.contains("Steht schon fest: Dienstag Schule."), "{}", ps);
+        assert!(ps.contains("Dienstag 01.12.2026 | Schule\nENDE"), "{}", ps);
+        let pf = scope_prompt(&pinfo([None; 5], [false, false, true, false, false]), Scope::Tag(2), None);
+        assert!(pf.contains("Für diesen Tag habe ich schon Einträge."), "{}", pf);
+        assert!(!pf.contains("Schon eingetragen"), "{}", pf);
+        // ohne feste Angaben faellt die Zeile ganz weg
+        let pn = scope_prompt(&pinfo([None; 5], [false; 5]), Scope::Tag(4), None);
+        assert!(pn.contains("Sollzeit an diesem Tag: 6 h.\n\nZUGRIFF"), "{}", pn);
+        assert!(pn.contains("Freitag 04.12.2026 | Betrieb\n- 2,5 h | Tätigkeit\n- 1,25 h | Tätigkeit\nENDE"), "{}", pn);
+        // jeder Tag: richtiges Datum, Prompt allein ist das Beispiel, Antwort fuer genau diesen Tag
+        for d in 0..5 {
+            let pr = scope_prompt(&pinfo([None; 5], [false; 5]), Scope::Tag(d), None);
+            let date = de_date(day_date(2026, 49, d));
+            assert!(pr.contains(&format!("Nur {}, {} (KW 49/2026)", DAY_NAMES[d], date)), "{}", pr);
+            assert!(parse(&pr).unwrap_err().contains("Beispiel aus dem Prompt"), "Tag {}", d);
+            let answer = format!("```text\nCOCKPIT-WOCHE KW 49/2026\n\n{} {} | Betrieb\n- 1 h | Firewall-Regel dokumentiert\nENDE\n```", DAY_NAMES[d], date);
+            let p = parse(&format!("{}\n\n{}", pr, answer)).unwrap();
+            assert_eq!(p.day_count(), 1);
+            assert_eq!(p.days[d].as_ref().unwrap().entries, vec![("Firewall-Regel dokumentiert".to_string(), 1.0)]);
+        }
+        // Sollzeit 0: nur die Tageszeile, kein Absturz; ausserhalb 0..5 gilt Freitag
+        let mut z = pinfo([None; 5], [false; 5]);
+        z.targets = [0.0; 5];
+        assert!(scope_prompt(&z, Scope::Tag(0), None).contains("Montag 30.11.2026 | Betrieb\nENDE"));
+        assert_eq!(scope_prompt(&z, Scope::Tag(9), None), scope_prompt(&z, Scope::Tag(4), None));
+    }
+
+    #[test]
+    fn themen_prompt_holt_nur_das_thema() {
+        let known = [None, Some(DayKind::Schule), None, None, None];
+        let pr = scope_prompt(&pinfo(known, [true, false, false, false, false]), Scope::Thema, None);
+        assert!(pr.contains("KW 49/2026: Montag 30.11.2026 bis Freitag 04.12.2026"), "{}", pr);
+        assert!(pr.contains("Steht schon fest: Dienstag Schule."), "{}", pr);
+        assert!(!pr.contains("Schon eingetragen") && !pr.contains("Sollzeit"), "{}", pr);
+        assert!(pr.contains("COCKPIT-WOCHE KW 49/2026\n\nTHEMA: Titel des Arbeitsvorgangs\nAusgangslage: …\n\nDurchführung: …\n\nErgebnis: …\nENDE\n```"), "{}", pr);
+        assert!(pr.contains("Keine Zeile beginnt mit einem Wochentag") && pr.contains("Keine Namen von Personen"));
+        assert!(pr.ends_with("MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)\n- "));
+        assert!(!pr.contains('{'), "Platzhalter nicht ersetzt: {}", pr);
+        assert!(!asks_back(&pr));
+        assert!(pr.chars().count() < 6000, "{} Zeichen", pr.chars().count());
+        assert!(parse(&pr).unwrap_err().contains("Beispiel aus dem Prompt"));
+        for text in [TOPIC_ANSWER.to_string(), format!("{}\n\n{}", pr, TOPIC_ANSWER)] {
+            let p = parse(&text).unwrap();
+            assert_eq!(p.week, Some((2026, 49)));
+            assert_eq!(p.day_count(), 0, "{:?}", p.days);
+            assert_eq!(p.topic_title.as_deref(), Some("Notebook-Rollout für die Buchhaltung"));
+            assert!(p.topic_text.as_deref().unwrap_or("").starts_with("Ausgangslage: Fünf alte Geräte"), "{:?}", p.topic_text);
+        }
+        // Uebernehmen: Tage bleiben; vorhandenes Thema nur mit Ersetzen (fragt vorher)
+        let p = parse(TOPIC_ANSWER).unwrap();
+        let mut w = Week::empty(2026, 49, &T);
+        w.days[0].entries.push(Entry { id: "a".into(), text: "Montag bleibt".into(), hours: 7.75 });
+        let e = apply(&w, &p, Mode::Ergaenzen, ids());
+        assert_eq!(e.days, w.days);
+        assert_eq!(e.topic_title, "Notebook-Rollout für die Buchhaltung");
+        w.topic_title = "Eigenes Thema".into();
+        w.topic_text = "Eigener Text".into();
+        assert!(changes_nothing(&w, &apply(&w, &p, Mode::Ergaenzen, ids())));
+        assert!(topic_replaced(&w, &p));
+        let r = apply(&w, &p, Mode::Ersetzen, ids());
+        assert_eq!((r.days.clone(), r.topic_title.as_str()), (w.days.clone(), "Notebook-Rollout für die Buchhaltung"));
+        assert!(replaced_days(&w, &p).is_empty());
+    }
+
+    #[test]
+    fn umfang_woche_bleibt_wie_bisher() {
+        let i = pinfo([None, Some(DayKind::Schule), None, None, None], [false, false, true, false, false]);
+        assert_eq!(scope_prompt(&i, Scope::Woche, None), copilot_prompt(&i, None));
+        let own = "Meine Woche KW {kw}\n\nMEINE STICHPUNKTE\n- ";
+        assert_eq!(scope_prompt(&i, Scope::Woche, Some(own)), copilot_prompt(&i, Some(own)));
+        // eigene Vorlage gilt nur fuer die Woche
+        assert_eq!(scope_prompt(&i, Scope::Tag(0), Some(own)), scope_prompt(&i, Scope::Tag(0), None));
+        assert_eq!(scope_prompt(&i, Scope::Thema, Some(own)), scope_prompt(&i, Scope::Thema, None));
     }
 
     /// Minimales ZIP wie von Word: [(Name, Daten, komprimieren)]
