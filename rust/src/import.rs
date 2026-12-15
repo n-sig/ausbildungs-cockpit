@@ -81,6 +81,8 @@ pub enum Mode {
     Ergaenzen,
     /// Tage aus dem Import ersetzen, andere Tage bleiben
     Ersetzen,
+    /// Nur das Thema der Woche austauschen, die Tage wie beim Ergaenzen
+    Thema,
 }
 
 const WEEKDAYS: [(&str, &str); 7] = [
@@ -119,9 +121,13 @@ fn relevant_all(text: &str) -> Relevant {
     let mut t = split_seams(&text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " "));
     // ganzer Chat kopiert: den Prompt samt Beispiel weglassen, wenn danach eine Antwort kommt
     if let Some(i) = t.rfind(PROMPT_TAIL) {
-        // ... oder Copilots Rueckfrage (Plan B): dann zaehlt sie, nicht das Beispiel im Prompt
-        if answer_after(&t[i..]) {
-            t = t[i..].to_string();
+        let tail = &t[i..];
+        match answer_start(tail) {
+            // Antwort ab ihrem Anfang (Pruefliste, Codeblock, Rueckfrage, Kennzeile), auch ohne Kennzeile
+            Some(a) if answer_after(&tail[a..]) => t = tail[a..].to_string(),
+            // ... oder Copilots Rueckfrage (Plan B): dann zaehlt sie, nicht das Beispiel im Prompt
+            _ if tail.to_ascii_uppercase().contains(MARKER) || asks_back(tail) => t = tail.to_string(),
+            _ => {}
         }
     }
     // eigene Vorlage ohne {format}: Das Beispiel steht vor der Zeile "MEINE STICHPUNKTE" oder am Ende, und
@@ -212,20 +218,41 @@ fn relevant_all(text: &str) -> Relevant {
     Relevant { body, copies, used }
 }
 
-/// Steht hinter dem Prompt-Schluss eine Antwort? Kennzeile, Rueckfrage, eine Tageszeile im Format
-/// ("Dienstag 15.12.2026 | Betrieb", auch ohne Kennzeile) oder ein Thema-Kopf. Eigene Stichpunkte
-/// ("Montag: Server gepatcht") zaehlen nicht.
+/// Anfang der Antwort hinter dem Prompt-Schluss: die Pruefliste ("Quellen: …", verlangt der Prompt), ein
+/// Codeblock, die Rueckfrage oder die Kennzeile. Davor stehen nur die eigenen Stichpunkte, die auch
+/// "Thema: …" oder "Montag | …" heissen koennen.
+fn answer_start(t: &str) -> Option<usize> {
+    let mut pos = 0;
+    for l in t.split_inclusive('\n') {
+        let c = clean(strip_bullet(l).unwrap_or(l));
+        let w = c.split(|ch: char| !ch.is_alphanumeric()).next().unwrap_or("");
+        if l.trim_start().starts_with("```") || c.to_lowercase().starts_with("quellen") || w == "RÜCKFRAGE" || w == "RUECKFRAGE" || marker_start(l) {
+            return Some(pos);
+        }
+        pos += l.len();
+    }
+    None
+}
+
+/// Ist das (ab dem Anfang der Antwort) eine Antwort? Kennzeile, Rueckfrage, eine Tageszeile im Format
+/// ("Dienstag 15.12.2026 | Betrieb", auch ohne Kennzeile) oder ein Thema-Kopf.
 fn answer_after(t: &str) -> bool {
     t.to_ascii_uppercase().contains(MARKER) || asks_back(t) || t.lines().any(|l| (weekday_head(l).is_some() && l.contains('|')) || is_topic_head(l))
 }
 
 /// Nur der Prompt eingefuegt (samt eigener Stichpunkte), keine Antwort: Vor dem Schluss steht das
-/// Formatbeispiel, danach weder Antwort noch Tageszeile. Erkennt auch das Beispiel eines Tages-Prompts
-/// ohne Eintraege (Schultag, Sollzeit 0), das sonst wie eine Antwort aussieht.
+/// Formatbeispiel, danach kein Anfang einer Antwort, keine Kennzeile, keine Rueckfrage und keine
+/// Tageszeile. Erkennt auch das Beispiel eines Tages-Prompts ohne Eintraege (Schultag, Sollzeit 0),
+/// das sonst wie eine Antwort aussieht.
 fn prompt_only(text: &str) -> bool {
     let t = text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " ");
     let Some(i) = t.rfind(PROMPT_TAIL) else { return false };
-    t[..i].contains(FORMAT_HINT) && !answer_after(&t[i..]) && !t[i..].lines().any(|l| weekday_head(l).is_some())
+    let tail = &t[i..];
+    t[..i].contains(FORMAT_HINT)
+        && !answer_start(tail).is_some_and(|a| answer_after(&tail[a..]))
+        && !tail.to_ascii_uppercase().contains(MARKER)
+        && !asks_back(tail)
+        && !tail.lines().any(|l| weekday_head(l).is_some())
 }
 
 /// Satz im Prompt direkt vor dem Formatbeispiel
@@ -2096,14 +2123,29 @@ fn parse_body(body: &str) -> Result<Parsed, String> {
     // Plan B: Copilot sieht keine Daten und bittet um Stichpunkte ("RÜCKFRAGE" laut Prompt, sonst an der
     // Bitte erkannt). Seine Tagesliste und Beispielzeile ("Mo: 3 h Notebooks …") sind keine Woche.
     // Eine echte Woche hat Stunden an mehr als einem Tag. Vor "keine Woche", damit die Meldung passt.
-    let lb = body.to_lowercase();
+    // die Pruefliste ("Offene Fragen: Sobald du mir Stichpunkte … gibst") ist keine Bitte statt einer Antwort
+    let mut in_check = false;
+    let lb = lines
+        .iter()
+        .filter(|l| {
+            let c = clean(strip_bullet(l).unwrap_or(l)).to_lowercase();
+            if ["quellen", "belege", "offene fragen", "vorgang:"].iter().any(|k| c.starts_with(k)) {
+                in_check = true;
+                return false;
+            }
+            if l.trim().is_empty() || weekday_head(l).is_some() || marker_start(l) || l.trim_start().starts_with("```") {
+                in_check = false;
+            }
+            !in_check
+        })
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n")
+        .to_lowercase();
     let asks = asks_back(&body)
         || (lb.contains("stichpunkt") && ["schick mir", "schreib mir", "gib mir", "nenn mir", "teil mir", "sobald ich", "sobald du"].iter().any(|k| lb.contains(k)));
     let days_with_hours = p.days.iter().flatten().filter(|d| d.entries.iter().any(|e| e.1 > 0.0)).count();
-    // Antwort auf den Prompt fuer einen Tag: ein Tag mit Stunden unter einer Tageszeile mit Datum und
-    // Tagesart ("Dienstag 15.12.2026 | Betrieb"). Copilots Beispielzeile in der Bitte sieht anders aus.
-    let formal_day = lines.iter().any(|l| weekday_head(l).is_some() && l.contains('|') && l.matches('.').count() >= 2);
-    if !has_marker && asks && (days_with_hours == 0 || (days_with_hours == 1 && !formal_day)) {
+    if !has_marker && asks && days_with_hours <= 1 {
         return Err("Copilot hat noch nichts fürs Cockpit geschrieben, sondern bittet um Stichpunkte oder ein paar Sätze. Antworte ihm im selben Chat mit dem, worum er bittet, und füge dann seine neue Antwort hier ein.".into());
     }
     // "THEMA:" ohne Text und keine Tage: Antwort auf den Prompt fuers Thema, Copilot fand keinen Vorgang
@@ -2244,7 +2286,7 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
                 day.kind = d.kind.unwrap_or(if day.kind.is_absence() { DayKind::Betrieb } else { day.kind });
                 day.entries = d.entries.iter().map(|(t, h)| Entry { id: new_id(), text: t.clone(), hours: *h }).collect();
             }
-            Mode::Ergaenzen => {
+            Mode::Ergaenzen | Mode::Thema => {
                 let untouched = day.entries.is_empty() && day.kind == DayKind::Betrieb;
                 if let Some(k) = d.kind {
                     if untouched {
@@ -2259,20 +2301,30 @@ pub fn apply(week: &Week, p: &Parsed, mode: Mode, mut new_id: impl FnMut() -> St
             }
         }
     }
-    // Thema der Woche: Ergaenzen fuellt nur Leeres, und nur, wenn das Vorhandene dazu passt (sonst stuende
-    // ein fremder Text unter dem eigenen Titel). Ersetzen ueberschreibt (die Vorschau fragt vorher).
-    let keep_topic = mode == Mode::Ergaenzen && topic_replaced(week, p);
-    if let Some(t) = &p.topic_title {
-        if mode == Mode::Ersetzen || (!keep_topic && w.topic_title.trim().is_empty()) {
-            w.topic_title = t.clone();
-        }
-    }
-    // Anlagen bleiben in beiden Faellen: ersetzt bzw. gefuellt wird nur der Fliesstext
-    if let Some(t) = &p.topic_text {
+    // Thema der Woche als Einheit aus Titel und Fliesstext; Anlagen bleiben immer.
+    // Ersetzen und "Thema ersetzen" tauschen es ganz aus (die Vorschau fragt vorher). Ergaenzen fuellt nur,
+    // wenn die Woche noch kein Thema hat oder der Titel gleich ist, und dann nur leere Teile: sonst stuende
+    // ein fremder Text unter dem eigenen Titel.
+    if p.topic_title.is_some() || p.topic_text.is_some() {
         let (body, atts) = crate::attach::split(&w.topic_text);
-        if mode == Mode::Ersetzen || (!keep_topic && body.trim().is_empty()) {
+        let text = |atts: Vec<crate::attach::Att>, t: &str| {
             let (nb, na) = imported_atts(t);
-            w.topic_text = crate::attach::join(&nb, &crate::attach::union(atts, na));
+            crate::attach::join(&nb, &crate::attach::union(atts, na))
+        };
+        match mode {
+            Mode::Ersetzen | Mode::Thema => {
+                w.topic_title = p.topic_title.clone().unwrap_or_default();
+                w.topic_text = text(atts, p.topic_text.as_deref().unwrap_or(""));
+            }
+            Mode::Ergaenzen if topic_fits(week, p) => {
+                if let Some(t) = p.topic_title.as_ref().filter(|_| w.topic_title.trim().is_empty()) {
+                    w.topic_title = t.clone();
+                }
+                if let Some(t) = p.topic_text.as_deref().filter(|_| body.trim().is_empty()) {
+                    w.topic_text = text(atts, t);
+                }
+            }
+            Mode::Ergaenzen => {}
         }
     }
     w.status = Status::Entwurf;
@@ -2305,13 +2357,24 @@ pub fn already_in(week: &Week, day: usize, text: &str) -> bool {
     week.days[day].entries.iter().any(|e| norm(&e.text) == norm(text))
 }
 
-/// Wuerde "Ersetzen" ein vorhandenes, anderes Thema der Woche ueberschreiben? (Nur der
-/// Fliesstext zaehlt, Anlagen bleiben.)
+/// Wuerde "Ersetzen" vom vorhandenen Thema der Woche etwas wegnehmen oder aendern? Das Thema wird als
+/// Ganzes getauscht, also zaehlt jeder gefuellte Teil, der danach anders waere. (Nur der Fliesstext
+/// zaehlt, Anlagen bleiben.)
 pub fn topic_replaced(week: &Week, p: &Parsed) -> bool {
-    let differs = |cur: &str, new: &Option<String>| new.as_ref().map(|n| !cur.trim().is_empty() && norm(cur) != norm(n)).unwrap_or(false);
+    if p.topic_title.is_none() && p.topic_text.is_none() {
+        return false;
+    }
+    let lost = |cur: &str, new: Option<&str>| !cur.trim().is_empty() && norm(cur) != norm(new.unwrap_or(""));
     let body = crate::attach::body(&week.topic_text);
     let new_body = p.topic_text.as_deref().map(crate::attach::body);
-    differs(&week.topic_title, &p.topic_title) || differs(&body, &new_body)
+    lost(&week.topic_title, p.topic_title.as_deref()) || lost(&body, new_body.as_deref())
+}
+
+/// Darf "Ergänzen" das Thema aus dem Import einsetzen? Nur, wenn die Woche noch keins hat oder der Titel
+/// gleich ist (dann fuellt es nur die leeren Teile).
+pub fn topic_fits(week: &Week, p: &Parsed) -> bool {
+    let empty = week.topic_title.trim().is_empty() && crate::attach::body(&week.topic_text).trim().is_empty();
+    empty || (!week.topic_title.trim().is_empty() && p.topic_title.as_deref().is_some_and(|t| norm(t) == norm(&week.topic_title)))
 }
 
 /// Bringt der Import beim Ergaenzen nichts Neues? (Status und Zeitstempel zaehlen nicht)
@@ -3579,6 +3642,64 @@ ENDE
         assert!(pr.contains("erste Zeile im Codeblock „COCKPIT-WOCHE KW 51/2026“"));
         assert!(pr.contains("ob ich ergänze oder den Tag ersetze"));
         assert!(scope_prompt(&info([None; 5]), Scope::Thema, None).contains("„COCKPIT-WOCHE KW 51/2026“"));
+    }
+
+    #[test]
+    fn nachpruefung_stichpunkte_rueckfragen_und_thema_ersetzen() {
+        let info = PromptInfo { year: 2026, kw: 51, profession: "", training_year: 1, targets: [7.75, 7.75, 7.75, 7.75, 6.0], known: [None; 5], filled: [false; 5] };
+        let (p_di, p_th, p_wo) = (scope_prompt(&info, Scope::Tag(1), None), scope_prompt(&info, Scope::Thema, None), scope_prompt(&info, Scope::Woche, None));
+        let cut = |p: &str| p.trim_end_matches("- ").to_string();
+        // eigene Stichpunkte, die wie eine Antwort aussehen, zaehlen nicht: nur der Prompt
+        for (pr, notes) in [(&p_th, "Thema: Notebook-Rollout\nAusgangslage: alte Geräte"), (&p_di, "Dienstag 15.12. | Drucker inventarisiert, 2 h"), (&p_di, "Thema der Woche: Notebook-Rollout"), (&p_wo, "Thema: Backup-Konzept")] {
+            assert!(parse(&format!("{}{}", cut(pr), notes)).unwrap_err().contains("Beispiel aus dem Prompt"), "{}", notes);
+        }
+        // ganzer Chat: Stichpunkte "Thema: …", Antwort ohne Kennzeile ab der Pruefliste zaehlt
+        let chat = format!("{}Thema: Backup-Konzept\n\nQuellen: Kalender\nVorgang: Rollout\n\n```text\nTHEMA: Notebook-Rollout\nAusgangslage: Alte Geräte.\nENDE\n```", cut(&p_th));
+        assert_eq!(parse(&chat).unwrap().topic_title.as_deref(), Some("Notebook-Rollout"));
+        let teams = format!("{}Montag | Patchday 3 h\n\nQuellen: Kalender\nBelege: Termin 9 Uhr\nOffene Fragen: keine\n\nDienstag 15.12.2026 | Betrieb\n- 2 h | Drucker im Lager inventarisiert\nENDE", cut(&p_di));
+        let q = parse(&teams).unwrap();
+        assert!(q.days[0].is_none(), "eigener Stichpunkt ist kein Montag: {:?}", q.days[0]);
+        assert_eq!(q.days[1].as_ref().unwrap().entries.len(), 1);
+        // Rueckfrage mit Beispielzeile im Cockpit-Format bleibt eine Rueckfrage
+        for t in [
+            "Ich habe keinen Zugriff. Schick mir Stichpunkte, dann schreibe ich ihn so:\nDienstag 15.12.2026 | Betrieb\n- 2 h | Drucker im Lager inventarisiert\nENDE",
+            "RÜCKFRAGE\nIch kann deinen Kalender nicht lesen. Schick mir bitte Stichpunkte, etwa so:\nDienstag 15.12.2026 | Betrieb\n- 2 h | Drucker im Lager inventarisiert",
+        ] {
+            assert!(parse(t).unwrap_err().contains("bittet um Stichpunkte"), "{}", t);
+        }
+        // die Bitte in der Pruefliste macht eine Antwort nicht zur Rueckfrage, auch ohne Datum
+        let a = "Quellen: Kalender\nOffene Fragen: Schick mir Stichpunkte zum Nachmittag, dann ergänze ich ihn.\n\nDi | Betrieb\n- 2 h | Drucker im Lager inventarisiert\n- 1,5 h | Benutzerkonten angelegt\nENDE";
+        assert_eq!(parse(a).unwrap().day_count(), 1);
+        // "Thema ersetzen" tauscht nur das Thema, Tage wie beim Ergaenzen (auch keine Tagesart)
+        let mut w = Week::empty(2026, 51, &T);
+        w.days[0].entries.push(Entry { id: "a".into(), text: "Patchday vorbereitet".into(), hours: 3.0 });
+        w.days[0].entries.push(Entry { id: "b".into(), text: "WSUS-Bericht von Hand".into(), hours: 1.5 });
+        w.days[2].entries.push(Entry { id: "c".into(), text: "Switch konfiguriert".into(), hours: 3.0 });
+        w.topic_title = "Backup-Konzept".into();
+        w.topic_text = "Eigener Text\n\n- Anlage: [Plan](../../03_Betrieb_Notizen/plan.pdf)".into();
+        let p = parse("COCKPIT-WOCHE KW 51/2026\nMontag 14.12.2026 | Betrieb\n- 3 h | Patchday vorbereitet\nMittwoch 16.12.2026 | Schule\nTHEMA: Notebook-Rollout\nAusgangslage: Alte Geräte.\nENDE").unwrap();
+        assert!(changes_nothing(&w, &apply(&w, &p, Mode::Ergaenzen, ids())) && topic_replaced(&w, &p));
+        let t = apply(&w, &p, Mode::Thema, ids());
+        assert_eq!(t.days, w.days, "Thema ersetzen lässt alle Tage, wie sie sind");
+        assert_eq!(t.topic_title, "Notebook-Rollout");
+        assert!(t.topic_text.starts_with("Ausgangslage: Alte Geräte.") && t.topic_text.contains("plan.pdf"), "{}", t.topic_text);
+        // Thema als Einheit: nur Titel oder nur Text aus dem Import
+        let only_title = parse("COCKPIT-WOCHE KW 51/2026\nTHEMA: Notebook-Rollout\nENDE").unwrap();
+        let mut v = Week::empty(2026, 51, &T);
+        v.topic_text = "Ausgangslage: eigener Text.".into();
+        assert_eq!(apply(&v, &only_title, Mode::Ergaenzen, ids()).topic_title, "", "kein fremder Titel über eigenem Text");
+        assert!(topic_replaced(&v, &only_title), "Ersetzen nähme den eigenen Text weg");
+        let r = apply(&v, &only_title, Mode::Ersetzen, ids());
+        assert_eq!((r.topic_title.as_str(), r.topic_text.as_str()), ("Notebook-Rollout", ""), "Ersetzen tauscht das Thema ganz");
+        let mut u = Week::empty(2026, 51, &T);
+        u.topic_title = "Backup-Konzept".into();
+        let only_text = Parsed { topic_text: Some("Ausgangslage: Fremd.".into()), ..Parsed::default() };
+        assert_eq!(apply(&u, &only_text, Mode::Ergaenzen, ids()).topic_text, "", "kein fremder Text unter eigenem Titel");
+        assert!(topic_replaced(&u, &only_text));
+        // gleicher Titel, Text fehlt noch: Ergaenzen fuellt, Ersetzen nimmt nichts weg
+        let same = parse("COCKPIT-WOCHE KW 51/2026\nTHEMA: backup-konzept\nAusgangslage: Alt.\nENDE").unwrap();
+        assert_eq!(apply(&u, &same, Mode::Ergaenzen, ids()).topic_text, "Ausgangslage: Alt.");
+        assert!(!topic_replaced(&u, &same));
     }
 
     /// Minimales ZIP wie von Word: [(Name, Daten, komprimieren)]

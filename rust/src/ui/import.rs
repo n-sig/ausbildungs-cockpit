@@ -335,7 +335,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
             return;
         }
         let now: usize = after.days.iter().map(|d| d.entries.len()).sum();
-        let n = if mode == Mode::Ergaenzen { now.saturating_sub(before) } else { p.entry_count() };
+        let n = if mode == Mode::Ersetzen { p.entry_count() } else { now.saturating_sub(before) };
         let topic_changed = after.topic_title != w.topic_title || crate::attach::body(&after.topic_text) != crate::attach::body(&w.topic_text);
         let k = key.get_untracked();
         ctx.edit_week(&k, move |wk| *wk = after);
@@ -345,7 +345,9 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         close();
         let done = match mode {
             _ if w.is_blank() => "übernommen",
-            Mode::Ersetzen => "ersetzt",
+            // vorher kein Thema: nichts ersetzt, sondern uebernommen
+            Mode::Ersetzen | Mode::Thema if n == 0 && !has_topic(&w) => "übernommen",
+            Mode::Ersetzen | Mode::Thema => "ersetzt",
             Mode::Ergaenzen => "ergänzt",
         };
         let what = if n == 1 { "1 Eintrag".to_string() } else { format!("{} Einträge", n) };
@@ -376,7 +378,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     let replace_btn = NodeRef::<html::Button>::new();
     let ask_replace = move || {
         let (Some(Ok((p, _))), Some(w)) = (parsed.get_untracked(), week.get_untracked()) else { return };
-        if import::replaced_days(&w, &p).is_empty() && !import::topic_replaced(&w, &p) {
+        if !keeps_topic.get_untracked() && import::replaced_days(&w, &p).is_empty() && !import::topic_replaced(&w, &p) {
             apply(Mode::Ersetzen);
             return;
         }
@@ -798,24 +800,27 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                 })}
                 {move || (!editing.get()).then(|| {
                     let state = foot_state.get();
-                    let info = foot_info(state, parsed, week, confirm_replace.get());
+                    let info = foot_info(state, parsed, week, confirm_replace.get(), keeps_topic.get());
                     view! {
                         <p class="imp-sum">{info}</p>
                         <div class="imp-actions">
                             {match (state, confirm_replace.get()) {
                                 (_, true) => view! {
                                     <button class="btn ghost" type="button" node_ref=back_btn on:click=move |_| cancel_replace()>"Zurück"</button>
-                                    <button class="btn danger-solid" type="button" on:click=move |_| apply(Mode::Ersetzen)>"Ersetzen"</button>
+                                    <button class="btn danger-solid" type="button"
+                                        on:click=move |_| apply(if keeps_topic.get_untracked() { Mode::Thema } else { Mode::Ersetzen })>
+                                        {move || if keeps_topic.get() { "Thema ersetzen" } else { "Ersetzen" }}
+                                    </button>
                                 }.into_any(),
                                 (Foot::Merge, false) if keeps_topic.get() => view! {
                                     <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
                                     <button class="btn primary" type="button" node_ref=replace_btn on:click=move |_| ask_replace()
-                                        title="Dein Thema der Woche gegen das aus der Antwort tauschen, fragt vorher (Strg+Enter)">"Thema ersetzen …"</button>
+                                        title="Nur das Thema der Woche gegen das aus der Antwort tauschen, die Tage bleiben; fragt vorher (Strg+Enter)">"Thema ersetzen …"</button>
                                 }.into_any(),
                                 (Foot::Merge, false) => view! {
                                     <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
                                     <button class="btn" type="button" node_ref=replace_btn on:click=move |_| ask_replace()
-                                        title="Tage und Thema aus dem Import austauschen, fragt vorher">"Ersetzen …"</button>
+                                        title="Tage und Thema aus dem Import austauschen">"Ersetzen …"</button>
                                     <button class="btn primary" type="button" on:click=move |_| apply(Mode::Ergaenzen)
                                         title="Vorhandenes behalten, neue Einträge dazunehmen, ein leeres Thema füllen (Strg+Enter)">"Ergänzen"</button>
                                 }.into_any(),
@@ -842,7 +847,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
 }
 
 /// Text links im Fuss: was der Klick bewirkt
-fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), String>>>, week: Memo<Option<Week>>, replace: bool) -> String {
+fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), String>>>, week: Memo<Option<Week>>, replace: bool, keeps_topic: bool) -> String {
     let days = |v: &[usize]| {
         let names: Vec<&str> = v.iter().map(|i| DAY_NAMES[*i]).collect();
         match names.split_last() {
@@ -860,6 +865,10 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
         Foot::Loading => "Woche wird geladen …".into(),
         Foot::Take | Foot::Merge => {
             let (Some(Ok((p, _))), Some(w)) = (parsed.get(), week.get()) else { return String::new() };
+            if replace && keeps_topic {
+                let keeps = if !crate::attach::atts(&w.topic_text).is_empty() { " Die Tage und die Anlagen bleiben." } else { " Die Tage bleiben." };
+                return format!("Ersetzt dein Thema der Woche.{} Danach kannst du es rückgängig machen.", keeps);
+            }
             if replace {
                 let hit = import::replaced_days(&w, &p);
                 let mut what = vec![];
@@ -893,8 +902,8 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
             let added = count(&after).saturating_sub(count(&w));
             let skipped = p.entry_count().saturating_sub(added);
             if import::changes_nothing(&w, &after) {
-                if import::topic_replaced(&w, &p) {
-                    return "Dein Thema der Woche bleibt beim Ergänzen, sonst bringt die Antwort nichts Neues. Das neue Thema übernimmst du mit „Thema ersetzen …“.".into();
+                if keeps_topic {
+                    return "Die Antwort bringt ein anderes Thema der Woche, sonst nichts Neues. „Thema ersetzen …“ tauscht nur das Thema aus, die Tage bleiben.".into();
                 }
                 return "Nichts Neues: Alles steht schon in der Woche.".into();
             }
@@ -947,6 +956,9 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
     let own_topic = week.as_ref().map(has_topic).unwrap_or(false);
     // so saehe die Woche nach "Ergänzen" aus: an Tagen mit Eintraegen zaehlt die Summe danach
     let merged = week.as_ref().filter(|w| !other && !w.is_blank()).map(|w| import::apply(w, &p, Mode::Ergaenzen, String::new));
+    // wie keeps_topic im Dialog: anderes Thema, sonst nichts Neues
+    let keeps_topic = merged.as_ref().zip(week.as_ref()).is_some_and(|(m, w)| import::topic_replaced(w, &p) && import::changes_nothing(w, m));
+    let new_topic = p.topic_title.is_some() || p.topic_text.is_some();
     let days = (0..5)
         .map(|i| {
             let date = de_short(day_date(target.0, target.1, i));
@@ -957,14 +969,29 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                 Some(d) => {
                     let empty = d.entries.is_empty();
                     let had = cur.map(|w| !w.days[i].entries.is_empty()).unwrap_or(false);
-                    let sum = match (had, &merged, cur_target) {
-                        // Copilot schreibt den Tag oft umformuliert noch einmal: "Ergänzen" laesst nur gleich lautende weg
-                        (true, Some(m), Some(t)) if !empty && m.days[i].total() > t + 0.01 => Some(format!(
-                            "Mit „Ergänzen“ hätte der Tag {} h statt {} h. Prüf auf doppelte Einträge oder nimm „Ersetzen …“.",
-                            fmt_h(m.days[i].total()),
-                            fmt_h(t)
-                        )),
-                        (true, Some(_), _) => None,
+                    let sum = match (had, &merged, cur, cur_target) {
+                        // Tag mit Eintraegen: Copilot schreibt ihn oft umformuliert noch einmal, "Ergänzen" laesst nur
+                        // gleich lautende weg. Massgeblich ist die Summe danach.
+                        (true, Some(m), Some(w), Some(t)) if !empty => {
+                            let before: f64 = w.days[i].entries.iter().map(|e| e.hours).sum();
+                            let after = m.days[i].total();
+                            let answer: f64 = d.entries.iter().map(|e| e.1).sum();
+                            if after > t + 0.01 && after > before + 0.01 {
+                                Some(format!(
+                                    "Mit „Ergänzen“ hätte der Tag {} h statt {} h. Prüf auf doppelte Einträge{}.",
+                                    fmt_h(after),
+                                    fmt_h(t),
+                                    if answer <= t + 0.01 { " oder nimm „Ersetzen …“" } else { "" }
+                                ))
+                            } else if answer > t + 0.01 {
+                                import::day_sum_note(d, t)
+                            } else if after + 0.01 < t {
+                                Some(format!("Mit „Ergänzen“ danach nur {} h von {} h", fmt_h(after), fmt_h(t)))
+                            } else {
+                                None
+                            }
+                        }
+                        (true, Some(_), _, _) => None,
                         _ => cur_target.and_then(|t| import::day_sum_note(d, t)),
                     };
                     let hint = match d.kind {
@@ -1066,21 +1093,28 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
             })}
             <div class="imp-days">{days}</div>
             {topic}
-            {(has_content && !other).then(|| view! {
-                <p class="small muted">{format!(
-                    "{} „Ergänzen“ behält alles und fügt nur Neues hinzu{}. „Ersetzen“ tauscht {} aus und fragt vorher.",
-                    if existing > 0 {
-                        format!("In KW {} {} schon {} {}.", k, if existing == 1 { "steht" } else { "stehen" }, existing, if existing == 1 { "Eintrag" } else { "Einträge" })
-                    } else {
-                        format!("In KW {} steht schon etwas.", k)
-                    },
-                    if own_topic { ", dein Thema der Woche bleibt" } else { "" },
-                    match (p.day_count(), p.topic_title.is_some() || p.topic_text.is_some()) {
-                        (0, _) => "dein Thema der Woche",
-                        (_, true) => "die Tage und das Thema aus dem Import",
-                        _ => "die Tage aus dem Import",
-                    }
-                )}</p>
+            {(has_content && !other).then(|| {
+                let head = if existing > 0 {
+                    format!("In KW {} {} schon {} {}.", k, if existing == 1 { "steht" } else { "stehen" }, existing, if existing == 1 { "Eintrag" } else { "Einträge" })
+                } else {
+                    format!("In KW {} steht schon etwas.", k)
+                };
+                let rest = if keeps_topic {
+                    "„Thema ersetzen …“ tauscht nur dein Thema der Woche gegen das aus der Antwort aus, die Tage bleiben. Es fragt vorher.".to_string()
+                } else if p.day_count() == 0 && !own_topic {
+                    "„Ergänzen“ trägt das Thema der Woche ein, die Tage bleiben, wie sie sind.".to_string()
+                } else {
+                    format!(
+                        "„Ergänzen“ behält alles und fügt nur Neues hinzu{}. „Ersetzen“ tauscht {} aus und fragt vorher, wenn dabei etwas wegfällt.",
+                        if own_topic && new_topic { ", dein Thema der Woche bleibt" } else { "" },
+                        match (p.day_count(), new_topic) {
+                            (0, _) => "dein Thema der Woche",
+                            (_, true) => "die Tage und das Thema aus dem Import",
+                            _ => "die Tage aus dem Import",
+                        }
+                    )
+                };
+                view! { <p class="small muted">{format!("{} {}", head, rest)}</p> }
             })}
             <p class="imp-sign small">"Übernommen wird als Entwurf. Lies jeden Eintrag noch einmal und pass ihn an: Mit deiner Unterschrift bestätigst du, dass alles stimmt."</p>
         </section>
