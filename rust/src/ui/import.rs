@@ -171,6 +171,15 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         let (Some(Ok((p, _))), Some(w)) = (parsed.get(), week.get()) else { return false };
         !import::same_days(&import::apply(&w, &p, Mode::Thema, String::new), &import::apply(&w, &p, Mode::Ersetzen, String::new))
     });
+    // Die Antwort bringt nur Tagesarten fuer Tage, an denen schon etwas steht: "Ergänzen" taete nichts, also
+    // zeigt der Fuss nur "Ersetzen …" (fragt vorher, wenn dabei Eintraege wegfallen)
+    let only_kinds = Memo::new(move |_| {
+        if foot_state.get() != Foot::Merge || keeps_topic.get() {
+            return false;
+        }
+        let (Some(Ok((p, _))), Some(w)) = (parsed.get(), week.get()) else { return false };
+        only_kinds_for_filled(&w, &p)
+    });
     // Ersetzen fragt im Fuss nach, nicht im grauen Browserfenster (Some: welches Ersetzen)
     let confirm_replace = RwSignal::new(None::<Mode>);
     Effect::new(move |_| {
@@ -338,7 +347,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         }
         if mode == Mode::Ergaenzen && import::changes_nothing(&w, &after) && !kinds_txt(&w, &import::apply(&w, &p, Mode::Ersetzen, String::new)).is_empty() {
             // nur eine Tagesart an einem Tag mit Eintraegen: "Ergänzen" laesst den Tag, wie er ist
-            ctx.toast("info", "„Ergänzen“ lässt Tage mit Einträgen, wie sie sind, auch ihre Tagesart. Zum Eintragen nimm „Ersetzen …“.");
+            ctx.toast("info", "„Ergänzen“ lässt Tage, an denen schon etwas steht (Einträge oder eine Tagesart), wie sie sind. Zum Eintragen nimm „Ersetzen …“.");
             return;
         }
         if import::changes_nothing(&w, &after) {
@@ -353,6 +362,14 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         let topic_changed = after.topic_title != w.topic_title || crate::attach::body(&after.topic_text) != crate::attach::body(&w.topic_text);
         // nur Tagesarten (Schultag, Urlaub aus dem Prompt fuer einen Tag): keine "0 Einträge"
         let kinds = kinds_txt(&w, &after);
+        let kind_items = kinds_list(&w, &after);
+        // Eintraege, die eine Abwesenheit geloescht hat, ohne dass sich die Tagesart aendert (Urlaub bleibt Urlaub)
+        let gone: Vec<usize> = if mode == Mode::Ersetzen {
+            import::replaced_days(&w, &p).into_iter().filter(|&i| p.days[i].as_ref().is_some_and(|d| d.entries.is_empty()) && after.days[i].kind == w.days[i].kind).collect()
+        } else {
+            vec![]
+        };
+        let gone_txt = if gone.is_empty() { String::new() } else { format!(" Die Einträge am {} sind entfernt.", day_list(&gone)) };
         let k = key.get_untracked();
         ctx.edit_week(&k, move |wk| *wk = after);
         // Stand direkt nach dem Import: „Rückgängig“ greift nur, solange die Woche so geblieben ist
@@ -372,24 +389,19 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         if n > 0 {
             parts.push(if n == 1 { "1 Eintrag".to_string() } else { format!("{} Einträge", n) });
         }
-        if !kinds.is_empty() {
-            parts.push(kinds.clone());
-        }
+        parts.extend(kind_items);
         if topic_changed {
             parts.push("das Thema der Woche".to_string());
         }
-        let list = match parts.split_last() {
-            Some((last, rest)) if !rest.is_empty() => format!("{} und {}", rest.join(", "), last),
-            _ => parts.join(""),
-        };
+        let list = join_list(&parts);
         let msg = match (n, topic_changed) {
             // nur das Thema (Prompt fuers Thema der Woche)
             (0, true) if kinds.is_empty() && !removed => format!("KW {}: Thema der Woche {}. Lies es noch einmal, bevor du die Woche als fertig markierst.", w.kw, done),
-            (0, false) if !kinds.is_empty() && done == "ersetzt" => format!("KW {} ersetzt ({}).", w.kw, kinds),
-            (0, false) if !kinds.is_empty() => format!("KW {}: {} eingetragen.", w.kw, kinds),
-            _ if list.is_empty() => format!("KW {} {}.", w.kw, done),
-            (_, true) => format!("KW {} {} ({}). Lies alles noch einmal, bevor du die Woche als fertig markierst.", w.kw, done, list),
-            _ => format!("KW {} {} ({}). Lies jeden Eintrag noch einmal, bevor du die Woche als fertig markierst.", w.kw, done, list),
+            (0, false) if !kinds.is_empty() && done == "ersetzt" => format!("KW {} ersetzt ({}).{}", w.kw, kinds, gone_txt),
+            (0, false) if !kinds.is_empty() => format!("KW {}: {} eingetragen.{}", w.kw, kinds, gone_txt),
+            _ if list.is_empty() => format!("KW {} {}.{}", w.kw, done, gone_txt),
+            (_, true) => format!("KW {} {} ({}).{} Lies alles noch einmal, bevor du die Woche als fertig markierst.", w.kw, done, list, gone_txt),
+            _ => format!("KW {} {} ({}).{} Lies jeden Eintrag noch einmal, bevor du die Woche als fertig markierst.", w.kw, done, list, gone_txt),
         };
         let Some(applied) = applied else {
             ctx.toast("success", msg);
@@ -439,6 +451,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     let primary = move || match foot_state.get_untracked() {
         Foot::Take => apply(Mode::Ersetzen),
         Foot::Merge if confirm_replace.get_untracked().is_none() && keeps_topic.get_untracked() => ask_replace(Mode::Thema),
+        // nur Tagesarten: "Ersetzen …" fragt vorher, wenn dabei Eintraege wegfallen
+        Foot::Merge if confirm_replace.get_untracked().is_none() && only_kinds.get_untracked() => ask_replace(Mode::Ersetzen),
         Foot::Merge if confirm_replace.get_untracked().is_none() => apply(Mode::Ergaenzen),
         Foot::Other(t) => go_to(t),
         _ => {}
@@ -857,6 +871,11 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                                     <button class="btn primary" type="button" node_ref=replace_btn on:click=move |_| ask_replace(Mode::Thema)
                                         title="Nur das Thema der Woche gegen das aus der Antwort tauschen, die Tage bleiben; fragt vorher (Strg+Enter)">"Thema ersetzen …"</button>
                                 }.into_any(),
+                                (Foot::Merge, None) if only_kinds.get() => view! {
+                                    <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
+                                    <button class="btn primary" type="button" node_ref=replace_btn on:click=move |_| ask_replace(Mode::Ersetzen)
+                                        title="Die Tagesarten aus der Antwort eintragen; fragt vorher, wenn dabei Einträge wegfallen (Strg+Enter)">"Ersetzen …"</button>
+                                }.into_any(),
                                 (Foot::Merge, None) => view! {
                                     <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
                                     <button class="btn" type="button" node_ref=replace_btn on:click=move |_| ask_replace(Mode::Ersetzen)
@@ -888,13 +907,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
 
 /// Text links im Fuss: was der Klick bewirkt
 fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), String>>>, week: Memo<Option<Week>>, replace: Option<Mode>, keeps_topic: bool, keeps_full: bool) -> String {
-    let days = |v: &[usize]| {
-        let names: Vec<&str> = v.iter().map(|i| DAY_NAMES[*i]).collect();
-        match names.split_last() {
-            Some((last, rest)) if !rest.is_empty() => format!("{} und {}", rest.join(", "), last),
-            _ => names.join(""),
-        }
-    };
+    let days = |v: &[usize]| day_list(v);
     let entries = |n: usize| if n == 1 { "1 Eintrag".to_string() } else { format!("{} Einträge", n) };
     match state {
         Foot::Empty => match parsed.with(|p| p.as_ref().map(|r| r.is_err())) {
@@ -923,11 +936,11 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
                 let keeps = if topic && !crate::attach::atts(&w.topic_text).is_empty() { " Die Anlagen bleiben." } else { "" };
                 let kinds = kinds_txt(&w, &import::apply(&w, &p, Mode::Ersetzen, String::new));
                 let done = match (what.is_empty(), kinds.is_empty()) {
-                    (false, true) => format!("Ersetzt {}", what.join(" und ")),
-                    (false, false) => format!("Ersetzt {} und trägt {} ein", what.join(" und "), kinds),
-                    (true, _) => format!("Trägt {} ein", kinds),
+                    (false, true) => format!("Ersetzt {}.", join_list(&what)),
+                    (false, false) => format!("Ersetzt {}. Trägt {} ein.", join_list(&what), kinds),
+                    (true, _) => format!("Trägt {} ein.", kinds),
                 };
-                return format!("{}.{} Danach kannst du es rückgängig machen.", done, keeps);
+                return format!("{}{} Danach kannst du es rückgängig machen.", done, keeps);
             }
             let mode = if state == Foot::Take { Mode::Ersetzen } else { Mode::Ergaenzen };
             let after = import::apply(&w, &p, mode, String::new);
@@ -956,26 +969,26 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
                 // was "Ersetzen …" an den Tagen anders machte: Tagesarten, wegfallende Eintraege, Stunden
                 let full = import::apply(&w, &p, Mode::Ersetzen, String::new);
                 let full_kinds = kinds_txt(&w, &full);
+                let full_list = kinds_list(&w, &full);
                 let lost: Vec<usize> = (0..5).filter(|&i| w.days[i].entries.iter().any(|e| !import::already_in(&full, i, &e.text))).collect();
                 let lost_txt = if lost.is_empty() { String::new() } else { format!(" (dabei fallen Einträge am {} weg)", days(&lost)) };
                 if keeps_full {
                     let other_hours = (0..5).any(|i| {
                         p.days[i].as_ref().is_some_and(|d| d.entries.iter().any(|(t, h)| import::hours_in(&w, i, t).is_some_and(|x| (x - h).abs() > 0.001)))
                     });
-                    let mut s = String::from("Die Antwort bringt ein anderes Thema der Woche");
-                    if !full_kinds.is_empty() {
-                        s.push_str(&format!(" und {}", full_kinds));
-                    }
+                    let mut brings = vec!["ein anderes Thema der Woche".to_string()];
+                    brings.extend(full_list);
+                    let mut s = format!("Die Antwort bringt {}.", join_list(&brings));
                     if p.entry_count() > 0 {
-                        s.push_str(if other_hours { ", ihre Einträge stehen schon in der Woche, teils mit anderen Stunden" } else { ", ihre Einträge stehen schon in der Woche" });
+                        s.push_str(if other_hours { " Ihre Einträge stehen schon in der Woche, teils mit anderen Stunden." } else { " Ihre Einträge stehen schon in der Woche." });
                     }
-                    return format!("{}. „Thema ersetzen …“ tauscht nur das Thema aus, „Ersetzen …“ auch die Tage aus der Antwort{}.", s, lost_txt);
+                    return format!("{} „Thema ersetzen …“ tauscht nur das Thema aus, „Ersetzen …“ auch die Tage aus der Antwort{}.", s, lost_txt);
                 }
                 if keeps_topic {
                     return "Die Antwort bringt ein anderes Thema der Woche, sonst nichts Neues. „Thema ersetzen …“ tauscht nur das Thema aus, die Tage bleiben.".into();
                 }
                 if !full_kinds.is_empty() {
-                    return format!("„Ergänzen“ lässt Tage mit Einträgen, wie sie sind. Die Antwort trägt {} ein: Das geht mit „Ersetzen …“{}.", full_kinds, lost_txt);
+                    return format!("Die Antwort trägt {} ein. Weil dort schon etwas steht, geht das nur mit „Ersetzen …“{}.", full_kinds, lost_txt);
                 }
                 return "Nichts Neues: Alles steht schon in der Woche.".into();
             }
@@ -1069,9 +1082,11 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                         (true, Some(_), _, _) => None,
                         _ => cur_target.and_then(|t| import::day_sum_note(d, t)),
                     };
-                    // "Ergänzen" und "Thema ersetzen" lassen einen Tag mit Eintraegen, wie er ist: auch die Tagesart bleibt.
+                    // "Ergänzen" und "Thema ersetzen" lassen einen Tag, an dem schon etwas steht (Eintraege oder eine
+                    // Tagesart), wie er ist: auch die Tagesart bleibt.
                     // "Ersetzen …" traegt sie ein.
-                    let kept = cur.filter(|_| keeps_topic || (had && merged.is_some())).map(|w| w.days[i].kind).filter(|k| d.kind.is_some_and(|n| n != *k));
+                    let filled = cur.is_some_and(|w| !(w.days[i].entries.is_empty() && w.days[i].kind == DayKind::Betrieb));
+                    let kept = cur.filter(|_| keeps_topic || (filled && merged.is_some())).map(|w| w.days[i].kind).filter(|k| d.kind.is_some_and(|n| n != *k));
                     let full_kind = full.as_ref().map(|f| f.days[i].kind).filter(|k| kept.is_some_and(|c| c != *k));
                     let kept_txt = kept.map(|k| match full_kind {
                         Some(n) => format!("Tagesart bleibt {} (mit „Ersetzen …“: {})", k.label(), n.label()),
@@ -1119,9 +1134,10 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
             let kind = p.days[i]
                 .as_ref()
                 .and_then(|d| d.kind.filter(|k| !(d.entries.is_empty() && *k == DayKind::Betrieb)))
-                // nur, wenn sie so uebernommen wird: Tage mit Eintraegen behalten ihre Tagesart ("Thema ersetzen", "Ergänzen")
+                // nur, wenn sie so uebernommen wird: Tage, an denen schon etwas steht, behalten ihre Tagesart
+                // ("Thema ersetzen", "Ergänzen")
                 .filter(|k| {
-                    let keeps_day = keeps_topic || (merged.is_some() && week.as_ref().is_some_and(|w| !w.days[i].entries.is_empty()));
+                    let keeps_day = keeps_topic || (merged.is_some() && week.as_ref().is_some_and(|w| !(w.days[i].entries.is_empty() && w.days[i].kind == DayKind::Betrieb)));
                     !keeps_day || week.as_ref().is_some_and(|w| w.days[i].kind == *k)
                 })
                 .map(|k| k.label());
@@ -1201,6 +1217,8 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                     "„Thema ersetzen …“ tauscht nur dein Thema der Woche gegen das aus der Antwort aus, die Tage bleiben. „Ersetzen …“ übernimmt auch die Tage aus der Antwort. Beide fragen vorher.".to_string()
                 } else if keeps_topic {
                     "„Thema ersetzen …“ tauscht nur dein Thema der Woche gegen das aus der Antwort aus, die Tage bleiben. Es fragt vorher.".to_string()
+                } else if week.as_ref().is_some_and(|w| only_kinds_for_filled(w, &p)) {
+                    "Die Tagesarten aus der Antwort trägt nur „Ersetzen …“ ein, weil an diesen Tagen schon etwas steht. Es fragt vorher, wenn dabei Einträge wegfallen.".to_string()
                 } else if p.day_count() == 0 && !own_topic {
                     "„Ergänzen“ trägt das Thema der Woche ein, die Tage bleiben, wie sie sind.".to_string()
                 } else {
@@ -1223,11 +1241,34 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
 
 /// Geaenderte Tagesarten als Text ("Dienstag als Schule, Mittwoch als Urlaub"), leer wenn keine
 fn kinds_txt(before: &Week, after: &Week) -> String {
-    let v: Vec<String> = (0..5).filter(|&i| after.days[i].kind != before.days[i].kind).map(|i| format!("{} als {}", DAY_NAMES[i], after.days[i].kind.label())).collect();
+    join_list(&kinds_list(before, after))
+}
+
+/// Geaenderte Tagesarten einzeln ("Mittwoch als Schule", "Freitag als Urlaub")
+fn kinds_list(before: &Week, after: &Week) -> Vec<String> {
+    (0..5).filter(|&i| after.days[i].kind != before.days[i].kind).map(|i| format!("{} als {}", DAY_NAMES[i], after.days[i].kind.label())).collect()
+}
+
+/// "a, b und c"; enthaelt ein Teil selbst "und" ("die Einträge am Montag und Dienstag"), dann "sowie" vor dem letzten
+fn join_list(v: &[String]) -> String {
     match v.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} und {}", rest.join(", "), last),
+        Some((last, rest)) if !rest.is_empty() => {
+            let and = if v.iter().any(|x| x.contains(" und ")) { "sowie" } else { "und" };
+            format!("{} {} {}", rest.join(", "), and, last)
+        }
         _ => v.join(""),
     }
+}
+
+/// Tage als Liste ("Montag, Mittwoch und Freitag")
+fn day_list(v: &[usize]) -> String {
+    join_list(&v.iter().map(|i| DAY_NAMES[*i].to_string()).collect::<Vec<_>>())
+}
+
+/// Bringt die Antwort nur Tagesarten fuer Tage, an denen schon etwas steht? "Ergänzen" aendert dann nichts, nur
+/// "Ersetzen …" traegt sie ein
+fn only_kinds_for_filled(w: &Week, p: &Parsed) -> bool {
+    !import::topic_replaced(w, p) && import::changes_nothing(w, &import::apply(w, p, Mode::Ergaenzen, String::new)) && !kinds_list(w, &import::apply(w, p, Mode::Ersetzen, String::new)).is_empty()
 }
 
 /// Hat die Woche schon ein Thema? (Anlagen allein zaehlen nicht)
@@ -1284,4 +1325,39 @@ fn topic_title(week: Option<Week>) -> String {
         t.push_str(" · du hast schon ein Thema, austauschen kannst du es mit „Thema ersetzen …“");
     }
     t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const T: [f64; 5] = [7.75, 7.75, 7.75, 7.75, 6.0];
+
+    #[test]
+    fn listen_ohne_doppeltes_und() {
+        let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(join_list(&v(&["1 Eintrag"])), "1 Eintrag");
+        assert_eq!(join_list(&v(&["1 Eintrag", "Mittwoch als Schule", "Freitag als Urlaub", "das Thema der Woche"])), "1 Eintrag, Mittwoch als Schule, Freitag als Urlaub und das Thema der Woche");
+        assert_eq!(join_list(&v(&["die Einträge am Montag und Dienstag", "dein Thema der Woche"])), "die Einträge am Montag und Dienstag sowie dein Thema der Woche");
+        assert_eq!(day_list(&[0, 2, 4]), "Montag, Mittwoch und Freitag");
+    }
+
+    #[test]
+    fn nur_tagesarten_fuer_ausgefuellte_tage() {
+        let p = import::parse("Quellen: Kalender gelesen\nBelege: x\nOffene Fragen: keine\n\nDonnerstag 17.12.2026 | Urlaub\nENDE").unwrap();
+        // Do hat Eintraege: "Ergänzen" aendert nichts, nur "Ersetzen …" traegt Urlaub ein
+        let mut w = Week::empty(2026, 51, &T);
+        w.days[0].entries.push(crate::week::Entry { id: "a".into(), text: "Patchday".into(), hours: 1.0 });
+        w.days[3].entries.push(crate::week::Entry { id: "b".into(), text: "Doku".into(), hours: 3.0 });
+        assert!(only_kinds_for_filled(&w, &p));
+        // Do leer, aber schon Schule: steht auch schon etwas
+        let mut s = Week::empty(2026, 51, &T);
+        s.days[0].entries.push(crate::week::Entry { id: "a".into(), text: "Patchday".into(), hours: 1.0 });
+        s.days[3].kind = DayKind::Schule;
+        assert!(only_kinds_for_filled(&s, &p));
+        // Do leer und Betrieb: "Ergänzen" traegt Urlaub selbst ein
+        let mut e = Week::empty(2026, 51, &T);
+        e.days[0].entries.push(crate::week::Entry { id: "a".into(), text: "Patchday".into(), hours: 1.0 });
+        assert!(!only_kinds_for_filled(&e, &p));
+    }
 }
