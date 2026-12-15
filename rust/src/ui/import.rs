@@ -162,12 +162,21 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         let (Some(Ok((p, _))), Some(w)) = (parsed.get(), week.get()) else { return false };
         import::topic_replaced(&w, &p) && import::changes_nothing(&w, &import::apply(&w, &p, Mode::Ergaenzen, String::new))
     });
-    // Ersetzen fragt im Fuss nach, nicht im grauen Browserfenster
-    let confirm_replace = RwSignal::new(false);
+    // ... und das volle Ersetzen braechte an den Tagen etwas anderes (Stunden, Tagesart, weniger Eintraege):
+    // dann bietet der Fuss "Ersetzen …" zusaetzlich an
+    let keeps_full = Memo::new(move |_| {
+        if !keeps_topic.get() {
+            return false;
+        }
+        let (Some(Ok((p, _))), Some(w)) = (parsed.get(), week.get()) else { return false };
+        !import::same_days(&import::apply(&w, &p, Mode::Thema, String::new), &import::apply(&w, &p, Mode::Ersetzen, String::new))
+    });
+    // Ersetzen fragt im Fuss nach, nicht im grauen Browserfenster (Some: welches Ersetzen)
+    let confirm_replace = RwSignal::new(None::<Mode>);
     Effect::new(move |_| {
         parsed.track();
         key.track();
-        confirm_replace.set(false);
+        confirm_replace.set(None);
     });
 
     // Prompt kopieren: Rueckmeldung im Fenster, auch wenn der Browser das Kopieren ablehnt
@@ -337,6 +346,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         let now: usize = after.days.iter().map(|d| d.entries.len()).sum();
         let n = if mode == Mode::Ersetzen { p.entry_count() } else { now.saturating_sub(before) };
         let topic_changed = after.topic_title != w.topic_title || crate::attach::body(&after.topic_text) != crate::attach::body(&w.topic_text);
+        // nur Tagesarten (Schultag, Urlaub aus dem Prompt fuer einen Tag): keine "0 Einträge"
+        let kinds = kinds_txt(&w, &after);
         let k = key.get_untracked();
         ctx.edit_week(&k, move |wk| *wk = after);
         // Stand direkt nach dem Import: „Rückgängig“ greift nur, solange die Woche so geblieben ist
@@ -345,8 +356,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         close();
         let done = match mode {
             _ if w.is_blank() => "übernommen",
-            // vorher kein Thema: nichts ersetzt, sondern uebernommen
-            Mode::Ersetzen | Mode::Thema if n == 0 && !has_topic(&w) => "übernommen",
+            // nichts fiel weg (kein Thema, keine Eintraege an den Tagen): nicht ersetzt, sondern uebernommen
+            Mode::Ersetzen | Mode::Thema if (mode == Mode::Thema || import::replaced_days(&w, &p).is_empty()) && !import::topic_replaced(&w, &p) => "übernommen",
             Mode::Ersetzen | Mode::Thema => "ersetzt",
             Mode::Ergaenzen => "ergänzt",
         };
@@ -354,6 +365,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         let msg = match (n, topic_changed) {
             // nur das Thema (Prompt fuers Thema der Woche)
             (0, true) => format!("KW {}: Thema der Woche {}. Lies es noch einmal, bevor du die Woche als fertig markierst.", w.kw, done),
+            (0, false) if !kinds.is_empty() && done == "ersetzt" => format!("KW {} ersetzt ({}).", w.kw, kinds),
+            (0, false) if !kinds.is_empty() => format!("KW {}: {} eingetragen.", w.kw, kinds),
             (_, true) => format!("KW {} {} ({} und das Thema der Woche). Lies alles noch einmal, bevor du die Woche als fertig markierst.", w.kw, done, what),
             _ => format!("KW {} {} ({}). Lies jeden Eintrag noch einmal, bevor du die Woche als fertig markierst.", w.kw, done, what),
         };
@@ -376,13 +389,13 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     // "Ersetzen …": ersetzt es etwas, erst nachfragen
     let back_btn = NodeRef::<html::Button>::new();
     let replace_btn = NodeRef::<html::Button>::new();
-    let ask_replace = move || {
+    let ask_replace = move |mode: Mode| {
         let (Some(Ok((p, _))), Some(w)) = (parsed.get_untracked(), week.get_untracked()) else { return };
-        if !keeps_topic.get_untracked() && import::replaced_days(&w, &p).is_empty() && !import::topic_replaced(&w, &p) {
+        if mode == Mode::Ersetzen && import::replaced_days(&w, &p).is_empty() && !import::topic_replaced(&w, &p) {
             apply(Mode::Ersetzen);
             return;
         }
-        confirm_replace.set(true);
+        confirm_replace.set(Some(mode));
         request_animation_frame(move || {
             if let Some(b) = back_btn.try_get_untracked().flatten() {
                 let _ = b.focus();
@@ -390,7 +403,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
         });
     };
     let cancel_replace = move || {
-        confirm_replace.set(false);
+        confirm_replace.set(None);
         request_animation_frame(move || {
             if let Some(b) = replace_btn.try_get_untracked().flatten() {
                 let _ = b.focus();
@@ -401,8 +414,8 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
     // Hauptaktion (Strg+Enter): nie das Ersetzen
     let primary = move || match foot_state.get_untracked() {
         Foot::Take => apply(Mode::Ersetzen),
-        Foot::Merge if !confirm_replace.get_untracked() && keeps_topic.get_untracked() => ask_replace(),
-        Foot::Merge if !confirm_replace.get_untracked() => apply(Mode::Ergaenzen),
+        Foot::Merge if confirm_replace.get_untracked().is_none() && keeps_topic.get_untracked() => ask_replace(Mode::Thema),
+        Foot::Merge if confirm_replace.get_untracked().is_none() => apply(Mode::Ergaenzen),
         Foot::Other(t) => go_to(t),
         _ => {}
     };
@@ -751,7 +764,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                     </section>
                 </Show>
             </div>
-            <footer class="dlg-foot imp-foot" class:warn=move || if editing.get() { ask.get().is_some() } else { confirm_replace.get() }>
+            <footer class="dlg-foot imp-foot" class:warn=move || if editing.get() { ask.get().is_some() } else { confirm_replace.get().is_some() }>
                 {move || editing.get().then(|| view! {
                     {move || match ask.get() {
                         Some(Ask::Discard(then_close)) => view! {
@@ -800,26 +813,29 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
                 })}
                 {move || (!editing.get()).then(|| {
                     let state = foot_state.get();
-                    let info = foot_info(state, parsed, week, confirm_replace.get(), keeps_topic.get());
+                    let info = foot_info(state, parsed, week, confirm_replace.get(), keeps_topic.get(), keeps_full.get());
                     view! {
                         <p class="imp-sum">{info}</p>
                         <div class="imp-actions">
                             {match (state, confirm_replace.get()) {
-                                (_, true) => view! {
+                                (_, Some(mode)) => view! {
                                     <button class="btn ghost" type="button" node_ref=back_btn on:click=move |_| cancel_replace()>"Zurück"</button>
-                                    <button class="btn danger-solid" type="button"
-                                        on:click=move |_| apply(if keeps_topic.get_untracked() { Mode::Thema } else { Mode::Ersetzen })>
-                                        {move || if keeps_topic.get() { "Thema ersetzen" } else { "Ersetzen" }}
+                                    <button class="btn danger-solid" type="button" on:click=move |_| apply(mode)>
+                                        {if mode == Mode::Thema { "Thema ersetzen" } else { "Ersetzen" }}
                                     </button>
                                 }.into_any(),
-                                (Foot::Merge, false) if keeps_topic.get() => view! {
+                                (Foot::Merge, None) if keeps_topic.get() => view! {
                                     <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
-                                    <button class="btn primary" type="button" node_ref=replace_btn on:click=move |_| ask_replace()
+                                    {keeps_full.get().then(|| view! {
+                                        <button class="btn" type="button" on:click=move |_| ask_replace(Mode::Ersetzen)
+                                            title="Die Tage und das Thema aus dem Import austauschen; fragt vorher">"Ersetzen …"</button>
+                                    })}
+                                    <button class="btn primary" type="button" node_ref=replace_btn on:click=move |_| ask_replace(Mode::Thema)
                                         title="Nur das Thema der Woche gegen das aus der Antwort tauschen, die Tage bleiben; fragt vorher (Strg+Enter)">"Thema ersetzen …"</button>
                                 }.into_any(),
-                                (Foot::Merge, false) => view! {
+                                (Foot::Merge, None) => view! {
                                     <button class="btn ghost" type="button" on:click=move |_| close()>"Abbrechen"</button>
-                                    <button class="btn" type="button" node_ref=replace_btn on:click=move |_| ask_replace()
+                                    <button class="btn" type="button" node_ref=replace_btn on:click=move |_| ask_replace(Mode::Ersetzen)
                                         title="Tage und Thema aus dem Import austauschen">"Ersetzen …"</button>
                                     <button class="btn primary" type="button" on:click=move |_| apply(Mode::Ergaenzen)
                                         title="Vorhandenes behalten, neue Einträge dazunehmen, ein leeres Thema füllen (Strg+Enter)">"Ergänzen"</button>
@@ -847,7 +863,7 @@ pub fn ImportDialog(open: RwSignal<bool>, text: RwSignal<String>) -> impl IntoVi
 }
 
 /// Text links im Fuss: was der Klick bewirkt
-fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), String>>>, week: Memo<Option<Week>>, replace: bool, keeps_topic: bool) -> String {
+fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), String>>>, week: Memo<Option<Week>>, replace: Option<Mode>, keeps_topic: bool, keeps_full: bool) -> String {
     let days = |v: &[usize]| {
         let names: Vec<&str> = v.iter().map(|i| DAY_NAMES[*i]).collect();
         match names.split_last() {
@@ -865,11 +881,11 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
         Foot::Loading => "Woche wird geladen …".into(),
         Foot::Take | Foot::Merge => {
             let (Some(Ok((p, _))), Some(w)) = (parsed.get(), week.get()) else { return String::new() };
-            if replace && keeps_topic {
+            if replace == Some(Mode::Thema) {
                 let keeps = if !crate::attach::atts(&w.topic_text).is_empty() { " Die Tage und die Anlagen bleiben." } else { " Die Tage bleiben." };
                 return format!("Ersetzt dein Thema der Woche.{} Danach kannst du es rückgängig machen.", keeps);
             }
-            if replace {
+            if replace.is_some() {
                 let hit = import::replaced_days(&w, &p);
                 let mut what = vec![];
                 if !hit.is_empty() {
@@ -890,24 +906,32 @@ fn foot_info(state: Foot, parsed: Memo<Option<Result<(Parsed, (i32, u32)), Strin
             let (body, body_after) = (crate::attach::body(&w.topic_text), crate::attach::body(&after.topic_text));
             let topic = (w.topic_title.trim().is_empty() && after.topic_title != w.topic_title) || (body.trim().is_empty() && body_after != body);
             let hours = format!("danach {} von {} h", fmt_h(after.total()), fmt_h(after.target()));
-            // nur das Thema: keine "0 Einträge"
+            // nur das Thema oder nur Tagesarten: keine "0 Einträge"
+            let kinds = kinds_txt(&w, &after);
             let what = |n: usize| match (n, topic) {
                 (0, true) => "das Thema der Woche".to_string(),
                 (n, true) => format!("{} und das Thema", entries(n)),
                 (n, false) => entries(n),
             };
+            let only_kinds = |n: usize| n == 0 && !topic && !kinds.is_empty();
             if state == Foot::Take {
+                if only_kinds(count(&after)) {
+                    return format!("Trägt {} ein · {}", kinds, hours);
+                }
                 return format!("Übernimmt {} · {}", what(count(&after)), hours);
             }
             let added = count(&after).saturating_sub(count(&w));
             let skipped = p.entry_count().saturating_sub(added);
             if import::changes_nothing(&w, &after) {
+                if keeps_full {
+                    return "Die Antwort bringt ein anderes Thema der Woche, ihre Einträge stehen schon in der Woche (teils anders). „Thema ersetzen …“ tauscht nur das Thema aus, „Ersetzen …“ auch die Tage aus der Antwort.".into();
+                }
                 if keeps_topic {
                     return "Die Antwort bringt ein anderes Thema der Woche, sonst nichts Neues. „Thema ersetzen …“ tauscht nur das Thema aus, die Tage bleiben.".into();
                 }
                 return "Nichts Neues: Alles steht schon in der Woche.".into();
             }
-            let mut parts = vec![format!("Ergänzt {}", what(added))];
+            let mut parts = vec![if only_kinds(added) { format!("Trägt {} ein", kinds) } else { format!("Ergänzt {}", what(added)) }];
             if skipped > 0 {
                 parts.push(format!("{} schon eingetragen", skipped));
             }
@@ -985,7 +1009,7 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                                 ))
                             } else if answer > t + 0.01 {
                                 import::day_sum_note(d, t)
-                            } else if after + 0.01 < t {
+                            } else if after > before + 0.01 && after + 0.01 < t {
                                 Some(format!("Mit „Ergänzen“ danach nur {} h von {} h", fmt_h(after), fmt_h(t)))
                             } else {
                                 None
@@ -994,13 +1018,17 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                         (true, Some(_), _, _) => None,
                         _ => cur_target.and_then(|t| import::day_sum_note(d, t)),
                     };
+                    // "Thema ersetzen" laesst die Tage, wie sie sind: auch die Tagesart bleibt
+                    let kept = cur.filter(|_| keeps_topic).map(|w| w.days[i].kind).filter(|k| d.kind.is_some_and(|n| n != *k));
                     let hint = match d.kind {
+                        _ if kept.is_some() => "",
                         _ if !empty => "",
                         Some(DayKind::Schule) => "Themen trägst du selbst ein",
                         Some(k) if k.is_absence() => "",
                         _ => "Nichts gefunden, der Tag bleibt, wie er ist",
                     };
                     view! {
+                        {kept.map(|k| view! { <p class="imp-keep">{format!("Tagesart bleibt {}", k.label())}</p> })}
                         {(!hint.is_empty()).then(|| view! { <p class="imp-keep">{hint}</p> })}
                         {(!empty).then(|| view! {
                             <ul class="imp-entries">
@@ -1026,7 +1054,12 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
                 }
             };
             // ein blosses "Betrieb" ohne Eintraege aendert nichts
-            let kind = p.days[i].as_ref().and_then(|d| d.kind.filter(|k| !(d.entries.is_empty() && *k == DayKind::Betrieb))).map(|k| k.label());
+            let kind = p.days[i]
+                .as_ref()
+                .and_then(|d| d.kind.filter(|k| !(d.entries.is_empty() && *k == DayKind::Betrieb)))
+                // im Zustand "Thema ersetzen" nur, wenn der Tag sie schon hat
+                .filter(|k| !keeps_topic || week.as_ref().is_some_and(|w| w.days[i].kind == *k))
+                .map(|k| k.label());
             view! {
                 <div class="imp-day">
                     <div class="imp-dh">
@@ -1118,6 +1151,15 @@ fn preview(p: Parsed, target: (i32, u32), sel: (i32, u32), week: Option<Week>, t
             })}
             <p class="imp-sign small">"Übernommen wird als Entwurf. Lies jeden Eintrag noch einmal und pass ihn an: Mit deiner Unterschrift bestätigst du, dass alles stimmt."</p>
         </section>
+    }
+}
+
+/// Geaenderte Tagesarten als Text ("Dienstag als Schule, Mittwoch als Urlaub"), leer wenn keine
+fn kinds_txt(before: &Week, after: &Week) -> String {
+    let v: Vec<String> = (0..5).filter(|&i| after.days[i].kind != before.days[i].kind).map(|i| format!("{} als {}", DAY_NAMES[i], after.days[i].kind.label())).collect();
+    match v.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} und {}", rest.join(", "), last),
+        _ => v.join(""),
     }
 }
 
