@@ -111,6 +111,8 @@ struct Relevant {
     used: usize,
     /// Hinweise zum Schnitt im ganzen Chat (spaetere Nachricht, Rueckfrage davor, Tag doppelt)
     cut_notes: Vec<String>,
+    /// Zweifel an einer Antwort im Codeblock ohne Kennzeile (darueber "kein Zugriff", eine Bitte oder ein Beispiel)
+    doubt_note: Option<String>,
 }
 
 /// Den relevanten Teil herausschneiden: den Codeblock mit der Woche, ab der Kennzeile.
@@ -122,13 +124,16 @@ fn relevant(text: &str) -> String {
 fn relevant_all(text: &str) -> Relevant {
     let mut t = split_seams(&text.replace("\r\n", "\n").replace(['\u{a0}', '\u{202f}'], " "));
     let mut cut_notes = vec![];
+    // Text vor dem Anfang der Antwort (ganzer Chat): fuer den Zweifel an einem Codeblock ohne Kennzeile
+    let mut before_t = String::new();
     // ganzer Chat kopiert: den Prompt samt Beispiel weglassen, wenn danach eine Antwort kommt
     if let Some(i) = t.rfind(PROMPT_TAIL) {
         let tail = &t[i..];
         match answer_start_cut(tail) {
             // Antwort ab ihrem Anfang (Pruefliste, Codeblock, Rueckfrage, Kennzeile), auch ohne Kennzeile
             Some(c) if answer_after(&tail[c.start..]) => {
-                cut_notes.extend(c.note);
+                cut_notes.extend(c.notes);
+                before_t = tail[..c.start].split_once('\n').map(|x| x.1).unwrap_or("").to_string();
                 if let Some(e) = c.later {
                     cut_notes.push(if asks_back(&tail[e..]) {
                         "Darunter fragt Copilot noch etwas zurück („RÜCKFRAGE“). Übernommen ist die vollständige Antwort darüber.".to_string()
@@ -170,6 +175,7 @@ fn relevant_all(text: &str) -> Relevant {
         t = fixed;
     }
     let mut body = t.clone();
+    let mut doubt_note = None;
     if t.contains("```") {
         let parts: Vec<&str> = t.split("```").collect();
         // ungerade Teile liegen in Codebloecken
@@ -193,6 +199,14 @@ fn relevant_all(text: &str) -> Relevant {
                 Some((first, rest)) if !first.trim().contains(' ') && weekday_head(first).is_none() => rest.to_string(),
                 _ => block.to_string(),
             };
+            // Block ohne Kennzeile: Steht direkt darueber, dass Copilot nichts lesen kann, eine Bitte um Stichpunkte
+            // ohne Gelesenes oder eine Beispiel-Einleitung? Dann kann der Block ein erdachtes Beispiel sein.
+            if !marker(block) {
+                if let Some(i) = blocks.iter().position(|b| std::ptr::eq(b.as_ptr(), block.as_ptr())) {
+                    let pre = format!("{}{}", before_t, parts[..2 * i + 1].join("```"));
+                    doubt_note = block_doubt(&pre);
+                }
+            }
         }
     }
     // mehrmals eingefuegt oder abgebrochen und neu erzeugt: ab der letzten Kennzeile mit ENDE darunter,
@@ -245,7 +259,44 @@ fn relevant_all(text: &str) -> Relevant {
             }
         }
     }
-    Relevant { body, copies, used, cut_notes }
+    if cut_notes.iter().any(|n| n.contains("Rückfrage von Copilot")) {
+        doubt_note = None;
+    }
+    Relevant { body, copies, used, cut_notes, doubt_note }
+}
+
+/// Zweifel an einem Codeblock ohne Kennzeile: die Zeilen direkt darueber (Pruefliste, Einleitung), nicht ueber
+/// ein ENDE, den Prompt oder einen anderen Block hinweg. Wie bei Antworten ohne Codeblock: nichts gelesen, eine
+/// Beispiel-Einleitung ohne Gelesenes in der Quellen-Zeile oder eine Bitte, ohne dass Copilot etwas gelesen hat.
+fn block_doubt(pre: &str) -> Option<String> {
+    let mut near: Vec<String> = pre
+        .lines()
+        .rev()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .take_while(|l| !end_line(&clean(l)) && !l.contains(PROMPT_TAIL) && !l.starts_with("```"))
+        .take(8)
+        .map(|l| clean(strip_bullet(l).unwrap_or(l)).to_lowercase())
+        .collect();
+    near.reverse();
+    let is_check = |c: &str| ["quelle", "belege", "vorgang", "offene fragen"].iter().any(|k| c.starts_with(k));
+    let all = near.join("\n");
+    let talk = near.iter().filter(|c| !is_check(c)).cloned().collect::<Vec<_>>().join("\n");
+    let sources: Vec<&String> = near.iter().filter(|c| c.starts_with("quelle")).collect();
+    let q_read = sources.iter().any(|c| source_line(c).0);
+    let read_pos = q_read || read_something(&all) || reads_a_source(&all);
+    let nothing = if sources.is_empty() { says_no_access(&talk) && !read_pos } else { sources.iter().all(|c| reads_nothing(c)) };
+    let hypo = near.last().is_some_and(|l| hypothetical_intro(l));
+    let msg = if nothing {
+        "Über dem Codeblock schreibt Copilot, dass er deine Daten nicht lesen kann."
+    } else if hypo && !q_read {
+        "Copilot leitet den Codeblock wie ein Beispiel ein."
+    } else if asks_for_notes(&talk) && !read_pos {
+        "Über dem Codeblock bittet Copilot noch um Stichpunkte."
+    } else {
+        return None;
+    };
+    Some(format!("{} Prüf, ob die Antwort wirklich aus deinen Daten stammt und kein erfundenes Beispiel ist.", msg))
 }
 
 /// Anfang der Antwort hinter dem Prompt-Schluss (die erste Zeile ist der Schluss selbst). Davor stehen die
@@ -266,7 +317,7 @@ struct Cut {
     start: usize,
     /// spaetere Nachricht ohne ENDE (abgebrochene Antwort oder Rueckfrage)
     later: Option<usize>,
-    note: Option<String>,
+    notes: Vec<String>,
 }
 
 /// Wie `answer_start`, dazu: Steht unter der gewaehlten Antwort noch eine spaetere Nachricht ohne ENDE
@@ -324,7 +375,7 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
             let par = (first..=p).map(|j| key(lines[j])).collect::<Vec<_>>().join("\n");
             let last = key(lines[p]);
             let copilot = last.trim_end().ends_with(':')
-                && (says_no_access(&par) || asks_for_notes(&par) || words_of(&last).iter().any(|w| ["etwa", "ungefähr", "beispiel", "muster", "vorlage"].contains(w)));
+                && (says_no_access(&par) || asks_for_notes(&par) || words_of(&drop_format_refs(&last)).iter().any(|w| ["etwa", "ungefähr", "beispiel", "muster", "vorlage"].contains(w)));
             if hypothetical_intro(&last) || copilot {
                 first
             } else {
@@ -372,7 +423,7 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
         },
         (None, None) => first?,
     };
-    let mut note = None;
+    let mut notes = vec![];
     // ganzer Chat: Rueckfrage, eigene Stichpunkte als eigener Absatz, darunter die neue Antwort ohne Pruefliste
     // ("RÜCKFRAGE … Schick mir Stichpunkte." / "Drucker 2 h, Konten 1,5 h" / "Danke! Hier ist dein Dienstag:" /
     // "Dienstag 15.12.2026 | Betrieb …"): ab der Antwort, mit Hinweis. Nur, wenn der Absatz wie eigene
@@ -403,7 +454,11 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
                 let after_ok = paras[ni + 1..].iter().all(|p| user_notes(&text(p)) || answer_intro(&text(p)));
                 if before_ok && after_ok {
                     a = h;
-                    note = Some("Über der Antwort steht noch Copilots Rückfrage mit deinen Stichpunkten. Übernommen ist die Antwort darunter.".to_string());
+                    // Kennzeile direkt ueber dem Tag gehoert dazu (sonst fehlt die KW, wenn die Tageszeile kein Datum hat)
+                    if let Some(m) = (r + 1..h).rev().find(|&j| !lines[j].trim().is_empty()).filter(|&j| marker_start(lines[j])) {
+                        a = m;
+                    }
+                    notes.push("Über der Antwort stehen noch Copilots Rückfrage und Stichpunkte. Übernommen ist die Antwort darunter. Prüf, ob sie aus deinen Stichpunkten stammt.".to_string());
                 }
             }
         }
@@ -419,7 +474,8 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
     }
     // Ein Tag steht vor dem ENDE zweimal (abgebrochene Antwort und darunter die neue, oder eigene Stichpunkte
     // genau im Format): ab der letzten Fassung, also vom ENDE rueckwaerts bis vor den ersten Tag, der darunter
-    // schon vorkommt. Mit Hinweis, falls Copilot einen Tag doch in zwei Teilen schreibt.
+    // schon vorkommt. Nur, wenn jeder Tag davor darunter noch einmal steht (eine neu erzeugte Antwort wiederholt
+    // ihre Tage); sonst ist es ein geteilter Tag oder ein Nachtrag, und alles zaehlt. Mit Hinweis.
     if !fence(lines[a]) && !in_block[a] {
         if let Some(h) = (a..n).find(|&j| !in_block[j] && head(j)) {
             let e = (h..n).find(|&j| end_line(&clean(lines[j]))).unwrap_or(n);
@@ -432,21 +488,23 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
             };
             let mut seen = vec![];
             let mut start = h;
+            let mut dup = None;
             for &j in heads.iter().rev() {
                 if seen.contains(&hkey(j)) {
                     if part(j) || heads.iter().any(|&x| x > j && hkey(x) == hkey(j) && part(x)) {
                         start = j;
                         continue;
                     }
+                    dup = Some(hkey(j));
                     break;
                 }
                 seen.push(hkey(j));
                 start = j;
             }
-            if start != h {
-                let d = hkey(start);
+            let again = heads.iter().filter(|&&x| x < start).all(|&x| heads.iter().any(|&y| y >= start && hkey(y) == hkey(x)));
+            if let Some(d) = dup.filter(|_| start != h && again) {
                 a = intro(start);
-                note = Some(if d < 7 {
+                notes.push(if d < 7 {
                     format!("Der {} steht im Text zweimal. Übernommen ist die untere Fassung.", DAY_NAMES[d])
                 } else {
                     "Das Thema der Woche steht im Text zweimal. Übernommen ist die untere Fassung.".to_string()
@@ -456,13 +514,14 @@ fn answer_start_cut(t: &str) -> Option<Cut> {
     }
     // spaetere Rueckfrage oder abgebrochene Antwort unter der fertigen Antwort (ohne Pruefliste): gehoert nicht dazu
     if let Some(e) = (a..n).find(|&j| !in_block[j] && end_line(&clean(lines[j]))) {
-        if let Some(r) = (e + 1..n).find(|&j| !in_block[j] && (rueckfrage(lines[j]) || (head(j) && !ended(j)))) {
+        // Zitat im Chat ("> Dienstag 15.12.2026 | Betrieb") ist keine neue Antwort
+        if let Some(r) = (e + 1..n).find(|&j| !in_block[j] && !lines[j].trim_start().starts_with('>') && (rueckfrage(lines[j]) || (head(j) && !ended(j)))) {
             if later.is_none_or(|l| r < l) && !rueckfrage(lines[a]) {
                 later = Some(r);
             }
         }
     }
-    Some(Cut { start: pos[a], later: later.map(|l| pos[l]), note })
+    Some(Cut { start: pos[a], later: later.map(|l| pos[l]), notes })
 }
 
 /// Steht hinter dem ersten "|" eine Tagesart? ("Dienstag 15.12.2026 | Schule [prüfen]")
@@ -493,22 +552,35 @@ fn says_no_access(lower: &str) -> bool {
 
 /// Sagt ein Satzteil ohne Verneinung, dass Copilot aus einer Quelle etwas hat? ("Aus deinen Mails habe ich den
 /// Tag so zusammengestellt.", "…, aber in deinen Mails habe ich Folgendes gefunden.", "…, deine Mails aber schon.",
-/// "…, konnte aber deine Mails lesen."), nicht in einer Bitte, Bedingung oder einem Versuch ("Ich habe versucht,
-/// deinen Kalender zu lesen, …")
+/// "…, konnte aber deine Mails lesen.", "Aus deinen Mails ergibt sich folgender Dienstag:", "…, aber deine Mails."),
+/// nicht in einer Bitte, Bedingung oder einem Versuch ("Ich habe versucht, deinen Kalender zu lesen, …")
 fn reads_a_source(lower: &str) -> bool {
     no_abbrev(lower).split(['.', '!', '?', ';', '\n']).any(|sentence| {
         let sw = words_of(sentence);
         if sw.iter().any(|x| ["versucht", "versuche", "probiert", "wollte", "gesucht", "wenn", "falls", "sobald", "würde", "könnte", "hätte", "wäre"].contains(x)) {
             return false;
         }
-        sentence.split(',').any(|c| {
-            let w = words_of(c);
-            let has = |x: &[&str]| w.iter().any(|y| x.contains(y));
-            has_source(c)
-                && !negation(c)
-                && !has(&["schick", "schicke", "nenn", "nenne", "gib", "sag", "sage", "schreib", "schreibe", "erzähl", "erzähle"])
-                && (c.contains("habe ich") || c.contains("ich habe") || c.contains("hab ich") || has(&["konnte", "schon"]) || c.contains("kann ich") || positive_word(c))
-        })
+        let ask = |c: &str| words_of(c).iter().any(|y| ["schick", "schicke", "nenn", "nenne", "gib", "sag", "sage", "schreib", "schreibe", "erzähl", "erzähle"].contains(y));
+        // verkuerzter Gegensatz hinter einer Verneinung: "Deinen Kalender kann ich nicht öffnen, aber deine Mails."
+        let contrast = negation(sentence.split(" aber ").next().unwrap_or(""))
+            && sentence.split(" aber ").skip(1).any(|c| {
+                let c = c.split(',').next().unwrap_or("");
+                has_source(c) && !negation(c) && !ask(c)
+            });
+        contrast
+            || sentence.split(',').any(|c| {
+                let w = words_of(c);
+                let has = |x: &[&str]| w.iter().any(|y| x.contains(y));
+                has_source(c)
+                    && !negation(c)
+                    && !ask(c)
+                    && (c.contains("habe ich")
+                        || c.contains("ich habe")
+                        || c.contains("hab ich")
+                        || has(&["konnte", "schon", "ergibt", "ergeben", "entstanden", "zusammengestellt", "erstellt", "abgeleitet", "basiert", "stammt", "stammen"])
+                        || c.contains("kann ich")
+                        || positive_word(c))
+            })
     })
 }
 
@@ -530,7 +602,7 @@ fn has_source(s: &str) -> bool {
 
 /// Verneinungen ("kein Zugriff", "nicht lesbar", "nichts gelesen")
 fn negation(s: &str) -> bool {
-    words_of(s).iter().any(|w| ["kein", "keine", "keinen", "keinem", "keiner", "nicht", "nichts", "ohne"].contains(w)) || ['✗', '❌', '✘', '🚫'].iter().any(|c| s.contains(*c))
+    words_of(s).iter().any(|w| ["kein", "keine", "keinen", "keinem", "keiner", "nicht", "nichts", "ohne", "fehlt", "verweigert"].contains(w)) || ['✗', '❌', '✘', '✖', '⛔', '🚫'].iter().any(|c| s.contains(*c))
 }
 
 /// Woerter fuer Gelesenes ("gelesen", "ausgewertet", "3 Termine", Haken)
@@ -550,26 +622,47 @@ fn read_something(lower: &str) -> bool {
 /// Was sagt die Quellen-Zeile? (etwas gelesen, eine Hauptquelle oder alles nicht lesbar). Aufgezaehlte Quellen ohne
 /// Aussage gelten als gelesen ("Kalender, Outlook; Teams nicht lesbar"). Eine Verneinung hinter Quellen gilt auch
 /// fuer die Quellen davor ohne Aussage ("Kalender, Outlook und Teams nicht lesbar", "Kalender und Outlook: kein
-/// Zugriff"), eine Verneinung vor ihrer Quelle nur fuer diese ("…, kein Zugriff auf Planner"). Ein Etikett gilt fuer
-/// die Liste dahinter ("gelesen: keine; nicht lesbar: Kalender, Outlook").
+/// Zugriff", "Outlook, Kalender, Teams – kein Zugriff"), eine Verneinung vor ihrer Quelle nur fuer diese ("…, kein
+/// Zugriff auf Planner"), und nicht ueber einen Gedankenstrich vor einer eigenen Quelle hinweg ("Kalender, Outlook –
+/// Teams nicht lesbar"). "und", "sowie" und Gedankenstriche trennen wie ein Komma ("Outlook gelesen und Kalender
+/// nicht lesbar"). Ein Etikett gilt fuer die Liste dahinter ("gelesen: keine; nicht lesbar: Kalender, Outlook").
+/// Eigene Stichpunkte sind nie "nicht lesbar".
 fn source_line(c: &str) -> (bool, bool) {
     let c = no_abbrev(&c.to_lowercase());
     let mut body = match c.split_once(':') {
         Some((l, r)) if l.trim().starts_with("quelle") => r.to_string(),
         _ => c.clone(),
     };
-    for m in ['✓', '✔', '✅', '☑', '❌', '✗', '✘'] {
+    // nur ein Strich: nichts gelesen ("Quellen: –")
+    if ["-", "–", "—", "/"].contains(&body.trim()) {
+        return (false, true);
+    }
+    for m in ['✓', '✔', '✅', '☑', '❌', '✗', '✘', '✖', '⛔', '🚫'] {
         body = body.replace(m, &format!("{},", m));
     }
     for lab in ["nicht oder nur teilweise lesbar:", "nur teilweise lesbar:", "teilweise lesbar:", "nicht lesbar:", "nicht gelesen:", "kein zugriff:", "gelesen:", "lesbar:"] {
-        body = body.replace(&format!(", {}", lab), &format!("; {}", lab));
+        for sep in [", ", " – ", " — ", " - "] {
+            body = body.replace(&format!("{}{}", sep, lab), &format!("; {}", lab));
+        }
     }
     let main = |s: &str| MAIN_SOURCES.iter().any(|k| s.contains(k));
+    let own_notes = |s: &str| ["stichpunkt", "notiz", "angaben"].iter().any(|k| s.contains(k));
+    // in der Quellen-Zeile heisst auch "ja", "vollständig" oder "komplett" gelesen
+    let pos_word = |s: &str| positive_word(s) || words_of(s).iter().any(|w| *w == "ja" || w.starts_with("vollständig") || w.starts_with("komplett"));
     let (mut read, mut unread) = (false, false);
     for seg in body.split([';', '|', '\n']).flat_map(|x| x.split(". ")).flat_map(|x| x.split(" aber ")) {
         // Etikett mit Liste: "gelesen: Kalender, Outlook", "nicht lesbar: Teams", "gelesen: keine"
         if let Some((label, list)) = seg.split_once(':') {
-            if !has_source(label) && (negation(label) || positive_word(label)) {
+            if !has_source(label) && (negation(label) || pos_word(label)) {
+                // "gelesen: keine (nur deine Stichpunkte)": Klammer mit eigener Quelle
+                if !negation(label) {
+                    if let Some((_, r)) = list.split_once('(') {
+                        let inner = r.split(')').next().unwrap_or("");
+                        if has_source(inner) && !negation(inner) {
+                            read = true;
+                        }
+                    }
+                }
                 if has_source(list) && !(negation(list) && !negation(label)) {
                     if negation(label) {
                         unread |= main(list);
@@ -580,33 +673,42 @@ fn source_line(c: &str) -> (bool, bool) {
                 continue;
             }
         }
+        // Gedankenstrich merken: Er beginnt eine neue Aussage, wenn dahinter eine eigene Quelle steht
+        let seg = seg.replace(" – ", ",\u{2}").replace(" — ", ",\u{2}").replace(" - ", ",\u{2}").replace(" und ", ",").replace(" sowie ", ",");
         let mut pending: Vec<String> = vec![];
         // Verneinung vor der ersten Quelle gilt fuer die Aufzaehlung dahinter ("kein Zugriff auf Kalender, Outlook
         // und Teams"), bis etwas Gelesenes kommt
         let mut carry = false;
-        let mut items: Vec<String> = vec![];
+        // (Text, eigene Klammer, hinter Gedankenstrich)
+        let mut items: Vec<(String, bool, bool)> = vec![];
         for raw in seg.split([',', '/']) {
+            let dash = raw.starts_with('\u{2}');
+            let raw = raw.trim_start_matches('\u{2}');
             // Klammern: mit eigener Quelle ein eigener Teil ("deine Stichpunkte (Kalender nicht lesbar)"),
-            // sonst eine Aussage zum Teil davor ("Kalender (3 Termine)", "deine Stichpunkte (keine vorhanden)")
+            // sonst eine Aussage zum Teil davor ("Kalender (3 Termine)", "Outlook (Gesendete Elemente) gelesen")
             match raw.split_once('(') {
                 Some((head, rest)) => {
-                    let inner = rest.split(')').next().unwrap_or("");
+                    let (inner, after) = rest.split_once(')').unwrap_or((rest, ""));
                     if has_source(inner) {
-                        items.push(head.to_string());
-                        items.push(format!("\u{1}{}", inner));
+                        items.push((format!("{} {}", head, after), false, dash));
+                        items.push((inner.to_string(), true, false));
                     } else {
-                        items.push(format!("{} {}", head, inner));
+                        items.push((format!("{} {} {}", head, inner, after), false, dash));
                     }
                 }
-                None => items.push(raw.to_string()),
+                None => items.push((raw.to_string(), false, dash)),
             }
         }
-        for item in items {
-            let own = item.starts_with('\u{1}');
-            let item = item.trim_start_matches('\u{1}');
+        for (item, own, dash) in items {
+            let item = item.as_str();
             let src = has_source(item);
+            if dash && src {
+                read |= !pending.is_empty();
+                pending.clear();
+                carry = false;
+            }
             let neg = negation(item);
-            let pos = !neg && (positive_word(item) || item.chars().any(|ch| ch.is_ascii_digit()));
+            let pos = !neg && (pos_word(item) || item.chars().any(|ch| ch.is_ascii_digit()));
             if !neg && !pos {
                 if src && carry {
                     unread |= main(item);
@@ -618,7 +720,7 @@ fn source_line(c: &str) -> (bool, bool) {
             // steht die Quelle vor der Aussage ("Teams nicht lesbar") oder fehlt sie ("nicht lesbar")?
             let w = words_of(item);
             let first_src = w.iter().position(|x| has_source(x));
-            let first_pred = w.iter().position(|x| negation(x) || positive_word(x) || x.chars().any(|ch| ch.is_ascii_digit()));
+            let first_pred = w.iter().position(|x| negation(x) || pos_word(x) || x.chars().any(|ch| ch.is_ascii_digit()));
             let extends = !own && (first_src.is_none() || first_src < first_pred);
             if neg {
                 carry = !extends && src && pending.is_empty();
@@ -629,6 +731,7 @@ fn source_line(c: &str) -> (bool, bool) {
                     unread = true;
                 }
                 if extends {
+                    read |= pending.iter().any(|x| own_notes(x));
                     unread |= pending.iter().any(|x| main(x));
                     pending.clear();
                 }
@@ -661,7 +764,7 @@ fn reads_nothing(c: &str) -> bool {
 /// oder Bedingung ("Was hast du gemacht? Dann schreibe ich es so:").
 fn hypothetical_intro(c: &str) -> bool {
     let t = c.trim_end();
-    let n = no_abbrev(t);
+    let n = drop_format_refs(&no_abbrev(t));
     let last = n.rsplit(['.', '!', '?']).find(|x| !x.trim().is_empty() && x.trim() != ":").unwrap_or(&n);
     let last = if last.trim() == ":" { n.as_str() } else { last };
     let w = words_of(last);
@@ -670,6 +773,19 @@ fn hypothetical_intro(c: &str) -> bool {
         && (last.contains("wenn du")
             || has(&["zb", "würde", "würden", "sähe", "sähen", "könnte", "könnten", "wäre", "hätte", "beispiel", "beispielsweise", "muster", "vorlage", "sobald"])
             || (w.contains(&"dann") && (n.contains('?') || has(&["wenn", "falls"]) || asks_for_notes(&n))))
+}
+
+/// Verweise aufs Format sind keine Beispiel-Einleitung ("Hier ist dein Dienstag nach der Vorlage:", "…, aufgebaut
+/// wie im Beispiel aus deinem Prompt:")
+fn drop_format_refs(s: &str) -> String {
+    let mut t = s.to_string();
+    for k in [
+        "nach der vorlage", "nach deiner vorlage", "wie in der vorlage", "wie in deiner vorlage", "wie im beispiel", "wie das beispiel", "nach dem beispiel", "nach dem muster", "nach deinem muster",
+        "wie im muster", "im gewünschten format", "im format",
+    ] {
+        t = t.replace(k, "");
+    }
+    t
 }
 
 /// Abkuerzungen ohne Punkt, damit die Satztrennung nicht an "ca." oder "z. B." schneidet
@@ -684,6 +800,7 @@ fn no_abbrev(lower: &str) -> String {
 /// Sieht der Absatz aus wie eigene Stichpunkte? ("Drucker im Lager inventarisiert, 2 h", "Teamrunde, Drucker 2 h,
 /// Konten 1,5 h"): Stunden oder eine Aufzaehlung, kein Satz an mich, keine Frage, kein Beispiel
 fn user_notes(t: &str) -> bool {
+    let t = &no_abbrev(t);
     let w = words_of(t);
     let has = |x: &[&str]| w.iter().any(|y| x.contains(y));
     let hours = w.windows(2).any(|p| p[0].chars().all(|ch| ch.is_ascii_digit()) && ["h", "std", "stunde", "stunden", "min", "minuten"].contains(&p[1]))
@@ -702,8 +819,15 @@ fn user_notes(t: &str) -> bool {
 
 /// Copilots Einleitung ueber der neuen Antwort ("Danke! Hier ist dein Dienstag:"), kein Beispiel, keine Bitte
 fn answer_intro(t: &str) -> bool {
+    let lines = t.lines().count();
+    // "Wenn du noch etwas ändern willst, sag Bescheid." gehoert zur Einleitung, eine Bitte um Stichpunkte nicht
+    let kept: String = no_abbrev(t)
+        .split_inclusive(['.', '!', '\n'])
+        .filter(|s| !(words_of(s).iter().any(|x| x.starts_with("änder") || *x == "anders" || *x == "bescheid") && !s.contains("stichpunkt") && !s.contains("stichw")))
+        .collect();
+    let t = kept.as_str();
     let w = words_of(t);
-    t.lines().count() <= 3
+    lines <= 3
         && !t.contains('?')
         && !hypothetical_intro(t)
         && !asks_for_notes(t)
@@ -728,7 +852,12 @@ fn topic_line(l: &str) -> bool {
 /// "Schreib mir aus meinen Stichpunkten …"
 fn asks_for_notes(lower: &str) -> bool {
     no_abbrev(lower).split(['.', '!', '?', '\n']).any(|s| {
-        ["stichpunkt", "stichwort", "sätze", "saetze", "was du", "woran du", "womit du"].iter().any(|k| s.contains(k))
+        let w = words_of(s);
+        // "was du gemacht hast", nicht "was du noch ändern möchtest"
+        let did = w.iter().any(|x| ["gemacht", "getan", "erledigt", "gearbeitet", "unternommen", "beschäftigt", "gelernt"].contains(x));
+        (["stichpunkt", "stichwort", "sätze", "saetze"].iter().any(|k| s.contains(k)) || (did && ["was du", "woran du", "womit du"].iter().any(|k| s.contains(k))))
+            && !w.iter().any(|x| x.starts_with("änder") || *x == "anders" || x.starts_with("anpass") || x.starts_with("korrigier"))
+            && !["keine weiteren", "keine stichpunkte mehr", "brauche keine", "brauche nichts", "benötige keine", "benötige nichts"].iter().any(|k| s.contains(k))
             && ![
                 "die du mir", "dass du mir", "was du mir", "meine stichpunkt", "meinen stichpunkt", "diesen stichpunkt", "meine stichw", "meinen stichw", "diesen stichw", "aus den stichpunkt",
                 "aus den stichw",
@@ -2145,6 +2274,11 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
     if r.copies.len() < 2 {
         p.notes.extend(r.cut_notes);
     }
+    if let Some(n) = r.doubt_note {
+        if !p.notes.iter().any(|x| x.contains("erfundenes Beispiel") || x.contains("wie ein Beispiel")) {
+            p.notes.insert(0, n);
+        }
+    }
     Ok(p)
 }
 
@@ -2640,8 +2774,11 @@ fn parse_body(body: &str) -> Result<Parsed, String> {
     // ohne dass Copilot etwas gelesen hat; "Zum Beispiel so:" mit Bitte; eine Einleitung wie "…, dann schreibe ich
     // ihn so:" mit Bitte davor oder, wenn nichts gelesen ist, irgendwo. Zweifelhaftes uebernimmt mit Hinweis:
     // nichts lesbar ohne Bitte; "So könnte dein Dienstag aussehen:" oder "Ich sehe deinen Kalender nicht" mit
-    // Bitte, wenn die Quellen-Zeile nichts Gelesenes nennt. Fragen in der Pruefliste und Saetze nach der Antwort
-    // allein machen eine echte Antwort weder zur Rueckfrage noch zweifelhaft.
+    // Bitte, wenn die Quellen-Zeile nichts Gelesenes nennt oder die Belege leer sind; "Zum Beispiel so:" auch ohne
+    // Bitte; leere Belege mit einer Bitte; eine Bitte bei einem Ergebnis
+    // ("Hier ist dein Dienstag. Wenn du mir sagst, was du gemacht hast, …"); eine ganze Woche, die sonst
+    // abgewiesen wuerde. Fragen in der Pruefliste und Saetze nach der Antwort allein machen eine echte Antwort
+    // weder zur Rueckfrage noch zweifelhaft.
     let low = |l: &str| clean(strip_bullet(l).unwrap_or(l)).to_lowercase();
     let is_check = |c: &str| ["quelle", "belege", "vorgang", "offene fragen"].iter().any(|k| c.starts_with(k));
     let formal = lines.iter().any(|l| (weekday_head(l).is_some() && l.contains('|')) || topic_line(l));
@@ -2669,25 +2806,52 @@ fn parse_body(body: &str) -> Result<Parsed, String> {
     let old_ask = !formal && all.contains("stichpunkt") && ["schick mir", "schreib mir", "gib mir", "nenn mir", "teil mir", "sobald ich", "sobald du"].iter().any(|k| all.contains(k));
     let asks_any = asks_back(body) || asks_for_notes(&all) || old_ask;
     let asks_before = asks_for_notes(&before_check);
-    // ausdruecklich ein Beispiel ("Zum Beispiel so:", "Hier ein Muster:")
+    // die Bitte steht bei einem Ergebnis ("Hier ist dein Dienstag. Wenn du mir sagst, was du am Nachmittag gemacht
+    // hast, ergänze ich ihn."): nicht abweisen, nur mit Hinweis
+    let result_intro = ["hier ist", "hier sind", "so sieht", "sieht so aus", "sieht er so aus"].iter().any(|k| before_check.contains(k))
+        && !words_of(&before_check).iter().any(|x| ["vorschlag", "beispiel", "beispielsweise", "muster", "vorlage", "entwurf", "zb"].contains(x));
+    // laut Pruefliste nichts gefunden ("Belege: keine", "Belege: –")
+    let no_proof = pre.iter().any(|c| {
+        c.starts_with("belege") && {
+            let v = c.split_once(':').map(|x| x.1).unwrap_or("").trim();
+            let first = words_of(v).first().copied().unwrap_or("");
+            !v.chars().any(|ch| ch.is_ascii_digit())
+                && !["stichpunkt", "notiz", "angaben"].iter().any(|k| v.contains(k))
+                && !v.contains(',')
+                && !v.contains(" aber ")
+                && (["kein", "keine", "keinen", "nichts", "nicht", "ohne"].contains(&first) || ["-", "–", "—", "/", "leer", "(leer)"].contains(&v))
+        }
+    });
+    // ausdruecklich ein Beispiel ("Zum Beispiel so:", "Hier ein Muster:"), nicht "nach der Vorlage"
     let example = hypo && para.first().is_some_and(|c| {
-        let w = words_of(c);
+        let c = drop_format_refs(c);
+        let w = words_of(&c);
         c.contains("z. b") || c.contains("z.b") || w.iter().any(|x| ["zb", "beispiel", "beispielsweise", "muster", "vorlage"].contains(x))
     });
     let reject = asks_back(body)
         || old_ask
         || (nothing_read && (asks_any || hypo))
-        || (asks_before && !read_pos)
+        || (asks_before && !read_pos && !result_intro)
         || (example && (asks_any || para_q) && !quellen_read)
         || (hypo && (asks_before || ((asks_any || para_q) && !read_pos)));
     let days_with_hours = p.days.iter().flatten().filter(|d| d.entries.iter().any(|e| e.1 > 0.0)).count();
     if !has_marker && reject && days_with_hours <= 1 {
         return Err("Copilot hat noch nichts fürs Cockpit geschrieben, sondern bittet um Stichpunkte oder ein paar Sätze. Antworte ihm im selben Chat mit dem, worum er bittet, und füge dann seine neue Antwort hier ein.".into());
     }
-    let doubt = !reject && (nothing_read || ((hypo || example) && (asks_any || para_q) && !quellen_read) || (example && (asks_any || para_q)));
+    // eine ganze Woche weist nichts ab (eine echte Woche hat Stunden an mehreren Tagen), sie bekommt aber den Hinweis
+    let doubt = reject
+        || nothing_read
+        || (asks_before && !read_pos)
+        || ((hypo || example) && (asks_any || para_q) && (!quellen_read || no_proof))
+        || (no_proof && asks_any)
+        || example;
     if !has_marker && doubt {
         let n = if nothing_read {
             "Copilot schreibt, dass er deine Daten nicht lesen kann. Prüf, ob die Antwort wirklich aus deinen Daten stammt und kein erfundenes Beispiel ist."
+        } else if (hypo || example) && no_proof {
+            "Copilot hat laut Prüfliste keine Belege gefunden und leitet die Antwort wie ein Beispiel ein. Prüf, ob sie wirklich aus deinen Daten stammt."
+        } else if no_proof && asks_any && !example {
+            "Copilot hat laut Prüfliste keine Belege gefunden und bittet um Stichpunkte. Prüf, ob die Antwort wirklich aus deinen Daten stammt und kein erfundenes Beispiel ist."
         } else if example {
             "Copilot leitet die Antwort wie ein Beispiel ein. Prüf, ob sie wirklich aus deinen Daten stammt."
         } else {
@@ -5641,6 +5805,144 @@ MEINE STICHPUNKTE (haben Vorrang, falls ich welche ergänze)
         assert!(n_di(&p) == 3 && note(&p, "zweimal"), "{:?}", p.notes);
         let p = ok(&format!("{}Drucker\n\nDienstag 15.12.2026 | Betrieb\n- 0,5 h | Teamrunde\n\nDienstag 15.12.2026 | Betrieb (Nachmittag)\n- 2 h | Drucker\n- 2 h | Konten\nENDE", teams(&p_di)));
         assert_eq!(n_di(&p), 3, "{:?}", p.notes);
+    }
+
+    #[test]
+    fn runde7_quellen_mit_strich_bitten_und_doppelte_tage() {
+        let info = PromptInfo { year: 2026, kw: 51, profession: "", training_year: 1, targets: [7.75, 7.75, 7.75, 7.75, 6.0], known: [None; 5], filled: [false; 5] };
+        let p_di = scope_prompt(&info, Scope::Tag(1), None);
+        let p_wo = scope_prompt(&info, Scope::Woche, None);
+        let cut = |p: &str| p.trim_end_matches("- ").to_string();
+        let teams = |p: &str| cut(p).lines().filter(|l| !l.trim_start().starts_with("```")).collect::<Vec<_>>().join("\n") + "\n";
+        let rueck = |t: &str| parse(t).err().is_some_and(|m| m.contains("bittet um Stichpunkte"));
+        let ok = |t: &str| parse(t).unwrap_or_else(|e| panic!("{}\n---\n{}", e, t));
+        let n_di = |p: &Parsed| p.days[1].as_ref().map(|d| d.entries.len()).unwrap_or(0);
+        let n_all = |p: &Parsed| p.days.iter().flatten().map(|d| d.entries.len()).sum::<usize>();
+        let doubt = |p: &Parsed| p.notes.iter().any(|n| n.contains("erfundenes Beispiel") || n.contains("wie ein Beispiel"));
+        let note = |p: &Parsed, k: &str| p.notes.iter().any(|n| n.contains(k));
+        let day = "Dienstag 15.12.2026 | Betrieb\n- 0,5 h | Teamrunde\n- 2 h | Drucker im Lager inventarisiert\n- 1,5 h | Benutzerkonten angelegt\nENDE";
+        let ex = "Dienstag 15.12.2026 | Betrieb\n- 2 h | Notebooks vorbereitet\n- 1,5 h | Benutzerkonten angelegt\nENDE";
+        // Quellen-Zeile mit Gelesenem und einer Verneinung ohne Komma: echte Antwort, auch mit Frage, ohne Hinweis
+        for q in [
+            "Kalender und Outlook gelesen – Teams nicht lesbar",
+            "Kalender und Outlook gelesen - Teams nicht lesbar",
+            "Kalender und Outlook gelesen — Teams nicht lesbar",
+            "Outlook gelesen und Kalender nicht lesbar",
+            "Kalender, Outlook nicht lesbar – Teams-Chats gelesen",
+            "Outlook (Gesendete Elemente) gelesen, Kalender nicht lesbar",
+            "Kalender (Termine) gelesen, Outlook nicht lesbar",
+            "gelesen Kalender und Outlook – Teams-Chats und Planner nicht lesbar",
+            "gelesen Kalender und Outlook – nicht oder nur teilweise lesbar Teams",
+            "Gelesen: Kalender und Outlook – nicht lesbar: Teams",
+            "Kalender, Outlook gelesen – kein Zugriff auf Teams",
+            "Kalender und Outlook – kein Zugriff auf Teams-Chats",
+            "Kalender, Outlook – Teams-Chats nicht lesbar",
+            "Kalender und Outlook vollständig, Teams-Chats nicht",
+            "Kalender – ja, Outlook – ja, Teams – kein Zugriff",
+            "nur deine Stichpunkte (Kalender, Outlook, Teams nicht lesbar)",
+            "nur deine Stichpunkte, Kalender und Outlook nicht lesbar",
+            "deine Stichpunkte – Kalender, Outlook, Teams nicht lesbar",
+            "gelesen: keine (nur deine Stichpunkte); nicht lesbar: Kalender, Outlook, Teams",
+        ] {
+            for of in ["Kannst du mir Stichpunkte zum Nachmittag geben?", "keine"] {
+                let t = format!("Quellen: {}\nBelege: Termin 9:00\nOffene Fragen: {}\n\n{}", q, of, day);
+                let p = ok(&t);
+                assert_eq!(n_di(&p), 3, "{}", t);
+                assert!(!note(&p, "nicht lesen"), "{}: {:?}", t, p.notes);
+            }
+        }
+        // ... nichts gelesen bleibt nichts gelesen (auch mit ✖️, ⛔, "fehlt", "verweigert")
+        for q in [
+            "Outlook, Kalender, Teams – kein Zugriff",
+            "Kalender und Outlook nicht lesbar",
+            "kein Zugriff auf Kalender, Outlook und Teams",
+            "gelesen: keine; nicht lesbar: Kalender, Outlook, Teams-Chats",
+            "deine Stichpunkte: keine; Kalender, Outlook und Teams nicht lesbar",
+            "Kalender ✖️, Outlook ✖️",
+            "Kalender ⛔, Outlook ⛔",
+            "Kalender fehlt, Outlook fehlt",
+            "Zugriff verweigert",
+        ] {
+            let t = format!("Quellen: {}\nBelege: keine\nOffene Fragen: Schick mir bitte Stichpunkte zu deinem Dienstag.\n\n{}", q, ex);
+            assert!(rueck(&t), "{}\n---\n{:?}", t, parse(&t));
+        }
+        // Bitten um Aenderung und "keine weiteren Stichpunkte" sind keine Bitte um Stichpunkte
+        for t in [
+            format!("Danke! Gib mir Bescheid, was du noch ändern möchtest.\n\n{}", day),
+            format!("Deine Stichpunkte reichen, ich brauche keine weiteren. Hier ist dein Dienstag:\n\n{}", day),
+            format!("Ich sehe deinen Kalender nicht. Aus deinen Notizen habe ich den Tag so geschrieben:\n\n{}\n\nSag mir, was du noch ändern möchtest.", day),
+            format!("So würde ich deinen Dienstag eintragen:\n\n{}\n\nSag mir, was du anders haben möchtest.", day),
+            format!("{}\n\nIch brauche keine weiteren Stichpunkte.", day),
+        ] {
+            let p = ok(&t);
+            assert_eq!(n_di(&p), 3, "{}", t);
+            assert!(!note(&p, "bittet im Text"), "{}: {:?}", t, p.notes);
+        }
+        // Bitte bei einem Ergebnis: uebernehmen mit Hinweis
+        let p = ok(&format!("Hier ist dein Dienstag. Wenn du mir sagst, was du am Nachmittag gemacht hast, ergänze ich ihn.\n\n{}", day));
+        assert!(n_di(&p) == 3 && note(&p, "bittet im Text"), "{:?}", p.notes);
+        // gelesen, aber keine Belege, Bitte und "So könnte …": Hinweis
+        let p = ok(&format!("Quellen: Kalender und Outlook gelesen\nBelege: keine\nOffene Fragen: Schick mir bitte Stichpunkte, was du am Dienstag gemacht hast.\n\nSo könnte dein Dienstag aussehen:\n{}", ex));
+        assert!(doubt(&p) && note(&p, "keine Belege"), "{:?}", p.notes);
+        // ... "nach der Vorlage" ist kein Beispiel
+        let p = ok(&format!("Quellen: Kalender und Outlook gelesen\nBelege: Termin 9:00\nOffene Fragen: Kannst du mir noch Stichpunkte geben?\n\nHier ist dein Dienstag nach der Vorlage:\n{}", day));
+        assert!(n_di(&p) == 3 && !doubt(&p), "{:?}", p.notes);
+        // Beispiel-Woche mit Bitte: nicht abgewiesen, aber mit Hinweis
+        let week = "Montag 14.12.2026 | Betrieb\n- 3 h | Notebooks vorbereitet\n\nDienstag 15.12.2026 | Betrieb\n- 2 h | Benutzerkonten angelegt\n\nMittwoch 16.12.2026 | Schule\n\nDonnerstag 17.12.2026 | Betrieb\n- 4 h | Drucker eingerichtet\n\nFreitag 18.12.2026 | Betrieb\n- 3 h | Tickets bearbeitet\n\nTHEMA: Druckerinventur\nText\nENDE";
+        let p = ok(&format!("Ich habe keinen Zugriff auf deine Daten. Schick mir Stichpunkte je Tag, dann sieht deine Woche etwa so aus:\n\n{}", week));
+        assert!(doubt(&p), "{:?}", p.notes);
+        // Codeblock ohne Kennzeile mit "kein Zugriff" und Bitte darueber: Hinweis
+        for t in [
+            format!("Quellen: Kalender und Outlook: kein Zugriff\nSchick mir bitte Stichpunkte zu deinem Dienstag. Ein Beispiel:\n\n```text\n{}\n```", ex),
+            format!("{}\n\nIch habe keinen Zugriff auf deinen Kalender. So könnte dein Dienstag aussehen:\n\n```text\n{}\n```", cut(&p_di), ex),
+        ] {
+            let p = ok(&t);
+            assert!(doubt(&p), "{}: {:?}", t, p.notes);
+        }
+        let p = ok(&format!("Quellen: Kalender und Outlook gelesen\nBelege: Termin 9:00\nOffene Fragen: Kannst du mir noch Stichpunkte geben?\n\n```text\n{}\n```", day));
+        assert!(n_di(&p) == 3 && !doubt(&p), "{:?}", p.notes);
+        // ein Tag zweimal ohne vollstaendige zweite Fassung (geteilter Tag, Nachtrag): alles behalten
+        let w1 = format!(
+            "{}Patchday\n\nQuellen: Kalender gelesen\nBelege: Termin 9:00\nOffene Fragen: keine\n\nCOCKPIT-WOCHE KW 51/2026\nMontag 14.12.2026 | Betrieb\n- 2 h | Patchday\n- 1 h | Tickets\n\nDienstag 15.12.2026 | Betrieb\n- 2 h | Drucker\n- 1 h | Konten\n\nMittwoch 16.12.2026 | Schule\n\nMittwoch 16.12.2026 | Betrieb\n- 3 h | Server\n\nDonnerstag 17.12.2026 | Betrieb\n- 4 h | Netzwerk\n\nFreitag 18.12.2026 | Betrieb\n- 3 h | Doku\n\nTHEMA: Patchday\nText\nENDE",
+            teams(&p_wo)
+        );
+        let p = ok(&w1);
+        assert!(n_all(&p) == 7 && !note(&p, "zweimal"), "{:?}", p.notes);
+        let w2 = format!(
+            "{}Patchday\n\nQuellen: Kalender gelesen\nBelege: Termin 9:00\nOffene Fragen: keine\n\nMontag 14.12.2026 | Betrieb\n- 2 h | Patchday\n\nDienstag 15.12.2026 | Betrieb\n- 2 h | Drucker\n\nMittwoch 16.12.2026 | Betrieb\n- 3 h | Server\n\nDonnerstag 17.12.2026 | Betrieb\n- 4 h | Netzwerk\n\nFreitag 18.12.2026 | Betrieb\n- 3 h | Doku\n\nDienstag 15.12.2026 | Betrieb\n- 1 h | Nachtrag: Rückruf\n\nTHEMA: Patchday\nText\nENDE",
+            teams(&p_wo)
+        );
+        let p = ok(&w2);
+        assert!(p.days[0].as_ref().is_some_and(|d| !d.entries.is_empty()) && !note(&p, "zweimal"), "{:?}", p.notes);
+        // ... abgebrochene Antwort und darunter die vollstaendige: der doppelte Tag steht im Hinweis
+        let p = ok(&format!("{}Drucker\n\nMontag 14.12.2026 | Betrieb\n- 1 h | Abgebrochen\n\nDienstag 15.12.2026 | Betrieb\n- 1 h | Abgebrochen\n\nBitte noch einmal.\n\nMontag 14.12.2026 | Betrieb\n- 2 h | Patchday\n\n{}", teams(&p_di), day));
+        assert!(note(&p, "Der Dienstag steht im Text zweimal") || note(&p, "Der Montag steht im Text zweimal"), "{:?}", p.notes);
+        assert!(!p.days.iter().flatten().any(|d| d.entries.iter().any(|e| e.0.contains("Abgebrochen"))), "{:?}", p.days);
+        // RUECKFRAGE-Chat: "Z. B." ist kein eigener Stichpunkt; "sag Bescheid" in der Einleitung stoert nicht
+        let rf = format!("{}\n\nRÜCKFRAGE\nIch kann deinen Kalender und deine Mails nicht lesen. Schick mir bitte Stichpunkte für Dienstag.", cut(&p_di));
+        assert!(rueck(&format!("{}\n\nZ. B. Drucker 2 h, Konten 1,5 h\n\n{}", rf, ex)));
+        let p = ok(&format!("{}\n\nDrucker 2 h, Konten 1,5 h, Teamrunde halbe Stunde\n\nDanke! Hier ist dein Dienstag. Wenn du noch etwas ändern willst, sag Bescheid.\n\n{}", rf, day));
+        assert!(n_di(&p) == 3 && note(&p, "Rückfrage"), "{:?}", p.notes);
+        // ... Kennzeile direkt ueber dem Tag: KW bleibt
+        let p = ok(&format!("{}\n\nDrucker 2 h, Konten 1,5 h, Teamrunde halbe Stunde\n\nCOCKPIT-WOCHE KW 51/2026\nDienstag | Betrieb\n- 0,5 h | Teamrunde\n- 2 h | Drucker\n- 1,5 h | Konten\nENDE", rf));
+        assert_eq!(p.week, Some((2026, 51)), "{:?}", p.notes);
+        // Zitat hinter ENDE ist keine abgebrochene Antwort
+        let p = ok(&format!("{}Drucker\n\n{}\n\n> Dienstag 15.12.2026 | Betrieb\nWarum steht da Teamrunde?", teams(&p_di), day));
+        assert!(n_di(&p) == 3 && !note(&p, "abgebrochene"), "{:?}", p.notes);
+        // ausdrueckliches Beispiel ohne Bitte, leere Belege mit Bitte, "Quellen: –": Hinweis bzw. Rueckfrage
+        let p = ok(&format!("Hier ein Beispiel, wie dein Dienstag aussehen kann:\n{}", ex));
+        assert!(doubt(&p), "{:?}", p.notes);
+        let p = ok(&format!("Quellen: Kalender gelesen, keine Termine am Dienstag\nBelege: keine\nOffene Fragen: Schick mir bitte Stichpunkte zu deinem Dienstag.\n\n{}", ex));
+        assert!(doubt(&p) && note(&p, "keine Belege"), "{:?}", p.notes);
+        let p = ok(&format!("Quellen: Kalender gelesen\nBelege: keine (nur deine Stichpunkte)\nOffene Fragen: Kannst du mir noch Stichpunkte zum Nachmittag geben?\n\n{}", day));
+        assert!(n_di(&p) == 3 && !doubt(&p), "{:?}", p.notes);
+        assert!(rueck(&format!("Quellen: –\nBelege: keine\nOffene Fragen: Schick mir bitte Stichpunkte zu deinem Dienstag.\n\n{}", ex)));
+        // aus einer Quelle entstanden: echte Antwort
+        let p = ok(&format!("Auf deinen Kalender habe ich keinen Zugriff. Aus deinen gesendeten Mails ergibt sich folgender Dienstag:\n\n{}\n\nKannst du mir noch Stichpunkte geben?", day));
+        assert!(n_di(&p) == 3 && !doubt(&p), "{:?}", p.notes);
+        // verkuerzter Gegensatz: "…, aber deine gesendeten Mails."
+        let p = ok(&format!("Deinen Kalender kann ich nicht öffnen, aber deine gesendeten Mails.\n\n{}\n\nKannst du mir noch Stichpunkte geben?", day));
+        assert!(n_di(&p) == 3 && !doubt(&p), "{:?}", p.notes);
     }
 
     #[test]
